@@ -143,10 +143,35 @@ def test_compatibility_metadata_is_not_silently_discarded(kind, raw, expected):
     assert configuration(kind, raw) == expected
 
 
-@pytest.mark.parametrize("parameters", [{"page": 0}, {"per_page": 51}, {"combo_limit": 0}])
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"page": 0},
+        {"per_page": 51},
+        {"combo_limit": 0},
+        {"search": " "},
+        {"search": "x" * 101},
+    ],
+)
 def test_invalid_capture_parameters_make_no_network_request(tmp_path, parameters):
     def unexpected_request():
         raise AssertionError("Invalid parameters must not make a request.")
 
     with pytest.raises(ValueError):
         capture_page(tmp_path, client=SimpleNamespace(catalog=unexpected_request), **parameters)
+
+
+def test_scoped_capture_uses_documented_search_and_x_format(tmp_path):
+    api = fake_api()
+    original = api.tournaments
+
+    def tournaments(**parameters):
+        assert parameters["search"] == "Synthetic event"
+        assert parameters["format_code"] == 10
+        return original(**parameters)
+
+    api.tournaments = tournaments
+    folder = capture_page(tmp_path, search="Synthetic event", client=api)
+    manifest = json.loads((folder / "manifest.json").read_text())
+    assert manifest["search"] == "Synthetic event"
+    assert manifest["format"] == 10

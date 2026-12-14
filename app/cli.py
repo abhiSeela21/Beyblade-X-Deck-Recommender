@@ -32,6 +32,9 @@ def main():
     capture.add_argument("--page", type=int, default=1)
     capture.add_argument("--per-page", type=int, default=5)
     capture.add_argument("--combo-limit", type=int, default=1)
+    capture.add_argument(
+        "--search", help="Documented WBO tournament title filter (maximum 100 chars)"
+    )
     replay = sub.add_parser("import-wbo-capture", help="Replay a local live API capture")
     replay.add_argument("path", type=Path)
     replay.add_argument("--reuse-basis", required=True)
@@ -50,6 +53,7 @@ def main():
             page=args.page,
             per_page=args.per_page,
             combo_limit=args.combo_limit,
+            search=args.search,
         )
         print(f"Captured public API records locally: {path}")
         print("No database changes. Captures are excluded from Git; reuse terms remain unverified.")
