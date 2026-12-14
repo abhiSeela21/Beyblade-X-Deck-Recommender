@@ -4,7 +4,7 @@ Decisions confirmed December 13, 2026. Target: December 20, 2026. Available deve
 
 The primary goal is a backend/data-engineering portfolio project using the owner's collection for a demo. The first user knows their parts. A generic sample collection lets a reviewer try the workflow immediately. Inventory can be entered by quantities or imported from CSV and saved locally without accounts.
 
-The intended first certified ruleset is one source-verified WBO X 3on3 conventional-component configuration. The current profile is a draft and all generated results remain explicitly provisional. Integrated ratchets, combined bits, modular assemblies, and unknown compatibility are excluded until verified and tested.
+The first verified ruleset covers base WBO X 3on3 deck composition for conventional parts matched to a local WBO catalog import. Generic sample data alone supports draft previews. Integrated ratchets, combined bits, modular assemblies, unknown configurations, and event-specific optional rules are outside this profile. Physical equipment checks are performed by the event judge. [WBO deck composition profile](WBO-RULES.md)
 
 Candidate combos are generated from owned parts, not restricted to previously reported compositions. Unreported combos remain eligible for generation, contribute zero tournament support, and are labeled as having no reports in eligible imported data. A reported combo has no guaranteed performance either.
 
@@ -14,7 +14,7 @@ The local stack is Python/uv, FastAPI/Pydantic/httpx, Jinja/CSS/JavaScript, Post
 
 Acceptance scenarios:
 
-- Generate a supported legal three-Bey lineup once rule verification is complete.
+- Generate a three-Bey lineup that meets the verified base composition profile using catalog-backed inventory.
 - Show a real reported combo and its linked event evidence.
 - Generate an unreported combo and explain evidence limitations.
 - Explain insufficient inventory and unsupported configurations.

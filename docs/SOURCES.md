@@ -36,10 +36,6 @@ The private-inventory calculation and browser results both produced lineups with
 
 ## Rules verification
 
-The [current rulebook URL](https://worldbeyblade.org/rules/x), legacy rule thread, [API documentation](https://leagues.worldbeyblade.org/_docs), and terms pages returned HTTP 403 through the research requests. This did not establish API unavailability: subsequent actual API requests succeeded. No TLS verification was disabled in the project client.
+The canonical rulebook opened through WBO's Resources navigation in an ordinary browser on December 14, 2026. The review covered Bey and deck construction, part equivalences, equipment and bans, the 3on3 battle type, and the optional rules. WBO's August 18, 2026 amendment confirms the current Version 2.0 and Lightning L-Drago rules. [WBO rulebook](https://worldbeyblade.org/rules/beyblade-x-rules/) · [August 2026 amendment](https://community.worldbeyblade.org/t/x-rules-update-launch-positions-breaks-version-2-0-more/20616)
 
-The [August 18 WBO amendment](https://community.worldbeyblade.org/t/x-rules-update-launch-positions-breaks-version-2-0-more/20616) discusses Version 2.0 equivalence, Lightning L-Drago variants, and registered-deck replacement. That is insufficient to establish a complete current legality profile.
-
-The [Curio Cavern event post](https://community.worldbeyblade.org/t/curio-cavern-baltimore-local-saturday-tournament-12-12-26/21570) corroborates no repeated blade, ratchet, or bit, but delegates full rules to a Maryland league document and does not establish first/finals 3on3 stages. It must not be used as complete WBO legality proof or stage eligibility proof.
-
-The draft validator is therefore gated. Turning on a verified profile requires reviewing the full rule source, effective/version date, optional rules, component compatibility, banned parts and duplicate-equivalence cases, then adding representative tests. A Boolean must not be flipped merely to make the demo appear complete.
+The review supports the project's base composition profile for conventional parts with matches in a locally imported WBO catalog. The project records the review date because the rulebook does not display a publisher version. Generic sample data alone supports draft previews. The profile documents the physical and event-level checks that remain with tournament organizers. [WBO deck composition profile](WBO-RULES.md)

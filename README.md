@@ -2,7 +2,7 @@
 
 A local collection app that generates three-Bey lineups from owned parts and distinguishes tournament reporting from performance predictions.
 
-**Current status:** evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Five organizer-verified 3on3 events and 45 observations have been imported into the local demo database. The current full WBO rules have not been verified, so the app deliberately does **not** certify WBO legality. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score.
+**Current status** — Evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Five organizer-verified 3on3 events and 45 observations have been imported into the local demo database. The app can verify base WBO 3on3 deck composition for conventional parts backed by a local WBO catalog import. The sample alone supports draft previews. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score. [WBO deck composition profile](docs/WBO-RULES.md)
 
 No AWS resources, paid models, or scheduled imports are enabled. Generic sample inventory contains no tournament evidence. Your private inventory, API captures, credentials, and database contents stay outside Git.
 
@@ -14,7 +14,7 @@ Requires Docker Compose. Copy `.env.example` to `.env` and replace its password 
 docker compose up --build
 ```
 
-Open [Deck Scout](http://127.0.0.1:8000). The startup script applies migrations and installs generic sample catalog parts. Click **Load sample**, acknowledge the provisional status, and generate previews. Both published ports bind to loopback only.
+Open [Deck Scout](http://127.0.0.1:8000). The startup script applies migrations and installs generic sample parts. Click **Load sample** to generate draft previews from the sample alone. Import a WBO catalog locally to use the verified composition profile with matched parts. Both published ports bind to loopback only.
 
 Stop with `docker compose down`. The database volume survives; do not remove it unless you intend to discard local data.
 
@@ -54,11 +54,11 @@ Dran Sword,Blade,1
 Flat,Bit,1
 ```
 
-UTF-8 BOMs, CRLF line endings, and additional columns are supported. Editorial `Status` and `Notes` columns are ignored; they never become evidence or scoring inputs. Use `Blade (built-in ratchet)` to identify an integrated blade. Integrated, combined, modular, and unknown configurations remain visibly unsupported by the conventional preview profile.
+UTF-8 BOMs, CRLF line endings, and additional columns are supported. Editorial `Status` and `Notes` columns are ignored; they never become evidence or scoring inputs. Use `Blade (built-in ratchet)` to identify an integrated blade. The verified profile covers conventional configurations with a separate blade, ratchet, and bit.
 
 Quantities persist in browser storage. CSV import stores catalog names and configuration markers in the local database. It does not store the original file or editorial notes. Browser quantities are matched by typed names so a database rebuild cannot accidentally assign them to unrelated part IDs.
 
-The full imported catalog can be searched or filtered to owned parts. Repeating a physical quantity does not override the draft profile's duplicate-part restriction.
+The imported catalog can be searched or filtered to owned parts. Both profiles require three distinct blades, ratchets, and bits. The verified profile applies WBO part equivalences and excludes the Metal Needle bit.
 
 ## Capture and import WBO data manually
 
@@ -90,7 +90,7 @@ Battle configuration is not present in the observed list response. Do not infer 
 
 You can supply a separately reviewed registry with `--stages data/local/stages.json`; it must follow the same provenance schema. A source URL alone is insufficient. Later API refreshes preserve independently verified stage metadata. The evidence browser displays the recorded labels and verification links.
 
-When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. A lineup can be evidence-ranked while WBO legality remains uncertified. Zero-evidence ties are explicitly labeled. The five-event dataset is a small selected sample, not comprehensive tournament coverage.
+When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. The composition result applies the base rules to catalog-backed parts. Physical condition and any event-level optional rules are checked at the tournament. Zero-evidence ties are explicitly labeled. The five-event dataset is a small selected sample, not comprehensive tournament coverage.
 
 To author a normalized, manually verified snapshot instead:
 
@@ -148,7 +148,6 @@ Use the same `PLAYWRIGHT_BROWSERS_PATH` when running browser tests. Chromium was
 
 ## Remaining release gates
 
-- Verify the complete current WBO rulebook, optional restrictions, and supported component identities before enabling legality results.
 - Expand beyond the five source-verified events while preserving stage provenance and coverage reporting.
 - Confirm usage/redistribution terms before publishing any captured dataset.
 - Validate rankings on a chronological holdout before making quality claims.
