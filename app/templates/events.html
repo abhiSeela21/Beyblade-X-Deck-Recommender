@@ -11,7 +11,7 @@
   <main class="evidence-page">
     <p class="eyebrow">THE SOURCE RECORDS</p><h1>Reports behind<br>the results<span>.</span></h1>
     <p class="intro-copy">Imported reports describe observed combos, not win rates.<br>Only source-confirmed 3on3 stages affect the primary score.</p>
-    <p class="notice">Legality verification remains pending. These reports do not certify the legality or performance of a generated lineup.</p>
+    <p class="notice">Eligibility here describes the reported stage format. Deck composition is checked separately against the WBO base rules.</p>
     {% for event in events %}
       <article class="panel event-card">
         <p class="step-label">{{ event.date }} · {{ event.combo_status | replace('_', ' ') | upper }}</p>

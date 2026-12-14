@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 PartKind = Literal["blade", "ratchet", "bit", "lockChip", "overBlade", "assistBlade"]
+STANDARD_RULESET_ID = "wbo-x-3on3-standard-2026-12-14"
 
 
 def normalize(value: str) -> str:
@@ -44,7 +45,7 @@ class InventoryItem(BaseModel):
 class RecommendationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     inventory: list[InventoryItem] = Field(max_length=300)
-    ruleset: str = "wbo-x-conventional-draft-1"
+    ruleset: str = STANDARD_RULESET_ID
     allow_provisional: bool = False
 
 
@@ -65,7 +66,7 @@ class Ruleset:
 
 DRAFT_RULESET = Ruleset()
 RULESET = Ruleset(
-    id="wbo-x-3on3-standard-2026-12-14",
+    id=STANDARD_RULESET_ID,
     name="WBO X 3on3 base rules · conventional parts",
     verified=True,
     reviewed_on="2026-12-14",

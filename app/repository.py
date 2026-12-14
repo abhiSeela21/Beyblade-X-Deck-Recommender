@@ -112,8 +112,19 @@ def import_inventory(session: Session, rows: list[InventoryRow]) -> list[dict]:
 
 
 def parts_list(session: Session) -> list[Part]:
+    catalog_ids = set(session.scalars(select(SourcePart.part_id).where(SourcePart.source == "wbo")))
     return [
-        Part(p.id, p.kind, p.name, p.configuration, p.duplicate_group)
+        Part(
+            p.id,
+            p.kind,
+            p.name,
+            p.configuration,
+            p.duplicate_group,
+            catalog_name=p.metadata_json.get("Name") if p.id in catalog_ids else None,
+            catalog_available=(
+                p.id in catalog_ids and p.metadata_json.get("Lifecycle") == "available"
+            ),
+        )
         for p in session.scalars(select(PartRecord).order_by(PartRecord.kind, PartRecord.name))
     ]
 

@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.domain.inventory import read_inventory
+from app.domain.models import DRAFT_RULESET
 from app.imports.snapshot import import_snapshot
 from app.main import SAMPLE, create_app
 from app.repository import import_inventory
@@ -18,13 +19,16 @@ def client(factory):
 
 
 def request_inventory(client):
-    return {"inventory": client.get("/inventory/sample").json()["inventory"]}
+    return {
+        "inventory": client.get("/inventory/sample").json()["inventory"],
+        "ruleset": DRAFT_RULESET.id,
+    }
 
 
 def test_home_catalog_and_health(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert "Rules verification pending" in response.text
+    assert "WBO X 3on3 base rules" in response.text
     assert "fonts.googleapis" not in response.text
     assert client.get("/health").json() == {"status": "ok"}
     assert len(client.get("/parts").json()["parts"]) == 9
@@ -162,6 +166,7 @@ def test_imported_3on3_reports_drive_inventory_rankings_end_to_end(client, facto
         "/recommendations",
         json={
             "inventory": inventory,
+            "ruleset": DRAFT_RULESET.id,
             "allow_provisional": True,
         },
     ).json()
@@ -186,3 +191,34 @@ def test_imported_3on3_reports_drive_inventory_rankings_end_to_end(client, facto
     ).json()
     assert len(explanation["citations"]) == 2
     assert "4 total combo-event supports" in explanation["text"]
+
+
+def test_verified_profile_ranks_and_validates_catalog_backed_lineups(client, factory, snapshot):
+    snapshot["parts"].append({"kind": "bit", "external_id": 30, "name": "Metal Needle"})
+    for part in snapshot["parts"]:
+        part["raw"] = {"Name": part["name"], "Lifecycle": "available"}
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+    csv_text = "Item,Type,Qty\n" + "\n".join(
+        f"{part['name']},{part['kind'].title()},1" for part in snapshot["parts"]
+    )
+    imported = client.post("/inventory/import", json={"csv_text": csv_text}).json()
+    request = {"inventory": imported["inventory"]}
+    response = client.post("/recommendations", json=request).json()
+    assert response["status"] == "ok"
+    assert response["rules_profile"]["reviewed_on"] == "2026-12-14"
+    assert response["lineups"][0]["event_support"] == 1
+    request["combos"] = [combo["part_ids"] for combo in response["lineups"][0]["combos"]]
+    assert client.post("/validate", json=request).json()["legal"] is True
+
+    metal_needle = next(part["id"] for part in imported["parts"] if part["name"] == "Metal Needle")
+    request["combos"][0][2] = metal_needle
+    banned = client.post("/validate", json=request).json()
+    assert banned["legal"] is False
+    assert any("banned" in error for error in banned["errors"])
+
+    sample = client.get("/inventory/sample").json()["inventory"]
+    request["inventory"].extend(sample)
+    request["combos"][0][2] = sample[-1]["part_id"]
+    unknown = client.post("/validate", json=request).json()
+    assert unknown["status"] == "unsupported_configuration"
+    assert unknown["legal"] is None

@@ -15,9 +15,9 @@ from sqlalchemy.orm import Session
 
 from app.db import Event, ImportRun, RecommendationRecord, make_session_factory
 from app.domain.inventory import read_inventory
-from app.domain.models import RULESET, Combo, RecommendationRequest
+from app.domain.models import DRAFT_RULESET, RULESET, Combo, RecommendationRequest
 from app.domain.ranking import recommend
-from app.domain.rules import lineup_errors
+from app.domain.rules import lineup_errors, unsupported_part
 from app.repository import (
     event_dict,
     event_observations,
@@ -30,6 +30,7 @@ from app.repository import (
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT.parent / "data" / "sample_inventory.csv"
 logger = logging.getLogger(__name__)
+RULESETS = {rules.id: rules for rules in (RULESET, DRAFT_RULESET)}
 
 
 class CsvRequest(BaseModel):
@@ -75,7 +76,9 @@ def create_app(factory=None) -> FastAPI:
     @app.get("/")
     def home(request: Request):
         return templates.TemplateResponse(
-            request=request, name="index.html", context={"rules": asdict(RULESET)}
+            request=request,
+            name="index.html",
+            context={"rules": asdict(RULESET), "draft_rules": asdict(DRAFT_RULESET)},
         )
 
     @app.get("/parts")
@@ -137,7 +140,8 @@ def create_app(factory=None) -> FastAPI:
     def recommendations(payload: RecommendationRequest, session: DbSession):
         all_parts, quantities = inventory_input(payload, session)
         evidence = load_evidence(session)
-        if payload.ruleset != RULESET.id:
+        rules = RULESETS.get(payload.ruleset)
+        if rules is None:
             return {
                 "status": "unsupported_ruleset",
                 "lineups": [],
@@ -145,8 +149,9 @@ def create_app(factory=None) -> FastAPI:
                 "warnings": [],
             }
         result = recommend(
-            all_parts, quantities, evidence, RULESET, preview=payload.allow_provisional
+            all_parts, quantities, evidence, rules, preview=payload.allow_provisional
         )
+        result["rules_profile"] = asdict(rules)
         result["evidence"] = {
             "eligible_events": evidence.eligible_events,
             "broader_events": evidence.broader_events,
@@ -203,7 +208,8 @@ def create_app(factory=None) -> FastAPI:
     @app.post("/validate")
     def validate(payload: ValidateRequest, session: DbSession):
         all_parts, quantities = inventory_input(payload, session)
-        if payload.ruleset != RULESET.id:
+        rules = RULESETS.get(payload.ruleset)
+        if rules is None:
             return {
                 "status": "unsupported_ruleset",
                 "legal": None,
@@ -215,10 +221,17 @@ def create_app(factory=None) -> FastAPI:
             if len(ids) != 3 or any(part_id not in lookup for part_id in ids):
                 raise HTTPException(422, "Each combo needs known blade, ratchet, and bit IDs.")
             combos.append(Combo(*(lookup[part_id] for part_id in ids)))
-        errors = lineup_errors(combos, quantities, RULESET, preview=payload.allow_provisional)
+        errors = lineup_errors(combos, quantities, rules, preview=payload.allow_provisional)
+        unsupported = rules.verified and any(
+            unsupported_part(part, rules) for combo in combos for part in combo.parts
+        )
+        status = "provisional"
+        if rules.verified:
+            status = "unsupported_configuration" if unsupported else "validated"
         return {
-            "status": "validated" if RULESET.verified else "provisional",
-            "legal": (not errors) if RULESET.verified else None,
+            "status": status,
+            "legal": (not errors) if status == "validated" else None,
+            "rules_profile": asdict(rules),
             "preview_valid": not errors,
             "errors": errors,
         }

@@ -8,6 +8,7 @@
   <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
   <script id="rules-config" type="application/json">{{ rules | tojson }}</script>
+  <script id="draft-rules-config" type="application/json">{{ draft_rules | tojson }}</script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -32,7 +33,7 @@
     <div class="workspace">
       <section class="collection panel" aria-labelledby="collection-title">
         <div class="panel-heading"><div><p class="step-label">01 / COLLECTION</p><h2 id="collection-title">Your inventory</h2></div><span id="inventory-count" class="count-badge">0 parts</span></div>
-        <p class="section-copy">Set quantities for the parts you own. A lineup cannot repeat a blade, ratchet, or bit under this draft profile.</p>
+        <p class="section-copy">Set quantities for the parts you own. Each lineup uses three distinct blades, ratchets, and bits.</p>
         <div class="inventory-actions"><button type="button" id="load-sample" class="button secondary">Load sample</button><button type="button" id="import-csv" class="button secondary">Import CSV <span aria-hidden="true">↑</span></button><button type="button" id="clear-inventory" class="text-button">Clear</button><input id="csv-file" type="file" accept=".csv,text/csv" hidden></div>
         <p class="small-note">CSV columns: Item, Type, Qty. Saved in this browser.</p>
         <div class="catalog-filters"><input id="part-search" type="search" placeholder="Search parts…" aria-label="Search parts"><label><input id="owned-only" type="checkbox"> Owned only</label></div>
@@ -43,8 +44,8 @@
       <section class="results-area" aria-labelledby="results-title">
         <div class="panel builder-panel">
           <div class="panel-heading"><div><p class="step-label">02 / LINEUPS</p><h2 id="results-title">Find your next three</h2></div><span class="profile-badge">CONVENTIONAL X</span></div>
-          <div class="rule-notice"><span aria-hidden="true">!</span><div><strong>Rules verification pending</strong><p>Current WBO rules have not been fully verified. Preview results check draft constraints and cannot certify legality.</p><a href="{{ rules.source_url }}" target="_blank" rel="noopener noreferrer">Rule source to verify ↗</a></div></div>
-          <form id="build-form"><label class="preview-consent"><input type="checkbox" id="preview-consent" required><span>I understand these are provisional previews.</span></label><button class="button primary" type="submit" id="build-button">Generate preview <span aria-hidden="true">→</span></button></form>
+          <div class="rule-notice"><span aria-hidden="true">!</span><div><strong>{{ rules.name }}</strong><p>{{ rules.note }}</p><a href="{{ rules.source_url }}" target="_blank" rel="noopener noreferrer">WBO rulebook · reviewed {{ rules.reviewed_on }} ↗</a></div></div>
+          <form id="build-form"><label class="preview-consent"><input type="checkbox" id="preview-consent"><span>Use draft preview for parts without a catalog match</span></label><button class="button primary" type="submit" id="build-button">Build lineups <span aria-hidden="true">→</span></button></form>
         </div>
         <div id="result-message" role="status" aria-live="polite"></div>
         <div id="results" aria-live="polite"><div class="empty-state"><div class="empty-mark" aria-hidden="true">◎</div><p class="step-label">READY WHEN YOU ARE</p><h3>A collection of possibilities.</h3><p>Load the sample or add your inventory,<br>then explore compatible three-Bey previews.</p><div class="empty-slots" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div></div></div>

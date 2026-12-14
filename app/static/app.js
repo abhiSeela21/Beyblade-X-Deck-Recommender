@@ -1,6 +1,7 @@
 "use strict";
 
 const rules = JSON.parse(document.getElementById("rules-config").textContent);
+const draftRules = JSON.parse(document.getElementById("draft-rules-config").textContent);
 const storageKey = "deck-scout-inventory-v1";
 let parts = [];
 let quantities = new Map();
@@ -37,7 +38,8 @@ function normalize(value) { return value.toLowerCase().replace(/[^a-z0-9]/g, "")
 function identity(part) { return `${part.kind}:${normalize(part.name)}`; }
 
 function resetBuildButton() {
-  const label = eligibleEvents ? "Rank my lineups " : "Generate preview ";
+  const label = $("preview-consent").checked ? "Generate preview "
+    : eligibleEvents ? "Rank my lineups " : "Build lineups ";
   $("build-button").replaceChildren(document.createTextNode(label), element("span", "", "→"));
 }
 
@@ -185,10 +187,19 @@ function renderResults(data) {
     header.append(element("h3", "", `Lineup ${String(index + 1).padStart(2, "0")}`));
     header.append(element("span", "", `${lineup.reported_combos}/3 REPORTED`));
     card.append(header);
-    const status = data.rules_verified ? "Validated against the displayed ruleset"
+    const status = data.rules_verified ? "Deck composition passed WBO base 3on3 checks"
       : lineup.reported_combos ? "EVIDENCE-RANKED · WBO LEGALITY NOT CERTIFIED"
       : "PROVISIONAL PREVIEW · NO MATCHING EVIDENCE · LEGALITY NOT CERTIFIED";
     card.append(element("div", "result-status", status));
+    if (data.rules_verified && data.rules_profile) {
+      const source = element("a", "source-link", `Rulebook · reviewed ${data.rules_profile.reviewed_on} ↗`);
+      source.href = data.rules_profile.source_url;
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+      const profile = element("div", "result-footnote", data.rules_profile.id);
+      profile.append(source);
+      card.append(profile);
+    }
     lineup.combos.forEach((combo, comboIndex) => {
       const row = element("div", "combo-row");
       const title = element("div", "combo-title");
@@ -221,6 +232,8 @@ $("load-sample").addEventListener("click", async () => {
   try {
     const data = await api("/inventory/sample");
     quantities = new Map(data.inventory.map((row) => [row.part_id, row.quantity]));
+    $("preview-consent").checked = parts.some((part) => quantities.get(part.id) && !part.catalog_available);
+    resetBuildButton();
     $("owned-only").checked = true;
     $("part-search").value = "";
     renderCatalog();
@@ -267,11 +280,13 @@ $("build-form").addEventListener("submit", async (event) => {
   $("build-button").disabled = true;
   $("build-button").textContent = eligibleEvents ? "Ranking lineups…" : "Building previews…";
   try {
+    const preview = $("preview-consent").checked;
     const data = await api("/recommendations", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        inventory: parts.map((part) => ({ part_id: part.id, quantity: quantities.get(part.id) || 0 })),
-        ruleset: rules.id, allow_provisional: $("preview-consent").checked,
+        inventory: [...quantities].filter(([, quantity]) => quantity > 0)
+          .map(([part_id, quantity]) => ({ part_id, quantity })),
+        ruleset: preview ? draftRules.id : rules.id, allow_provisional: preview,
       }),
     });
     eligibleEvents = data.evidence?.eligible_events ?? eligibleEvents;
@@ -302,4 +317,5 @@ async function initialize() {
 
 $("part-search").addEventListener("input", renderCatalog);
 $("owned-only").addEventListener("change", renderCatalog);
+$("preview-consent").addEventListener("change", resetBuildButton);
 initialize();

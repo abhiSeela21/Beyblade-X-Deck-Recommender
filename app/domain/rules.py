@@ -5,15 +5,19 @@ from collections import Counter
 from app.domain.models import Combo, Part, Ruleset, normalize
 
 
-def part_error(part: Part, rules: Ruleset) -> str | None:
-    name = normalize(part.catalog_name or part.name)
-    if f"{part.kind}:{name}" in rules.banned_parts:
-        return f"{part.name} is banned under the base rules."
+def unsupported_part(part: Part, rules: Ruleset) -> str | None:
     if part.configuration != "conventional" or part.kind not in {"blade", "ratchet", "bit"}:
         return f"{part.name}: {part.configuration} configurations are unsupported."
     if rules.requires_catalog and not part.catalog_available:
         return f"{part.name}: an available WBO catalog match is required."
     return None
+
+
+def part_error(part: Part, rules: Ruleset) -> str | None:
+    name = normalize(part.catalog_name or part.name)
+    if f"{part.kind}:{name}" in rules.banned_parts:
+        return f"{part.name} is banned under the base rules."
+    return unsupported_part(part, rules)
 
 
 def combo_errors(combo: Combo, rules: Ruleset) -> list[str]:
