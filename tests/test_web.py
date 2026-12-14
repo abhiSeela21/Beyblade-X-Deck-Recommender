@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -121,3 +123,66 @@ def test_evidence_routes_keep_tournament_ids_distinct(client, factory, snapshot)
     assert client.get("/evidence").json()["eligible_events"] == 1
     assert client.get("/tournaments/99999").status_code == 404
     assert client.get("/recommendations/unknown").status_code == 404
+
+
+def test_imported_3on3_reports_drive_inventory_rankings_end_to_end(client, factory, snapshot):
+    first = snapshot["events"][0]
+    template = first["observations"][0]
+    first["observations"] = [
+        {
+            **deepcopy(template),
+            "source_row_id": str(number),
+            "parts": {kind: number for kind in ("blade", "ratchet", "bit")},
+        }
+        for number in range(1, 4)
+    ]
+    # Repeat one combo/player report inside an event without adding another event support.
+    first["observations"].append({**deepcopy(first["observations"][0]), "source_row_id": "4"})
+    second = deepcopy(first)
+    second.update(local_id="fixture-event-2", wbo_event_id=101)
+    second["observations"] = [deepcopy(first["observations"][0])]
+    unverified = deepcopy(second)
+    unverified.update(
+        local_id="fixture-event-3",
+        wbo_event_id=102,
+        first_battle_type=None,
+        finals_battle_type=None,
+        configuration_source_url=None,
+    )
+    snapshot["events"] = [first, second, unverified]
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+    replay = import_snapshot(factory, snapshot, allow_synthetic=True)
+    assert replay["observations_created"] == 0
+
+    csv_text = "Item,Type,Qty\n" + "\n".join(
+        f"{part['name']},{part['kind'].title()},1" for part in snapshot["parts"]
+    )
+    inventory = client.post("/inventory/import", json={"csv_text": csv_text}).json()["inventory"]
+    result = client.post(
+        "/recommendations",
+        json={
+            "inventory": inventory,
+            "allow_provisional": True,
+        },
+    ).json()
+    assert result["status"] == "provisional"  # Stage evidence does not certify legality.
+    assert result["evidence"]["eligible_events"] == 2
+    top = result["lineups"][0]
+    assert top["reported_combos"] == 3
+    assert top["event_support"] == 4
+    assert sorted(combo["event_support"] for combo in top["combos"]) == [1, 1, 2]
+    assert {event["wbo_event_id"] for combo in top["combos"] for event in combo["events"]} == {
+        100,
+        101,
+    }
+
+    saved = client.get(f"/recommendations/{result['recommendation_id']}").json()
+    assert saved["lineups"] == result["lineups"]
+    explanation = client.post(
+        "/recommendations/explain",
+        json={
+            "recommendation_id": result["recommendation_id"],
+        },
+    ).json()
+    assert len(explanation["citations"]) == 2
+    assert "4 total combo-event supports" in explanation["text"]
