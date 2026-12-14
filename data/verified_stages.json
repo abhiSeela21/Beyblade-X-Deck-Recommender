@@ -1,0 +1,57 @@
+{
+  "134983": {
+    "event_title": "Beyblade X Sweaty Sundays @ 901 Games #15",
+    "event_url": "https://worldbeyblade.org/tournaments/beyblade-x-sweaty-sundays-901-games-15/",
+    "source_url": "https://worldbeyblade.org/tournaments/beyblade-x-sweaty-sundays-901-games-15/",
+    "verified_on": "2026-12-13",
+    "method": "Read the live organizer event page in a browser; checked both stage controls.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130606": {
+    "event_title": "Beyblade X Sweaty Sundays @ 901 Games #14",
+    "event_url": "https://worldbeyblade.org/tournaments/beyblade-x-sweaty-sundays-901-games-14/",
+    "source_url": "https://worldbeyblade.org/tournaments/beyblade-x-sweaty-sundays-901-games-14/",
+    "verified_on": "2026-12-13",
+    "method": "Read the live organizer event page in a browser; checked both stage controls.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130323": {
+    "event_title": "Vortex Locals #8",
+    "event_url": "https://worldbeyblade.org/tournaments/vortex-locals-8-12-06-26/",
+    "source_url": "https://worldbeyblade.org/tournaments/vortex-locals-8-12-06-26/",
+    "verified_on": "2026-12-13",
+    "method": "Read the live organizer event page in a browser; checked both stage controls.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point · Swiss",
+    "finals_stage_label": "3on3 · 4-point · Single Elim."
+  },
+  "129635": {
+    "event_title": "Beyblade Dojo Series#10",
+    "event_url": "https://worldbeyblade.org/tournaments/beyblade-dojo-series10/",
+    "source_url": "https://worldbeyblade.org/tournaments/beyblade-dojo-series10/",
+    "verified_on": "2026-12-13",
+    "method": "Read the live organizer event page in a browser; checked both stage controls.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 5-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130582": {
+    "event_title": "Boba & Beys TRIFECTA #1",
+    "event_url": "https://worldbeyblade.org/tournaments/boba-beys-trifecta-1/",
+    "source_url": "https://worldbeyblade.org/tournaments/boba-beys-trifecta-1/",
+    "verified_on": "2026-12-13",
+    "method": "Read the live organizer event page in a browser; checked both stage controls.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point [Bo3] · Swiss",
+    "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
+  }
+}
