@@ -40,6 +40,7 @@ class SnapshotPart(StrictModel):
     external_id: int = Field(ge=1)
     name: str = Field(min_length=1, max_length=120)
     abbreviation: str | None = None
+    aliases: list[str] = Field(default_factory=list, max_length=100)
     configuration: Literal["conventional", "integrated", "combined", "modular", "unknown"] = (
         "conventional"
     )
@@ -158,6 +159,7 @@ def write_snapshot(session: Session, snapshot: Snapshot) -> dict:
             source=snapshot.source,
             external_id=str(entry.external_id),
             abbreviation=entry.abbreviation,
+            aliases=entry.aliases,
             raw=entry.raw,
         )
         counts["parts_created"] += existing is None

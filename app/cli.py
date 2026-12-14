@@ -8,6 +8,8 @@ from app.db import ImportRun, make_session_factory, utcnow
 from app.domain.inventory import read_inventory
 from app.imports.snapshot import Snapshot, import_snapshot
 from app.repository import import_inventory
+from app.wbo.capture import capture_page
+from app.wbo.mapping import snapshot_from_capture
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,13 +28,39 @@ def main():
     snapshot.add_argument("path", type=Path)
     schema = sub.add_parser("snapshot-schema", help="Write the normalized snapshot JSON schema")
     schema.add_argument("path", type=Path)
+    capture = sub.add_parser("capture-wbo", help="Make a small, private live API capture")
+    capture.add_argument("--page", type=int, default=1)
+    capture.add_argument("--per-page", type=int, default=5)
+    capture.add_argument("--combo-limit", type=int, default=1)
+    replay = sub.add_parser("import-wbo-capture", help="Replay a local live API capture")
+    replay.add_argument("path", type=Path)
+    replay.add_argument("--reuse-basis", required=True)
+    replay.add_argument(
+        "--stages", type=Path, help="Optional source-verified battle configurations"
+    )
     args = parser.parse_args()
     if args.command == "snapshot-schema":
         args.path.write_text(json.dumps(Snapshot.model_json_schema(), indent=2) + "\n")
         print(f"Wrote schema: {args.path}")
         return
+    if args.command == "capture-wbo":
+        path = capture_page(
+            ROOT / "data" / "local" / "wbo",
+            page=args.page,
+            per_page=args.per_page,
+            combo_limit=args.combo_limit,
+        )
+        print(f"Captured public API records locally: {path}")
+        print("No database changes. Captures are excluded from Git; reuse terms remain unverified.")
+        return
     factory = make_session_factory()
     try:
+        if args.command == "import-wbo-capture":
+            stages = json.loads(args.stages.read_text()) if args.stages else None
+            snapshot = snapshot_from_capture(args.path, reuse_basis=args.reuse_basis, stages=stages)
+            result = import_snapshot(factory, snapshot.model_dump(mode="json"))
+            print(json.dumps(result, indent=2))
+            return
         if args.command == "import-snapshot":
             if args.path.stat().st_size > 20_000_000:
                 raise ValueError("Snapshot exceeds the 20 MB local import limit.")

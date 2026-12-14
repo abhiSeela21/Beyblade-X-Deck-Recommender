@@ -38,6 +38,7 @@ def catalog_part(
     source: str | None = None,
     external_id: str | None = None,
     abbreviation: str | None = None,
+    aliases: list[str] | None = None,
     raw: dict | None = None,
 ) -> PartRecord:
     part = None
@@ -90,7 +91,7 @@ def catalog_part(
             session.add(
                 SourcePart(source=source, kind=kind, external_id=str(external_id), part_id=part.id)
             )
-    for alias in {name, abbreviation} - {None, ""}:
+    for alias in ({name, abbreviation} | set(aliases or [])) - {None, ""}:
         normal = normalize(alias)
         if not session.scalar(
             select(Alias).where(
