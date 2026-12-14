@@ -13,12 +13,19 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.db import Event, ImportRun, Observation, RecommendationRecord, make_session_factory
+from app.db import Event, ImportRun, RecommendationRecord, make_session_factory
 from app.domain.inventory import read_inventory
 from app.domain.models import RULESET, Combo, RecommendationRequest
 from app.domain.ranking import recommend
 from app.domain.rules import lineup_errors
-from app.repository import event_dict, import_inventory, load_evidence, parts_list, resolve_part
+from app.repository import (
+    event_dict,
+    event_observations,
+    import_inventory,
+    load_evidence,
+    parts_list,
+    resolve_part,
+)
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT.parent / "data" / "sample_inventory.csv"
@@ -225,28 +232,33 @@ def create_app(factory=None) -> FastAPI:
             ]
         }
 
+    @app.get("/events")
+    def evidence_browser(request: Request, session: DbSession):
+        events = []
+        for event in session.scalars(select(Event).order_by(Event.occurred_at.desc())):
+            events.append(
+                {
+                    **event_dict(event),
+                    "combo_status": event.combo_status,
+                    "observations": event_observations(session, event),
+                }
+            )
+        return templates.TemplateResponse(
+            request=request, name="events.html", context={"events": events}
+        )
+
     @app.get("/tournaments/{event_id}")
     def tournament(event_id: int, session: DbSession):
         event = session.get(Event, event_id)
         if event is None:
             raise HTTPException(404, "Tournament not found.")
-        observations = session.scalars(select(Observation).where(Observation.event_id == event.id))
         return {
             **event_dict(event),
             "combo_status": event.combo_status,
             "first_battle_type": event.first_battle_type,
             "finals_battle_type": event.finals_battle_type,
             "configuration_source_url": event.configuration_source_url,
-            "observations": [
-                {
-                    "source_row_id": row.source_row_id,
-                    "combo_id": row.combo_id,
-                    "placement": row.placement,
-                    "first": row.first,
-                    "finals": row.finals,
-                }
-                for row in observations
-            ],
+            "observations": event_observations(session, event),
         }
 
     return app

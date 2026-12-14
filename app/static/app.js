@@ -128,7 +128,7 @@ function invalidateResults() {
 }
 
 function dateLabel(value) {
-  return value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : null;
+  return value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : null;
 }
 
 async function refreshCoverage() {

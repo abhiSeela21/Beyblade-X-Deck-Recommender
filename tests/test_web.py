@@ -113,6 +113,11 @@ def test_evidence_routes_keep_tournament_ids_distinct(client, factory, snapshot)
     assert event["first_battle_type"] == 1
     assert event["observations"][0]["first"] is True
     assert event["observations"][0]["finals"] is True
+    assert event["observations"][0]["components"]
+    page = client.get("/events")
+    assert page.status_code == 200
+    assert "Test blade 1" in page.text
+    assert "ELIGIBLE 3ON3 STAGE" in page.text
     assert client.get("/evidence").json()["eligible_events"] == 1
     assert client.get("/tournaments/99999").status_code == 404
     assert client.get("/recommendations/unknown").status_code == 404

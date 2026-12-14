@@ -128,6 +128,39 @@ def event_dict(event: Event) -> dict:
     }
 
 
+def observation_eligible(event: Event, observation: Observation) -> bool:
+    return bool(event.configuration_source_url) and (
+        (observation.first and event.first_battle_type == 1)
+        or (observation.finals and event.finals_battle_type == 1)
+    )
+
+
+def event_observations(session: Session, event: Event) -> list[dict]:
+    result = []
+    rows = session.scalars(
+        select(Observation).where(Observation.event_id == event.id).order_by(Observation.id)
+    )
+    for row in rows:
+        components = session.execute(
+            select(Component.role, PartRecord.name)
+            .join(PartRecord, Component.part_id == PartRecord.id)
+            .where(Component.combo_id == row.combo_id)
+            .order_by(Component.role)
+        )
+        result.append(
+            {
+                "source_row_id": row.source_row_id,
+                "combo_id": row.combo_id,
+                "placement": row.placement,
+                "first": row.first,
+                "finals": row.finals,
+                "eligible_3on3": observation_eligible(event, row),
+                "components": [{"role": role, "name": name} for role, name in components],
+            }
+        )
+    return result
+
+
 def load_evidence(session: Session) -> Evidence:
     evidence = Evidence()
     components: dict[int, dict[str, int]] = defaultdict(dict)
@@ -147,10 +180,7 @@ def load_evidence(session: Session) -> Evidence:
             select(Observation).where(Observation.event_id == event.id)
         ):
             roles = components.get(observation.combo_id, {})
-            stage_confirmed = bool(event.configuration_source_url) and (
-                (observation.first and event.first_battle_type == 1)
-                or (observation.finals and event.finals_battle_type == 1)
-            )
+            stage_confirmed = observation_eligible(event, observation)
             broader_events.add(event.id)
             if stage_confirmed:
                 eligible_events.add(event.id)
