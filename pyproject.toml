@@ -24,7 +24,10 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["postgres: requires TEST_DATABASE_URL pointing to an isolated PostgreSQL database"]
+markers = [
+  "postgres: requires TEST_DATABASE_URL pointing to an isolated PostgreSQL database",
+  "browser: opt-in Playwright checks against an isolated local application",
+]
 
 [tool.ruff]
 line-length = 100

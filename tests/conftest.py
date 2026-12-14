@@ -9,6 +9,18 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base
 
 
+def pytest_addoption(parser):
+    parser.addoption("--run-browser", action="store_true", help="Run local Playwright checks.")
+
+
+def pytest_collection_modifyitems(config, items):
+    if not config.getoption("--run-browser"):
+        skip = pytest.mark.skip(reason="Use --run-browser with installed Playwright browsers.")
+        for item in items:
+            if "browser" in item.keywords:
+                item.add_marker(skip)
+
+
 @pytest.fixture(params=["sqlite", "postgres"])
 def factory(request):
     schema = None
