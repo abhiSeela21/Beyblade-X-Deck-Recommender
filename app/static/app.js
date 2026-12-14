@@ -8,6 +8,9 @@ let quantities = new Map();
 let toastTimer;
 let working = false;
 let eligibleEvents = 0;
+let ready = false;
+let inventoryLoading = false;
+let inventoryRevision = 0;
 const $ = (id) => document.getElementById(id);
 
 function element(tag, className, text) {
@@ -25,8 +28,12 @@ function toast(message) {
 }
 
 async function api(url, options = {}) {
-  const response = await fetch(url, options);
-  const data = await response.json();
+  let response;
+  try { response = await fetch(url, options); }
+  catch { throw new Error("Could not reach Deck Scout. Check the local server, then try again."); }
+  let data;
+  try { data = await response.json(); }
+  catch { throw new Error("Deck Scout returned an unreadable response. Try again."); }
   if (!response.ok) {
     const detail = data.detail;
     throw new Error(typeof detail === "string" ? detail : "Please check the input and try again.");
@@ -41,6 +48,18 @@ function resetBuildButton() {
   const label = $("preview-consent").checked ? "Generate preview "
     : eligibleEvents ? "Rank my lineups " : "Build lineups ";
   $("build-button").replaceChildren(document.createTextNode(label), element("span", "", "→"));
+}
+
+function inventoryFeedback(message, error = false) {
+  $("inventory-feedback").textContent = message;
+  $("inventory-feedback").hidden = false;
+  $("inventory-feedback").classList.toggle("error", error);
+}
+
+function setInventoryLoading(value) {
+  inventoryLoading = value;
+  for (const id of ["load-sample", "import-csv", "clear-inventory"]) $(id).disabled = value;
+  $("build-button").disabled = value || working || !ready;
 }
 
 function saveInventory() {
@@ -69,7 +88,7 @@ function updateCount() {
   const unsupported = parts.filter((part) => quantities.get(part.id) > 0 && part.configuration !== "conventional");
   $("inventory-warning").hidden = unsupported.length === 0;
   $("inventory-warning").textContent = unsupported.length
-    ? `Excluded from previews: ${unsupported.map((part) => part.name).join(", ")}. Their component configurations are not supported yet.` : "";
+    ? `Excluded from lineups: ${unsupported.map((part) => part.name).join(", ")}. Their component configurations are not supported yet.` : "";
 }
 
 function renderCatalog() {
@@ -106,10 +125,14 @@ function renderCatalog() {
       Object.assign(input, { type: "number", min: "0", max: "99", step: "1", value: String(amount) });
       input.inputMode = "numeric";
       input.setAttribute("aria-label", `${part.name} quantity`);
+      minus.disabled = amount === 0;
+      plus.disabled = amount === 99;
       const update = (next) => {
         const value = Math.max(0, Math.min(99, Math.floor(Number(next) || 0)));
         input.value = String(value);
         quantities.set(part.id, value);
+        minus.disabled = value === 0;
+        plus.disabled = value === 99;
         row.classList.toggle("owned", value > 0);
         updateCount();
         saveInventory();
@@ -129,9 +152,10 @@ function renderCatalog() {
   updateCount();
 }
 
-function invalidateResults() {
+function invalidateResults(message = "Inventory changed. Run the builder again to update these results.") {
+  inventoryRevision += 1;
   if ($("results").dataset.generated === "true") {
-    $("result-message").replaceChildren(element("p", "notice", "Inventory changed. Run the builder again to update these results."));
+    $("result-message").replaceChildren(element("p", "notice", message));
   }
 }
 
@@ -184,7 +208,11 @@ function renderResults(data) {
   data.lineups.forEach((lineup, index) => {
     const card = element("article", "result-card");
     const header = element("div", "result-heading");
-    header.append(element("h3", "", `Lineup ${String(index + 1).padStart(2, "0")}`));
+    const heading = element("h3", "", `Lineup ${String(index + 1).padStart(2, "0")}`);
+    heading.id = `lineup-${index + 1}`;
+    heading.tabIndex = -1;
+    card.setAttribute("aria-labelledby", heading.id);
+    header.append(heading);
     header.append(element("span", "", `${lineup.reported_combos}/3 REPORTED`));
     card.append(header);
     const status = data.rules_verified ? "Deck composition passed WBO base 3on3 checks"
@@ -229,6 +257,8 @@ function renderResults(data) {
 }
 
 $("load-sample").addEventListener("click", async () => {
+  if (inventoryLoading) return;
+  setInventoryLoading(true);
   try {
     const data = await api("/inventory/sample");
     quantities = new Map(data.inventory.map((row) => [row.part_id, row.quantity]));
@@ -239,8 +269,9 @@ $("load-sample").addEventListener("click", async () => {
     renderCatalog();
     saveInventory();
     invalidateResults();
-    toast("Sample inventory loaded. It contains no tournament evidence.");
-  } catch (error) { toast(error.message); }
+    inventoryFeedback("Sample inventory loaded. It contains no tournament evidence.");
+  } catch (error) { inventoryFeedback(error.message, true); }
+  finally { setInventoryLoading(false); }
 });
 
 $("clear-inventory").addEventListener("click", () => {
@@ -249,12 +280,14 @@ $("clear-inventory").addEventListener("click", () => {
   renderCatalog();
   saveInventory();
   invalidateResults();
+  inventoryFeedback("Inventory cleared. Import a CSV, load the sample, or set quantities below.");
 });
 
 $("import-csv").addEventListener("click", () => $("csv-file").click());
 $("csv-file").addEventListener("change", async (event) => {
   const file = event.target.files[0];
-  if (!file) return;
+  if (!file || inventoryLoading) return;
+  setInventoryLoading(true);
   try {
     if (file.size > 100_000) throw new Error("Inventory CSV must be smaller than 100 KB.");
     const data = await api("/inventory/import", {
@@ -268,16 +301,22 @@ $("csv-file").addEventListener("change", async (event) => {
     renderCatalog();
     saveInventory();
     invalidateResults();
-    toast("Inventory imported. Editorial labels do not affect ranking.");
-  } catch (error) { toast(error.message); }
-  event.target.value = "";
+    inventoryFeedback("Inventory imported. Editorial labels do not affect ranking.");
+  } catch (error) { inventoryFeedback(error.message, true); }
+  finally {
+    event.target.value = "";
+    setInventoryLoading(false);
+  }
 });
 
 $("build-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (working) return;
+  if (working || inventoryLoading || !ready) return;
   working = true;
+  const revision = inventoryRevision;
   $("build-button").disabled = true;
+  $("results").setAttribute("aria-busy", "true");
+  $("result-message").replaceChildren(element("p", "notice", "Building lineups from your current inventory…"));
   $("build-button").textContent = eligibleEvents ? "Ranking lineups…" : "Building previews…";
   try {
     const preview = $("preview-consent").checked;
@@ -290,16 +329,30 @@ $("build-form").addEventListener("submit", async (event) => {
       }),
     });
     eligibleEvents = data.evidence?.eligible_events ?? eligibleEvents;
-    renderResults(data);
-  } catch (error) { toast(error.message); }
+    if (revision !== inventoryRevision) {
+      $("result-message").replaceChildren(element("p", "notice", "Inventory or rule profile changed while building. Run the builder again for current results."));
+    } else {
+      renderResults(data);
+      const target = $("results").querySelector("h3") || $("result-message");
+      target.tabIndex = -1;
+      target.focus();
+    }
+  } catch (error) {
+    $("result-message").replaceChildren(element("p", "notice error", error.message));
+  }
   finally {
     working = false;
-    $("build-button").disabled = false;
+    $("results").setAttribute("aria-busy", "false");
+    $("build-button").disabled = inventoryLoading || !ready;
     resetBuildButton();
   }
 });
 
 async function initialize() {
+  ready = false;
+  setInventoryLoading(true);
+  $("retry-connection").disabled = true;
+  $("catalog").setAttribute("aria-busy", "true");
   try {
     const data = await api("/parts");
     parts = data.parts;
@@ -307,15 +360,30 @@ async function initialize() {
     $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
     renderCatalog();
     await refreshCoverage();
+    ready = true;
+    $("connection-status").hidden = true;
+    $("build-button").disabled = working || inventoryLoading;
   } catch (error) {
-    $("catalog").replaceChildren(element("p", "notice", error.message));
-    $("build-button").disabled = true;
+    if (!parts.length) $("catalog").replaceChildren(element("p", "notice", "Catalog unavailable. Retry the connection above."));
+    $("connection-message").textContent = error.message;
+    $("connection-status").hidden = false;
+    $("build-button").textContent = "Connection needed";
+    $("eligible-count").textContent = "—";
     $("evidence-window").textContent = "Unavailable";
     $("last-sync").textContent = "Unavailable";
+    $("coverage-note").textContent = "Evidence coverage unavailable. Retry the connection.";
+  } finally {
+    setInventoryLoading(false);
+    $("retry-connection").disabled = false;
+    $("catalog").setAttribute("aria-busy", "false");
   }
 }
 
 $("part-search").addEventListener("input", renderCatalog);
 $("owned-only").addEventListener("change", renderCatalog);
-$("preview-consent").addEventListener("change", resetBuildButton);
+$("preview-consent").addEventListener("change", () => {
+  if (!working && ready) resetBuildButton();
+  invalidateResults("Rule profile changed. Run the builder again to update these results.");
+});
+$("retry-connection").addEventListener("click", initialize);
 initialize();

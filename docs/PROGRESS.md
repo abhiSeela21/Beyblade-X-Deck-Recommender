@@ -1,3 +1,24 @@
+# UI polish pause checkpoint — December 14, 2026
+
+Paused at the owner's request after the error-recovery browser milestone. Resume only on their word.
+
+Completed this session:
+
+- Added opt-in Playwright workflows against fresh temporary SQLite databases and explicitly synthetic event fixtures. Tests never use the owner's inventory or application database and block external HTTPS requests.
+- Refined the existing green-and-cream interface with larger quantity controls, more readable copy, keyboard skip links, focusable catalog scrolling, and distinct successful composition results.
+- Verified collection, ranked results, and evidence pages at 320, 375, 640, 768, and 1440 pixels. Fixed the illustration's mobile/tablet overflow.
+- Added persistent inventory and build feedback, connection retry, loading states, quantity limits, result-heading focus, and rejection of build responses when inventory or rule profile changed during the request.
+- Seventeen Chromium checks passed, including import/persistence, real HTTP ranking/citations, preview disclaimers, invalid CSV recovery, empty and unsupported inputs, keyboard navigation, connection/build failures, and changes during a pending build. The fixture's tournament evidence is fabricated for isolated tests; production ranking still uses imported source reports.
+- The complete suite passed 115 tests with PostgreSQL and Chromium enabled, with two dependency deprecation warnings. Ruff lint/format and JavaScript syntax checks passed. No dependencies or paid services were added.
+
+Next short goal:
+
+- Finish the visual/contrast pass on real rendered results. Impeccable's detector still flags small metadata text and low-contrast decoration. Review actual text contrast, including unsupported-part labels. Preserve the current palette and identity; palette/font taste warnings alone do not require a redesign.
+- Recheck the owner's local demo inventory flow and capture desktop/mobile result screenshots under ignored `data/local/ui-review/`.
+- Update README browser commands and the test count after final verification. Run `rtk proxy .venv/bin/pytest tests/browser -q --run-browser --tracing retain-on-failure --screenshot only-on-failure --output data/local/browser-test-results` for browser checks. Installed Chromium is selected from `data/local/playwright-browsers` automatically unless `PLAYWRIGHT_BROWSERS_PATH` is already set. Ordinary pytest runs explicitly skip browser checks.
+
+Session commits so far: `1b5152e` (three browser workflows), `72489c1` (responsive layout and keyboard polish). The following commit contains the error-recovery work and this checkpoint. The unrelated untracked `caveman/` checkout remains untouched.
+
 # Evidence-ranking checkpoint — December 14, 2026
 
 The evidence-ranking and base WBO 3on3 deck composition milestones are complete. The verified profile is documented in [WBO-RULES.md](WBO-RULES.md).

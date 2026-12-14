@@ -10,7 +10,7 @@ def import_csv(page, csv_text):
     page.locator("#csv-file").set_input_files(
         {"name": "synthetic-inventory.csv", "mimeType": "text/csv", "buffer": csv_text.encode()}
     )
-    expect(page.locator("#toast")).to_contain_text("Inventory imported")
+    expect(page.locator("#inventory-feedback")).to_contain_text("Inventory imported")
 
 
 def test_import_rank_sources_and_persistence(page, browser_app, inventory_csv):
@@ -58,7 +58,7 @@ def test_invalid_csv_preserves_inventory_and_allows_retry(page, browser_app, inv
     page.locator("#csv-file").set_input_files(
         {"name": "invalid.csv", "mimeType": "text/csv", "buffer": b"Item,Type,Qty\nBad,Blade,no"}
     )
-    expect(page.locator("#toast")).not_to_contain_text("Inventory imported")
+    expect(page.locator("#inventory-feedback")).to_have_class("notice error")
     expect(page.locator("#inventory-count")).to_have_text("9 parts")
     import_csv(page, inventory_csv)
     page.get_by_role("button", name="Rank my lineups").click()
