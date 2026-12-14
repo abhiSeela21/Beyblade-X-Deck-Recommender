@@ -131,6 +131,21 @@ PostgreSQL tests create and remove uniquely named test schemas, leaving applicat
 
 The GitHub Actions workflow runs lint, formatting, secret checks, migrations, and PostgreSQL tests. Credentials there are disposable CI-only values. `.env`, private keys, `data/local/`, `.venv`, and database files are ignored; the secret checker also rejects common credential patterns and forbidden staged paths. It is a safeguard, not proof that arbitrary content is safe to publish.
 
+## Browser testing and design tools
+
+[Playwright's official Python pytest integration](https://playwright.dev/python/docs/intro) is included in the development dependencies and installs into `.venv`. Browser binaries are separate and stay in ignored local storage:
+
+```sh
+uv sync --frozen
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/data/local/playwright-browsers"
+uv run playwright install chromium
+uv run playwright --version
+```
+
+Use the same `PLAYWRIGHT_BROWSERS_PATH` when running browser tests. Chromium was verified with an isolated headless launch and DOM assertion. Existing tests do not require browser binaries unless they use Playwright's browser/page fixtures. Docker production installs exclude these development dependencies.
+
+[Impeccable](https://github.com/pbakaus/impeccable) is installed as a personal Codex skill, outside this repository, for future UI/UX work. Its skill bundle was pinned to upstream revision `f62fb69834780a3794a15656a1121ed51e915c05`; the launcher verifies its native engine against the bundled checksum manifest. Automatic design hooks and UI redesigns are not part of this installation step. Newly installed skills become available on the next chat turn.
+
 ## Remaining release gates
 
 - Verify the complete current WBO rulebook, optional restrictions, and supported component identities before enabling legality results.

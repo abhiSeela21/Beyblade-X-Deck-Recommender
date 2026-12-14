@@ -1,6 +1,6 @@
 # Evidence-ranking checkpoint — December 14, 2026
 
-The verified-stage import and inventory-ranking milestone is complete. Work is stopping at the owner's request. Wait for their next instruction before continuing; no new skills or browser packages were installed.
+The verified-stage import and inventory-ranking milestone is complete. Product work is stopped at the owner's request. The separately requested Playwright and Impeccable installation is recorded below; wait for the owner's next instruction before continuing product work.
 
 Completed:
 
@@ -11,6 +11,11 @@ Completed:
 - UI language distinguishes evidence ranking from uncertified WBO legality and makes zero-score ties explicit.
 - Added an end-to-end import-to-ranking regression test. The full suite passed 91 tests with PostgreSQL enabled; the test client emits a dependency deprecation warning but no test failures.
 - Dependencies remain isolated in `.venv`. Captures, database files, private inventory, and credentials remain outside Git. No paid services are enabled.
+
+Requested tooling setup:
+
+- Added Playwright's Python pytest integration to the development dependency group and lockfile. Chromium binaries live under ignored `data/local/playwright-browsers`; an isolated headless launch and DOM assertion passed.
+- Installed Impeccable into the personal Codex skills directory from upstream revision `f62fb69834780a3794a15656a1121ed51e915c05`. The skill becomes available on the next chat turn. No automatic hooks or product redesigns were initiated.
 
 Remaining project milestones:
 
