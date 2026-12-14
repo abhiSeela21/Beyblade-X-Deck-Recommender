@@ -1,0 +1,177 @@
+"""Typed catalog identities and auditable, distinct-event evidence retrieval."""
+
+from collections import Counter, defaultdict
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import Alias, Component, Event, ImportRun, Observation, PartRecord, SourcePart
+from app.domain.inventory import InventoryRow
+from app.domain.models import Evidence, Part, normalize
+
+
+def resolve_part(session: Session, kind: str, name: str) -> PartRecord | None:
+    normal = normalize(name)
+    ids = set(
+        session.scalars(
+            select(Alias.part_id).where(Alias.kind == kind, Alias.normalized_name == normal)
+        )
+    )
+    ids.update(
+        session.scalars(
+            select(PartRecord.id).where(
+                PartRecord.kind == kind, PartRecord.normalized_name == normal
+            )
+        )
+    )
+    if len(ids) > 1:
+        raise ValueError(f"Ambiguous {kind} alias: {name}. Use the full catalog name.")
+    return session.get(PartRecord, next(iter(ids))) if ids else None
+
+
+def catalog_part(
+    session: Session,
+    kind: str,
+    name: str,
+    *,
+    configuration: str = "conventional",
+    source: str | None = None,
+    external_id: str | None = None,
+    abbreviation: str | None = None,
+    raw: dict | None = None,
+) -> PartRecord:
+    part = None
+    if source is not None and external_id is not None:
+        key = session.scalar(
+            select(SourcePart).where(
+                SourcePart.source == source,
+                SourcePart.kind == kind,
+                SourcePart.external_id == str(external_id),
+            )
+        )
+        if key:
+            part = session.get(PartRecord, key.part_id)
+    if part is None:
+        part = resolve_part(session, kind, name)
+    if part is None:
+        part = PartRecord(
+            kind=kind,
+            name=name,
+            normalized_name=normalize(name),
+            configuration=configuration,
+            metadata_json=raw or {},
+        )
+        session.add(part)
+        session.flush()
+    else:
+        # Preserve an unsupported marker when the new source supplies no stronger metadata.
+        if configuration != "conventional":
+            part.configuration = configuration
+        if raw is not None:
+            part.metadata_json = raw
+    if source is not None and external_id is not None:
+        key = session.scalar(
+            select(SourcePart).where(
+                SourcePart.source == source,
+                SourcePart.kind == kind,
+                SourcePart.external_id == str(external_id),
+            )
+        )
+        if key is None:
+            conflicting = session.scalar(
+                select(SourcePart).where(
+                    SourcePart.source == source,
+                    SourcePart.kind == kind,
+                    SourcePart.part_id == part.id,
+                )
+            )
+            if conflicting:
+                raise ValueError(f"Two {source} IDs resolve to {name}; review this mapping.")
+            session.add(
+                SourcePart(source=source, kind=kind, external_id=str(external_id), part_id=part.id)
+            )
+    for alias in {name, abbreviation} - {None, ""}:
+        normal = normalize(alias)
+        if not session.scalar(
+            select(Alias).where(
+                Alias.kind == kind, Alias.normalized_name == normal, Alias.part_id == part.id
+            )
+        ):
+            session.add(Alias(kind=kind, normalized_name=normal, part_id=part.id))
+    session.flush()
+    return part
+
+
+def import_inventory(session: Session, rows: list[InventoryRow]) -> list[dict]:
+    result = []
+    for row in rows:
+        part = catalog_part(session, row.kind, row.name, configuration=row.configuration)
+        result.append({"part_id": part.id, "quantity": row.quantity})
+    return result
+
+
+def parts_list(session: Session) -> list[Part]:
+    return [
+        Part(p.id, p.kind, p.name, p.configuration, p.duplicate_group)
+        for p in session.scalars(select(PartRecord).order_by(PartRecord.kind, PartRecord.name))
+    ]
+
+
+def event_dict(event: Event) -> dict:
+    return {
+        "event_id": event.id,
+        "title": event.title,
+        "url": event.source_url,
+        "date": event.occurred_at.isoformat(),
+        "wbo_event_id": event.wbo_event_id,
+    }
+
+
+def load_evidence(session: Session) -> Evidence:
+    evidence = Evidence()
+    components: dict[int, dict[str, int]] = defaultdict(dict)
+    for row in session.scalars(select(Component)):
+        components[row.combo_id][row.role] = row.part_id
+    # Dicts deduplicate player/stage/placement observations inside each event.
+    eligible: dict[tuple, dict[int, dict]] = defaultdict(dict)
+    broader: dict[tuple, dict[int, dict]] = defaultdict(dict)
+    eligible_events, broader_events = set(), set()
+    events = list(session.scalars(select(Event).order_by(Event.occurred_at.desc(), Event.id)))
+    evidence.coverage = dict(Counter(event.combo_status for event in events))
+    dates = []
+    for event in events:
+        if event.format_code != 10 or event.combo_status != "available":
+            continue
+        for observation in session.scalars(
+            select(Observation).where(Observation.event_id == event.id)
+        ):
+            roles = components.get(observation.combo_id, {})
+            stage_confirmed = bool(event.configuration_source_url) and (
+                (observation.first and event.first_battle_type == 1)
+                or (observation.finals and event.finals_battle_type == 1)
+            )
+            broader_events.add(event.id)
+            if stage_confirmed:
+                eligible_events.add(event.id)
+                dates.append(event.occurred_at.isoformat())
+            # Modular observations remain stored, but cannot be matched to 3-part combos.
+            if set(roles) != {"blade", "ratchet", "bit"}:
+                continue
+            key = tuple(roles[role] for role in ("blade", "ratchet", "bit"))
+            if stage_confirmed:
+                eligible[key][event.id] = event_dict(event)
+            else:
+                broader[key][event.id] = event_dict(event)
+    evidence.eligible = {key: list(value.values()) for key, value in eligible.items()}
+    evidence.broader = {key: list(value.values()) for key, value in broader.items()}
+    evidence.eligible_events = len(eligible_events)
+    evidence.broader_events = len(broader_events)
+    if dates:
+        evidence.first_event, evidence.last_event = min(dates), max(dates)
+    sync = session.scalar(
+        select(ImportRun)
+        .where(ImportRun.status == "success", ImportRun.endpoint != "inventory")
+        .order_by(ImportRun.completed_at.desc())
+    )
+    evidence.last_sync = sync.completed_at.isoformat() if sync and sync.completed_at else None
+    return evidence
