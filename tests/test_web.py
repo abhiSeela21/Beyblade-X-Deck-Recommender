@@ -1,0 +1,121 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.domain.inventory import read_inventory
+from app.imports.snapshot import import_snapshot
+from app.main import SAMPLE, create_app
+from app.repository import import_inventory
+
+
+@pytest.fixture
+def client(factory):
+    with factory.begin() as session:
+        import_inventory(session, read_inventory(SAMPLE.read_text()))
+    with TestClient(create_app(factory)) as client:
+        yield client
+
+
+def request_inventory(client):
+    return {"inventory": client.get("/inventory/sample").json()["inventory"]}
+
+
+def test_home_catalog_and_health(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Rules verification pending" in response.text
+    assert "fonts.googleapis" not in response.text
+    assert client.get("/health").json() == {"status": "ok"}
+    assert len(client.get("/parts").json()["parts"]) == 9
+    assert client.get("/static/app.js").status_code == 200
+
+
+def test_provisional_preview_and_saved_explanation(client):
+    request = request_inventory(client)
+    assert client.post("/recommendations", json=request).json()["status"] == "unsupported_ruleset"
+    request["allow_provisional"] = True
+    response = client.post("/recommendations", json=request)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "provisional"
+    assert len(result["lineups"]) == 3
+    assert result["evidence"]["eligible_events"] == 0
+    saved = client.get(f"/recommendations/{result['recommendation_id']}").json()
+    assert saved == result
+    explanation = client.post(
+        "/recommendations/explain", json={"recommendation_id": result["recommendation_id"]}
+    ).json()
+    assert explanation["method"] == "deterministic"
+    assert "not a WBO legality result" in explanation["text"]
+    assert explanation["citations"] == []
+
+
+def test_csv_bom_and_unsupported_configuration(client):
+    response = client.post(
+        "/inventory/import",
+        json={
+            "csv_text": (
+                "\ufeffItem,Type,Status,Qty,Notes\n"
+                "Integrated,Blade (built-in ratchet),Meta,1,99%"
+            )
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["inventory"][0]["quantity"] == 1
+    part = next(part for part in response.json()["parts"] if part["name"] == "Integrated")
+    assert part["configuration"] == "integrated"
+    bad = client.post("/inventory/import", json={"csv_text": "Item,Type,Qty\nBad,Blade,no"})
+    assert bad.status_code == 422
+    assert len(client.get("/parts").json()["parts"]) == 10
+
+
+def test_invalid_unknown_and_duplicate_parts_rejected(client):
+    assert (
+        client.post(
+            "/recommendations",
+            json={
+                "inventory": [{"part_id": 99999, "quantity": 1}],
+                "allow_provisional": True,
+            },
+        ).status_code
+        == 422
+    )
+    item = request_inventory(client)["inventory"][0]
+    assert client.post("/recommendations", json={"inventory": [item, item]}).status_code == 422
+    assert (
+        client.post(
+            "/recommendations", json={"inventory": [{"part_id": 1, "quantity": -1}]}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/recommendations", json={**request_inventory(client), "ruleset": "unknown"}
+        ).json()["status"]
+        == "unsupported_ruleset"
+    )
+
+
+def test_direct_validator_never_certifies_preview(client):
+    request = request_inventory(client)
+    request["allow_provisional"] = True
+    result = client.post("/recommendations", json=request).json()
+    request["combos"] = [combo["part_ids"] for combo in result["lineups"][0]["combos"]]
+    validated = client.post("/validate", json=request).json()
+    assert validated["legal"] is None
+    assert validated["preview_valid"] is True
+    request["combos"] = [request["combos"][0]] * 3
+    assert client.post("/validate", json=request).json()["preview_valid"] is False
+
+
+def test_evidence_routes_keep_tournament_ids_distinct(client, factory, snapshot):
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+    events = client.get("/tournaments").json()["tournaments"]
+    assert len(events) == 1
+    event = client.get(f"/tournaments/{events[0]['event_id']}").json()
+    assert event["wbo_event_id"] == 100
+    assert event["first_battle_type"] == 1
+    assert event["observations"][0]["first"] is True
+    assert event["observations"][0]["finals"] is True
+    assert client.get("/evidence").json()["eligible_events"] == 1
+    assert client.get("/tournaments/99999").status_code == 404
+    assert client.get("/recommendations/unknown").status_code == 404

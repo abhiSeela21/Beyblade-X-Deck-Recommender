@@ -1,0 +1,255 @@
+import logging
+import uuid
+from dataclasses import asdict
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.db import Event, ImportRun, Observation, RecommendationRecord, make_session_factory
+from app.domain.inventory import read_inventory
+from app.domain.models import RULESET, Combo, RecommendationRequest
+from app.domain.ranking import recommend
+from app.domain.rules import lineup_errors
+from app.repository import event_dict, import_inventory, load_evidence, parts_list, resolve_part
+
+ROOT = Path(__file__).resolve().parent
+SAMPLE = ROOT.parent / "data" / "sample_inventory.csv"
+logger = logging.getLogger(__name__)
+
+
+class CsvRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    csv_text: str = Field(max_length=100_000)
+
+
+class ExplainRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recommendation_id: str = Field(min_length=1, max_length=40)
+
+
+class ValidateRequest(RecommendationRequest):
+    combos: list[list[int]] = Field(min_length=3, max_length=3)
+
+
+def create_app(factory=None) -> FastAPI:
+    app = FastAPI(title="Beyblade X Deck Scout", version="0.1.0")
+    app.state.factory = factory or make_session_factory()
+    app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+    templates = Jinja2Templates(directory=ROOT / "templates")
+
+    def session_dependency():
+        with app.state.factory() as session:
+            yield session
+
+    DbSession = Annotated[Session, Depends(session_dependency)]
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, exc: SQLAlchemyError):
+        # Never return connection URLs, database credentials, or raw SQL errors to the browser.
+        logger.error("Database request failed: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Database unavailable. Follow the local setup steps in the README."},
+        )
+
+    @app.get("/health")
+    def health(session: DbSession):
+        session.execute(text("SELECT 1"))
+        return {"status": "ok"}
+
+    @app.get("/")
+    def home(request: Request):
+        return templates.TemplateResponse(
+            request=request, name="index.html", context={"rules": asdict(RULESET)}
+        )
+
+    @app.get("/parts")
+    def get_parts(session: DbSession):
+        return {"parts": [asdict(part) for part in parts_list(session)]}
+
+    @app.get("/evidence")
+    def get_evidence(session: DbSession):
+        evidence = asdict(load_evidence(session))
+        # Tuple-keyed lookup tables stay internal; public evidence is in result/event routes.
+        evidence.pop("eligible")
+        evidence.pop("broader")
+        latest = session.scalar(
+            select(ImportRun)
+            .where(ImportRun.endpoint != "inventory")
+            .order_by(ImportRun.started_at.desc(), ImportRun.id.desc())
+        )
+        evidence["last_attempt_status"] = latest.status if latest else None
+        return evidence
+
+    @app.get("/inventory/sample")
+    def sample_inventory(session: DbSession):
+        rows = read_inventory(SAMPLE.read_text(encoding="utf-8"))
+        quantities = []
+        for row in rows:
+            part = resolve_part(session, row.kind, row.name)
+            if part:
+                quantities.append({"part_id": part.id, "quantity": row.quantity})
+        if len(quantities) != len(rows):
+            raise HTTPException(409, "Sample catalog is missing. Run the seed-sample command.")
+        return {"inventory": quantities}
+
+    @app.post("/inventory/import")
+    def upload_inventory(payload: CsvRequest, session: DbSession):
+        try:
+            rows = read_inventory(payload.csv_text)
+            inventory = import_inventory(session, rows)
+            session.commit()
+        except ValueError as exc:
+            session.rollback()
+            raise HTTPException(422, str(exc)) from exc
+        return {
+            "inventory": inventory,
+            "parts": [asdict(part) for part in parts_list(session)],
+            "note": "Inventory labels and notes do not count as tournament evidence.",
+        }
+
+    def inventory_input(payload: RecommendationRequest, session: Session):
+        all_parts = parts_list(session)
+        known = {part.id for part in all_parts}
+        ids = [entry.part_id for entry in payload.inventory]
+        if len(set(ids)) != len(ids):
+            raise HTTPException(422, "Each part may appear only once; set its quantity instead.")
+        if set(ids) - known:
+            raise HTTPException(422, "Inventory references an unknown part. Reload the catalog.")
+        return all_parts, {entry.part_id: entry.quantity for entry in payload.inventory}
+
+    @app.post("/recommendations")
+    def recommendations(payload: RecommendationRequest, session: DbSession):
+        all_parts, quantities = inventory_input(payload, session)
+        evidence = load_evidence(session)
+        if payload.ruleset != RULESET.id:
+            return {
+                "status": "unsupported_ruleset",
+                "lineups": [],
+                "message": "That ruleset is not supported.",
+                "warnings": [],
+            }
+        result = recommend(
+            all_parts, quantities, evidence, RULESET, preview=payload.allow_provisional
+        )
+        result["evidence"] = {
+            "eligible_events": evidence.eligible_events,
+            "broader_events": evidence.broader_events,
+            "first_event": evidence.first_event,
+            "last_event": evidence.last_event,
+            "last_sync": evidence.last_sync,
+            "coverage": evidence.coverage,
+            "scope": "X reports with a source-confirmed 3on3 stage matching the observation flags",
+        }
+        result["scoring_version"] = "reported-coverage-then-distinct-events-v1"
+        result["recommendation_id"] = str(uuid.uuid4())
+        session.add(
+            RecommendationRecord(
+                id=result["recommendation_id"],
+                inputs=payload.model_dump(),
+                output=result,
+            )
+        )
+        session.commit()
+        return result
+
+    @app.get("/recommendations/{recommendation_id}")
+    def saved_recommendation(recommendation_id: str, session: DbSession):
+        row = session.get(RecommendationRecord, recommendation_id)
+        if row is None:
+            raise HTTPException(404, "Recommendation not found.")
+        return row.output
+
+    @app.post("/recommendations/explain")
+    def explain(payload: ExplainRequest, session: DbSession):
+        row = session.get(RecommendationRecord, payload.recommendation_id)
+        if row is None:
+            raise HTTPException(404, "Recommendation not found.")
+        result = row.output
+        lineups = result["lineups"]
+        if not lineups:
+            return {"method": "deterministic", "text": result["message"], "citations": []}
+        top = lineups[0]
+        text = (
+            f"The first lineup contains {top['reported_combos']} of 3 combos reported in the "
+            f"eligible imported data, with {top['event_support']} total combo-event supports. "
+            "The ranking first maximizes reported-combo coverage, then this support count. "
+            "A shared event may support multiple combos; this is not a win rate or proof that "
+            "the lineup appeared together. Unreported choices use a stable tie break, "
+            "not an estimated performance advantage."
+        )
+        if not result["rules_verified"]:
+            text += " This is a provisional preview, not a WBO legality result."
+        citations = {
+            event["event_id"]: event for combo in top["combos"] for event in combo["events"]
+        }
+        return {"method": "deterministic", "text": text, "citations": list(citations.values())}
+
+    @app.post("/validate")
+    def validate(payload: ValidateRequest, session: DbSession):
+        all_parts, quantities = inventory_input(payload, session)
+        if payload.ruleset != RULESET.id:
+            return {
+                "status": "unsupported_ruleset",
+                "legal": None,
+                "errors": ["Unsupported ruleset."],
+            }
+        lookup = {part.id: part for part in all_parts}
+        combos = []
+        for ids in payload.combos:
+            if len(ids) != 3 or any(part_id not in lookup for part_id in ids):
+                raise HTTPException(422, "Each combo needs known blade, ratchet, and bit IDs.")
+            combos.append(Combo(*(lookup[part_id] for part_id in ids)))
+        errors = lineup_errors(combos, quantities, RULESET, preview=payload.allow_provisional)
+        return {
+            "status": "validated" if RULESET.verified else "provisional",
+            "legal": (not errors) if RULESET.verified else None,
+            "preview_valid": not errors,
+            "errors": errors,
+        }
+
+    @app.get("/tournaments")
+    def tournaments(session: DbSession):
+        return {
+            "tournaments": [
+                {**event_dict(event), "combo_status": event.combo_status}
+                for event in session.scalars(select(Event).order_by(Event.occurred_at.desc()))
+            ]
+        }
+
+    @app.get("/tournaments/{event_id}")
+    def tournament(event_id: int, session: DbSession):
+        event = session.get(Event, event_id)
+        if event is None:
+            raise HTTPException(404, "Tournament not found.")
+        observations = session.scalars(select(Observation).where(Observation.event_id == event.id))
+        return {
+            **event_dict(event),
+            "combo_status": event.combo_status,
+            "first_battle_type": event.first_battle_type,
+            "finals_battle_type": event.finals_battle_type,
+            "configuration_source_url": event.configuration_source_url,
+            "observations": [
+                {
+                    "source_row_id": row.source_row_id,
+                    "combo_id": row.combo_id,
+                    "placement": row.placement,
+                    "first": row.first,
+                    "finals": row.finals,
+                }
+                for row in observations
+            ],
+        }
+
+    return app
+
+
+app = create_app()

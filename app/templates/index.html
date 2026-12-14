@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172c2a">
+  <title>Deck Scout · Beyblade X</title>
+  <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script id="rules-config" type="application/json">{{ rules | tojson }}</script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Deck Scout home"><img src="/static/mark.svg" alt="" width="34" height="34"><span>DECK SCOUT<small>BEYBLADE X</small></span></a>
+    <span class="workspace-label"><span class="status-dot"></span> Local collection workspace</span>
+    <a class="method-link" href="#method">How ranking works <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="intro">
+      <div><p class="eyebrow">YOUR PARTS. YOUR POSSIBILITIES.</p><h1>Build from<br>what you own<span>.</span></h1><p class="intro-copy">Explore three-Bey lineups from your collection.<br>Know which choices have evidence—and which don’t.</p></div>
+      <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="orbit-core">X</div><span class="orbit-label">COLLECT / BUILD / EXPLORE</span></div>
+    </section>
+
+    <section class="evidence-strip" aria-label="Evidence coverage">
+      <div><span class="metric-label">ELIGIBLE 3ON3 EVENTS</span><strong id="eligible-count">—</strong></div>
+      <div><span class="metric-label">EVIDENCE WINDOW</span><strong class="metric-text" id="evidence-window">Loading…</strong></div>
+      <div><span class="metric-label">LAST SUCCESSFUL EVIDENCE IMPORT</span><strong class="metric-text" id="last-sync">Loading…</strong></div>
+      <span class="coverage-note" id="coverage-note">Source-confirmed reports only</span>
+    </section>
+
+    <div class="workspace">
+      <section class="collection panel" aria-labelledby="collection-title">
+        <div class="panel-heading"><div><p class="step-label">01 / COLLECTION</p><h2 id="collection-title">Your inventory</h2></div><span id="inventory-count" class="count-badge">0 parts</span></div>
+        <p class="section-copy">Set quantities for the parts you own. A lineup cannot repeat a blade, ratchet, or bit under this draft profile.</p>
+        <div class="inventory-actions"><button type="button" id="load-sample" class="button secondary">Load sample</button><button type="button" id="import-csv" class="button secondary">Import CSV <span aria-hidden="true">↑</span></button><button type="button" id="clear-inventory" class="text-button">Clear</button><input id="csv-file" type="file" accept=".csv,text/csv" hidden></div>
+        <p class="small-note">CSV columns: Item, Type, Qty. Saved in this browser.</p>
+        <div id="catalog" aria-live="polite"><p class="loading">Loading catalog…</p></div>
+        <div id="inventory-warning" class="notice" hidden></div>
+      </section>
+
+      <section class="results-area" aria-labelledby="results-title">
+        <div class="panel builder-panel">
+          <div class="panel-heading"><div><p class="step-label">02 / LINEUPS</p><h2 id="results-title">Find your next three</h2></div><span class="profile-badge">CONVENTIONAL X</span></div>
+          <div class="rule-notice"><span aria-hidden="true">!</span><div><strong>Rules verification pending</strong><p>Current WBO rules have not been fully verified. Preview results check draft constraints and cannot certify legality.</p><a href="{{ rules.source_url }}" target="_blank" rel="noopener noreferrer">Rule source to verify ↗</a></div></div>
+          <form id="build-form"><label class="preview-consent"><input type="checkbox" id="preview-consent" required><span>I understand these are provisional previews.</span></label><button class="button primary" type="submit" id="build-button">Generate preview <span aria-hidden="true">→</span></button></form>
+        </div>
+        <div id="result-message" role="status" aria-live="polite"></div>
+        <div id="results" aria-live="polite"><div class="empty-state"><div class="empty-mark" aria-hidden="true">◎</div><p class="step-label">READY WHEN YOU ARE</p><h3>A collection of possibilities.</h3><p>Load the sample or add your inventory,<br>then explore compatible three-Bey previews.</p><div class="empty-slots" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div></div></div>
+      </section>
+    </div>
+
+    <section id="method" class="method-section"><div><p class="eyebrow">THE METHOD</p><h2>Evidence, without the guesswork.</h2></div><div class="method-grid"><article><span>01</span><h3>Coverage comes first</h3><p>Prefer lineups with more combos reported in eligible 3on3 events, then compare their total distinct-event support.</p></article><article><span>02</span><h3>Unreported is still an option</h3><p>Build compatible combos even without a matching report. Zero evidence is shown plainly; popularity notes never become a score.</p></article><article><span>03</span><h3>Support isn’t a win rate</h3><p>Reports do not establish matchup strength, lineup balance, or guaranteed performance. Equal scores use a stable ordering.</p></article></div></section>
+  </main>
+  <footer><span>DECK SCOUT <span class="footer-x">/</span> An independent Beyblade X project</span><span>No affiliation with WBO, Takara Tomy, or Hasbro.</span></footer>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="noscript">Enable JavaScript to enter inventory and generate lineups.</p></noscript>
+</body>
+</html>
