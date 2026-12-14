@@ -2,16 +2,27 @@
 
 from collections import Counter
 
-from app.domain.models import Combo, Part, Ruleset
+from app.domain.models import Combo, Part, Ruleset, normalize
 
 
-def combo_errors(combo: Combo) -> list[str]:
+def part_error(part: Part, rules: Ruleset) -> str | None:
+    name = normalize(part.catalog_name or part.name)
+    if f"{part.kind}:{name}" in rules.banned_parts:
+        return f"{part.name} is banned under the base rules."
+    if part.configuration != "conventional" or part.kind not in {"blade", "ratchet", "bit"}:
+        return f"{part.name}: {part.configuration} configurations are unsupported."
+    if rules.requires_catalog and not part.catalog_available:
+        return f"{part.name}: an available WBO catalog match is required."
+    return None
+
+
+def combo_errors(combo: Combo, rules: Ruleset) -> list[str]:
     errors = []
     for part, expected in zip(combo.parts, ("blade", "ratchet", "bit"), strict=True):
         if part.kind != expected:
             errors.append(f"Expected {expected}, received {part.kind}.")
-        if part.configuration != "conventional":
-            errors.append(f"{part.name}: {part.configuration} configurations are unsupported.")
+        if error := part_error(part, rules):
+            errors.append(error)
     return errors
 
 
@@ -26,7 +37,7 @@ def lineup_errors(
     used: Counter[int] = Counter()
     identities: Counter[str] = Counter()
     for combo in combos:
-        errors.extend(combo_errors(combo))
+        errors.extend(combo_errors(combo, rules))
         for part in combo.parts:
             used[part.id] += 1
             identities[part.identity] += 1
@@ -38,14 +49,14 @@ def lineup_errors(
 
 
 def supported_inventory(
-    parts: list[Part], quantities: dict[int, int]
+    parts: list[Part], quantities: dict[int, int], rules: Ruleset
 ) -> tuple[list[Part], list[str]]:
     usable, warnings = [], []
     for part in parts:
         if quantities.get(part.id, 0) <= 0:
             continue
-        if part.configuration != "conventional" or part.kind not in {"blade", "ratchet", "bit"}:
-            warnings.append(f"{part.name} was excluded: {part.configuration} is unsupported.")
+        if error := part_error(part, rules):
+            warnings.append(error)
         else:
             usable.append(part)
     return usable, warnings

@@ -20,10 +20,19 @@ class Part:
     name: str
     configuration: str = "conventional"
     duplicate_group: str = ""
+    catalog_name: str | None = None
+    catalog_available: bool = False
 
     @property
     def identity(self) -> str:
-        return self.duplicate_group or f"{self.kind}:{normalize(self.name)}"
+        name = normalize(self.catalog_name or self.name)
+        if self.kind == "blade":
+            name = name.removesuffix("version20")
+            if name in {"tyrannobeatjurassicworldversion", "trex"}:
+                name = "tyrannobeat"
+            if name in {"lightningldragorapidhittype", "lightningldragouppertype"}:
+                name = "lightningldrago"
+        return self.duplicate_group or f"{self.kind}:{name}"
 
 
 class InventoryItem(BaseModel):
@@ -44,14 +53,30 @@ class Ruleset:
     id: str = "wbo-x-conventional-draft-1"
     name: str = "WBO X 3on3 · conventional components (draft)"
     verified: bool = False
-    source_url: str = "https://worldbeyblade.org/rules/x"
+    source_url: str = "https://worldbeyblade.org/rules/beyblade-x-rules/"
     note: str = (
         "Current full rules have not been verified. Preview applies three distinct blades, "
         "ratchets, and bits; it is not a WBO legality certification."
     )
+    reviewed_on: str | None = None
+    requires_catalog: bool = False
+    banned_parts: tuple[str, ...] = ()
 
 
-RULESET = Ruleset()
+DRAFT_RULESET = Ruleset()
+RULESET = Ruleset(
+    id="wbo-x-3on3-standard-2026-12-14",
+    name="WBO X 3on3 base rules · conventional parts",
+    verified=True,
+    reviewed_on="2026-12-14",
+    requires_catalog=True,
+    banned_parts=("bit:metalneedle", "bit:mn"),
+    note=(
+        "Checks base deck construction for conventional catalog parts. "
+        "Check physical condition, authenticity, modifications and any optional event rules "
+        "with the event judge."
+    ),
+)
 
 
 @dataclass(frozen=True)

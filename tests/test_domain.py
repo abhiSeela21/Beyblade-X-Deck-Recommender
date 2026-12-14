@@ -1,11 +1,45 @@
+from dataclasses import replace
 from itertools import combinations, product
 
 import pytest
 
 from app.domain.inventory import read_inventory
-from app.domain.models import Combo, Evidence, Part, Ruleset
+from app.domain.models import RULESET, Combo, Evidence, Part, Ruleset
 from app.domain.ranking import recommend
 from app.domain.rules import lineup_errors
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        ("KnightShield", "Knight Shield (Version 2.0)", True),
+        ("TyrannoBeat", "T. Rex", True),
+        ("Lightning L-Drago (Rapid-Hit Type)", "Lightning L-Drago (Upper Type)", True),
+        ("SharkEdge", "Optimus Primal", False),
+    ],
+)
+def test_wbo_deck_equivalence_keeps_catalog_ids_distinct(first, second, same):
+    blade_a = Part(1, "blade", first)
+    blade_b = Part(2, "blade", second)
+    assert (blade_a.identity == blade_b.identity) is same
+    assert blade_a.id != blade_b.id
+
+
+def test_verified_profile_filters_banned_and_unmatched_parts(parts):
+    catalog = [replace(part, catalog_available=True) for part in parts]
+    catalog.extend(
+        [
+            Part(20, "bit", "MN", catalog_name="Metal Needle", catalog_available=True),
+            Part(21, "blade", "Custom Blade"),
+        ]
+    )
+    quantities = {part.id: 1 for part in catalog}
+    result = recommend(catalog, quantities, Evidence(), RULESET)
+    assert result["status"] == "ok"
+    assert len(result["lineups"]) == 3
+    assert result["candidate_count"] == 27
+    assert any("banned" in warning for warning in result["warnings"])
+    assert any("catalog match" in warning for warning in result["warnings"])
 
 
 @pytest.fixture

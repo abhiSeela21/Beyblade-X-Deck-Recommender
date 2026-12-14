@@ -19,7 +19,7 @@ def recommend(
     base = {"ruleset": rules.id, "rules_verified": rules.verified, "lineups": []}
     if not rules.verified and not preview:
         return {**base, "status": "unsupported_ruleset", "message": rules.note, "warnings": []}
-    usable, warnings = supported_inventory(parts, quantities)
+    usable, warnings = supported_inventory(parts, quantities, rules)
     groups = [[p for p in usable if p.kind == kind] for kind in ("blade", "ratchet", "bit")]
     shortages = []
     for kind, group in zip(("blades", "ratchets", "bits"), groups, strict=True):
