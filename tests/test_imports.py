@@ -95,13 +95,18 @@ def test_successful_correction_reconciles_observations(factory, snapshot):
 
 
 def test_api_refresh_without_stage_metadata_preserves_verified_mapping(factory, snapshot):
+    snapshot["events"][0]["raw"] = {"_deck_scout_stage_verification": {"verified_on": "2026-12-13"}}
     import_snapshot(factory, snapshot, allow_synthetic=True)
     snapshot["events"][0]["first_battle_type"] = None
     snapshot["events"][0]["finals_battle_type"] = None
     snapshot["events"][0]["configuration_source_url"] = None
+    snapshot["events"][0]["raw"] = {}
     import_snapshot(factory, snapshot, allow_synthetic=True)
     with factory() as session:
         assert load_evidence(session).eligible_events == 1
+
+        event = session.scalar(select(Event))
+        assert event.raw["_deck_scout_stage_verification"]["verified_on"] == "2026-12-13"
 
 
 def test_malformed_snapshot_does_not_partially_write(factory, snapshot):

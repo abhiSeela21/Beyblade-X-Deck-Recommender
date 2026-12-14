@@ -100,20 +100,30 @@ def test_failed_report_remains_upstream_failure_not_absent(tmp_path):
 
 def test_source_verified_stage_mapping_required_for_eligible_evidence(tmp_path):
     folder = capture_page(tmp_path, client=fake_api())
+    verified = {
+        "event_title": "Synthetic event",
+        "event_url": "https://worldbeyblade.org/Thread-synthetic-fixture",
+        "first_battle_type": 1,
+        "first_stage_label": "3on3 · 4-point · Swiss",
+        "source_url": "https://worldbeyblade.org/Thread-test",
+        "verified_on": "2026-12-13",
+        "method": "Synthetic stage verification in isolated tests.",
+    }
     snapshot = snapshot_from_capture(
         folder,
         reuse_basis="Synthetic mapping test only.",
         stages={
-            "700": {"first_battle_type": 1, "source_url": "https://worldbeyblade.org/Thread-test"},
+            "700": verified,
         },
     )
     assert snapshot.events[0].first_battle_type == 1
-    with pytest.raises(ValueError, match="supporting source"):
+    assert snapshot.events[0].raw["_deck_scout_stage_verification"]["verified_on"] == "2026-12-13"
+    with pytest.raises(ValueError, match="source_url"):
         snapshot_from_capture(
             folder,
             reuse_basis="Synthetic mapping test only.",
             stages={
-                "700": {"first_battle_type": 1},
+                "700": {k: v for k, v in verified.items() if k != "source_url"},
             },
         )
 

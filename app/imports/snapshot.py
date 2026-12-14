@@ -198,7 +198,13 @@ def write_snapshot(session: Session, snapshot: Snapshot) -> dict:
                 # The list API doesn't supply stage configuration. Its omission must
                 # not wipe a separately source-verified mapping on a later refresh.
                 continue
-            setattr(event, field, getattr(entry, field))
+            value = getattr(entry, field)
+            if field == "raw" and entry.configuration_source_url is None:
+                value = dict(value)
+                previous = (event.raw or {}).get("_deck_scout_stage_verification")
+                if previous:
+                    value["_deck_scout_stage_verification"] = previous
+            setattr(event, field, value)
         # A failed/pending fetch must not hide or erase previously available evidence.
         if event.combo_status != "available" or entry.combo_status in {"available", "absent"}:
             event.combo_status = entry.combo_status

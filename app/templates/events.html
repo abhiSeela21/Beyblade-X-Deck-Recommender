@@ -17,6 +17,13 @@
         <p class="step-label">{{ event.date }} · {{ event.combo_status | replace('_', ' ') | upper }}</p>
         <h2>{{ event.title }}</h2>
         <a class="source-link" href="{{ event.url }}" target="_blank" rel="noopener noreferrer">Open WBO event source ↗</a>
+        {% if event.stage_verification %}
+          <div class="notice stage-verification">
+            <strong>Stage formats verified {{ event.stage_verification.verified_on }}</strong>
+            <p>First: {{ event.stage_verification.first_stage_label or 'unverified' }}<br>Finals: {{ event.stage_verification.finals_stage_label or 'unverified' }}</p>
+            <a href="{{ event.stage_source_url }}" target="_blank" rel="noopener noreferrer">View stage verification source ↗</a>
+          </div>
+        {% endif %}
         {% if event.observations %}
           <p class="small-note">{{ event.observations | length }} source observations. Player names are not displayed. Repeated observations count once per combo/event in ranking.</p>
           {% for observation in event.observations %}

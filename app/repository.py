@@ -125,6 +125,8 @@ def event_dict(event: Event) -> dict:
         "url": event.source_url,
         "date": event.occurred_at.isoformat(),
         "wbo_event_id": event.wbo_event_id,
+        "stage_source_url": event.configuration_source_url,
+        "stage_verification": (event.raw or {}).get("_deck_scout_stage_verification"),
     }
 
 

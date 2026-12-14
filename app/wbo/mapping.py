@@ -5,6 +5,7 @@ from pathlib import Path
 
 from app.imports.snapshot import Snapshot
 from app.wbo.client import Catalog, TournamentPage, WinningCombos
+from app.wbo.stages import parse_verifications
 
 PART_ARRAYS = {
     "Blades": "blade",
@@ -54,6 +55,7 @@ def snapshot_from_capture(
     manifest = read("manifest.json")
     catalog = Catalog.model_validate(read("catalog.json")).model_dump(by_alias=True)
     page = TournamentPage.model_validate(read("tournaments.json"))
+    verifications = parse_verifications(stages)
     parts = []
     for array, kind in PART_ARRAYS.items():
         for raw in catalog.get(array, []):
@@ -100,7 +102,12 @@ def snapshot_from_capture(
                         "parts": components,
                     }
                 )
-        stage = (stages or {}).get(str(row.wbo_event_id), {})
+        verification = verifications.get(row.wbo_event_id)
+        stage = {}
+        if verification:
+            verification.match_event(row)
+            stage = verification.model_dump(mode="json")
+            raw["_deck_scout_stage_verification"] = stage
         events.append(
             {
                 "local_id": str(row.local_id),
