@@ -6,6 +6,7 @@ let parts = [];
 let quantities = new Map();
 let toastTimer;
 let working = false;
+let eligibleEvents = 0;
 const $ = (id) => document.getElementById(id);
 
 function element(tag, className, text) {
@@ -34,6 +35,11 @@ async function api(url, options = {}) {
 
 function normalize(value) { return value.toLowerCase().replace(/[^a-z0-9]/g, ""); }
 function identity(part) { return `${part.kind}:${normalize(part.name)}`; }
+
+function resetBuildButton() {
+  const label = eligibleEvents ? "Rank my lineups " : "Generate preview ";
+  $("build-button").replaceChildren(document.createTextNode(label), element("span", "", "→"));
+}
 
 function saveInventory() {
   try {
@@ -123,7 +129,7 @@ function renderCatalog() {
 
 function invalidateResults() {
   if ($("results").dataset.generated === "true") {
-    $("result-message").replaceChildren(element("p", "notice", "Inventory changed. Generate a new preview to update these results."));
+    $("result-message").replaceChildren(element("p", "notice", "Inventory changed. Run the builder again to update these results."));
   }
 }
 
@@ -133,11 +139,14 @@ function dateLabel(value) {
 
 async function refreshCoverage() {
   const data = await api("/evidence");
+  eligibleEvents = data.eligible_events;
+  if (!working) resetBuildButton();
   $("eligible-count").textContent = data.eligible_events;
   $("evidence-window").textContent = data.first_event
     ? `${dateLabel(data.first_event)} – ${dateLabel(data.last_event)}` : "No eligible reports imported";
   $("last-sync").textContent = dateLabel(data.last_sync) || "Not yet imported";
-  const failed = ["failed", "partial"].includes(data.last_attempt_status);
+  const failed = ["failed", "partial"].includes(data.last_attempt_status)
+    || data.coverage.pending > 0 || data.coverage.upstream_failure > 0;
   $("coverage-note").textContent = failed
     ? `Partial coverage: ${Object.entries(data.coverage).map(([state, count]) => `${count} ${state.replaceAll("_", " ")}`).join(", ")}.`
     : `${data.broader_events} X events with usable reports; only confirmed 3on3 stages affect ranking.`;
@@ -152,6 +161,9 @@ function evidenceDetails(events, label) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     details.append(link);
+    if (event.stage_verification) {
+      details.append(element("p", "", `3on3 stage formats verified ${event.stage_verification.verified_on}.`));
+    }
   }
   return details;
 }
@@ -173,8 +185,10 @@ function renderResults(data) {
     header.append(element("h3", "", `Lineup ${String(index + 1).padStart(2, "0")}`));
     header.append(element("span", "", `${lineup.reported_combos}/3 REPORTED`));
     card.append(header);
-    card.append(element("div", "result-status", data.rules_verified
-      ? "Validated against the displayed ruleset" : "PROVISIONAL PREVIEW · NOT A WBO LEGALITY RESULT"));
+    const status = data.rules_verified ? "Validated against the displayed ruleset"
+      : lineup.reported_combos ? "EVIDENCE-RANKED · WBO LEGALITY NOT CERTIFIED"
+      : "PROVISIONAL PREVIEW · NO MATCHING EVIDENCE · LEGALITY NOT CERTIFIED";
+    card.append(element("div", "result-status", status));
     lineup.combos.forEach((combo, comboIndex) => {
       const row = element("div", "combo-row");
       const title = element("div", "combo-title");
@@ -194,7 +208,13 @@ function renderResults(data) {
   const method = element("div", "explanation");
   method.append(element("strong", "", "WHY THESE LINEUPS?"), element("span", "", data.message));
   results.append(method);
-  if (!data.evidence.eligible_events) message.prepend(element("p", "notice", "No eligible tournament evidence has been imported. These previews use a stable ordering, not predicted performance."));
+  if (!data.evidence.eligible_events) {
+    message.prepend(element("p", "notice", "No eligible tournament evidence has been imported. These previews use a stable ordering, not predicted performance."));
+  } else if (!data.lineups[0].reported_combos) {
+    message.prepend(element("p", "notice", "No eligible reports match your buildable combos. These lineups tie at zero and use a stable ordering."));
+  } else {
+    message.prepend(element("p", "notice evidence-ready", `Ranked using ${data.evidence.eligible_events} source-verified 3on3 events. Scores measure tournament reporting, not win rates.`));
+  }
 }
 
 $("load-sample").addEventListener("click", async () => {
@@ -245,7 +265,7 @@ $("build-form").addEventListener("submit", async (event) => {
   if (working) return;
   working = true;
   $("build-button").disabled = true;
-  $("build-button").textContent = "Building previews…";
+  $("build-button").textContent = eligibleEvents ? "Ranking lineups…" : "Building previews…";
   try {
     const data = await api("/recommendations", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -254,12 +274,13 @@ $("build-form").addEventListener("submit", async (event) => {
         ruleset: rules.id, allow_provisional: $("preview-consent").checked,
       }),
     });
+    eligibleEvents = data.evidence?.eligible_events ?? eligibleEvents;
     renderResults(data);
   } catch (error) { toast(error.message); }
   finally {
     working = false;
     $("build-button").disabled = false;
-    $("build-button").replaceChildren(document.createTextNode("Generate preview "), element("span", "", "→"));
+    resetBuildButton();
   }
 });
 
