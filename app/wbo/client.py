@@ -138,13 +138,27 @@ class WboClient:
     def catalog(self) -> Catalog:
         return Catalog.model_validate(self._get("/api/parts/x"))
 
-    def tournaments(self, *, page: int = 1, per_page: int = 5) -> TournamentPage:
+    def tournaments(
+        self,
+        *,
+        page: int = 1,
+        per_page: int = 5,
+        search: str | None = None,
+        format_code: int | None = None,
+    ) -> TournamentPage:
         # This is our local request-size budget, not a claim about the API's maximum.
         if page < 1 or not 1 <= per_page <= 50:
             raise ValueError("Use page >= 1 and a local page size between 1 and 50.")
-        return TournamentPage.model_validate(
-            self._get("/api/tournament/list", page=page, per_page=per_page)
-        )
+        parameters = {"page": page, "per_page": per_page}
+        if search is not None:
+            if not search.strip() or len(search) > 100:
+                raise ValueError("Tournament title search needs 1–100 characters.")
+            parameters["search"] = search.strip()
+        if format_code is not None:
+            if not 0 <= format_code <= 10:
+                raise ValueError("Tournament format code must be between 0 and 10.")
+            parameters["format"] = format_code
+        return TournamentPage.model_validate(self._get("/api/tournament/list", **parameters))
 
     def winning_combos(self, *, wbo_event_id: int) -> WinningCombos:
         if wbo_event_id < 1:

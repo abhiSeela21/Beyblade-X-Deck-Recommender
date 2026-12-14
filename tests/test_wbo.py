@@ -141,3 +141,34 @@ def test_mismatched_response_event_id_is_rejected():
     ) as api:
         with pytest.raises(WboError, match="EventID"):
             api.winning_combos(wbo_event_id=100)
+
+
+def test_documented_title_and_format_filters_are_encoded():
+    def handler(request):
+        assert request.url.params["search"] == "Event #15"
+        assert request.url.params["format"] == "10"
+        return httpx.Response(
+            200,
+            json={
+                "Tournaments": [],
+                "Page": 1,
+                "TotalPages": 1,
+                "TotalItems": 0,
+                "ItemsPerPage": 5,
+            },
+        )
+
+    with WboClient(transport=httpx.MockTransport(handler)) as api:
+        assert api.tournaments(search=" Event #15 ", format_code=10).tournaments == []
+
+
+@pytest.mark.parametrize(
+    "parameters", [{"search": " "}, {"search": "x" * 101}, {"format_code": 11}]
+)
+def test_invalid_tournament_filters_make_no_request(parameters):
+    def unexpected_request(_):
+        raise AssertionError("Invalid filters must not make a request.")
+
+    with WboClient(transport=httpx.MockTransport(unexpected_request)) as api:
+        with pytest.raises(ValueError):
+            api.tournaments(**parameters)
