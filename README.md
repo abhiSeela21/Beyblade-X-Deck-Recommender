@@ -1,1 +1,131 @@
-# Beyblade-X-Deck-Recommender
+# Beyblade X Deck Scout
+
+A local collection app that generates three-Bey lineups from owned parts and distinguishes tournament reporting from performance predictions.
+
+**Current status:** working provisional previews, a live WBO capture client, transactional PostgreSQL imports, and an evidence-first optimizer. The current full WBO rules have not been verified, so the app deliberately does **not** certify WBO legality. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score.
+
+No AWS resources, paid models, or scheduled imports are enabled. Generic sample inventory contains no tournament evidence. Your private inventory, API captures, credentials, and database contents stay outside Git.
+
+## Run locally with Docker
+
+Requires Docker Compose. Copy `.env.example` to `.env` and replace its password placeholder with a local alphanumeric password. Then:
+
+```sh
+docker compose up --build
+```
+
+Open [Deck Scout](http://127.0.0.1:8000). The startup script applies migrations and installs generic sample catalog parts. Click **Load sample**, acknowledge the provisional status, and generate previews. Both published ports bind to loopback only.
+
+Stop with `docker compose down`. The database volume survives; do not remove it unless you intend to discard local data.
+
+## Run with a project virtual environment
+
+Requires Python 3.13+, uv, and a running PostgreSQL database. Create the environment **before** downloading dependencies:
+
+```sh
+uv venv --python 3.13
+uv sync --frozen
+```
+
+Set `DATABASE_URL` to your local PostgreSQL connection URL. For example, add the following to your private `.env`, replacing the password placeholder:
+
+```dotenv
+DATABASE_URL=postgresql+psycopg://scout:YOUR_LOCAL_PASSWORD@127.0.0.1:5432/scout
+```
+
+Then run:
+
+```sh
+uv run --env-file .env alembic upgrade head
+uv run --env-file .env python -m app.cli seed-sample
+uv run --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Dependencies install into `.venv`; the lockfile is checked in. Never put real connection URLs or credentials in tracked files.
+
+## Load your collection
+
+Use **Import CSV** in the app. The required columns are:
+
+```csv
+Item,Type,Qty
+Dran Sword,Blade,1
+3-60,Ratchet,1
+Flat,Bit,1
+```
+
+UTF-8 BOMs, CRLF line endings, and additional columns are supported. Editorial `Status` and `Notes` columns are ignored; they never become evidence or scoring inputs. Use `Blade (built-in ratchet)` to identify an integrated blade. Integrated, combined, modular, and unknown configurations remain visibly unsupported by the conventional preview profile.
+
+Quantities persist in browser storage. CSV import stores catalog names and configuration markers in the local database. It does not store the original file or editorial notes. Browser quantities are matched by typed names so a database rebuild cannot accidentally assign them to unrelated part IDs.
+
+The full imported catalog can be searched or filtered to owned parts. Repeating a physical quantity does not override the draft profile's duplicate-part restriction.
+
+## Capture and import WBO data manually
+
+These commands make external requests only when explicitly run. Startup and browser visits make no WBO requests.
+
+```sh
+uv run python -m app.cli capture-wbo --page 1 --per-page 5 --combo-limit 1
+```
+
+This fetches the catalog, one tournament page, and at most one X event's combo report. It prints a capture directory under ignored `data/local/wbo/`. Player names and IDs are removed from combo captures. The manifest records coverage and individual failures. HTTP 404 is not interpreted as confirmed absence.
+
+Review the capture and establish the basis for your permitted use, then import it locally:
+
+```sh
+uv run --env-file .env python -m app.cli import-wbo-capture data/local/wbo/CAPTURE_DIRECTORY \
+  --reuse-basis "Describe the actual basis and scope of your permitted use here"
+```
+
+Capture and import are separate so the same source snapshot can be replayed without more network requests. Replaying a successfully imported real capture was verified to create **zero** additional source parts, tournaments, or observations. Captures and imported database records are not bundled with the repository. Public API access has been verified; redistribution terms have not.
+
+Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. An optional private `--stages data/local/stages.json` file can supply separately source-verified stage metadata, keyed by the **WBOEventID**, with `first_battle_type`, `finals_battle_type`, and `source_url`. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
+
+To author a normalized, manually verified snapshot instead:
+
+```sh
+uv run python -m app.cli snapshot-schema data/local/snapshot.schema.json
+uv run --env-file .env python -m app.cli import-snapshot data/local/verified-snapshot.json
+```
+
+The schema requires provenance and a reuse basis. Synthetic evidence is rejected by the public import command; test fixtures stay in isolated test databases.
+
+## How results are calculated
+
+1. Generate combinations of supported owned blades, ratchets, and bits, including unreported combinations.
+2. Use the shared validator and backtracking to enforce quantities and cross-combo restrictions.
+3. Prefer more reported combos in a lineup, then sum each combo's distinct eligible event count.
+4. Break remaining ties with stable candidate ordering. When every score is zero, ordering carries no performance information.
+
+Repeated player observations and `First = true, Finals = true` count once per combo/event. The same event may support multiple different combos, so the sum is **combo-event support**, not distinct events for the entire lineup. Reports do not establish that the three combos appeared together, win rates, matchup strength, or balanced roles.
+
+Each saved recommendation retains its inputs, evidence links/counts, ruleset ID, and scoring version. `/recommendations/explain` returns a deterministic summary of the saved result; no model calls or token charges occur.
+
+## Verify changes
+
+```sh
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest -q
+uv run python scripts/check_secrets.py --staged
+```
+
+Without `TEST_DATABASE_URL`, PostgreSQL cases are explicitly skipped. Set it to an isolated local database to exercise both backends:
+
+```sh
+TEST_DATABASE_URL="$DATABASE_URL" uv run pytest -q
+```
+
+PostgreSQL tests create and remove uniquely named test schemas, leaving application tables alone. Tests cover exhaustive-search agreement, duplicate restrictions, insufficient inventory, unsupported configurations, typed-ID collisions, alias ambiguity, idempotent imports, stage eligibility, corrections, transactional rollback, failure preservation, request validation, and bounded upstream retries. No test makes a live WBO request.
+
+The GitHub Actions workflow runs lint, formatting, secret checks, migrations, and PostgreSQL tests. Credentials there are disposable CI-only values. `.env`, private keys, `data/local/`, `.venv`, and database files are ignored; the secret checker also rejects common credential patterns and forbidden staged paths. It is a safeguard, not proof that arbitrary content is safe to publish.
+
+## Remaining release gates
+
+- Verify the complete current WBO rulebook, optional restrictions, and supported component identities before enabling legality results.
+- Establish source-backed stage metadata for eligible tournament evidence.
+- Confirm usage/redistribution terms before publishing any captured dataset.
+- Validate rankings on a chronological holdout before making quality claims.
+- Add AWS and evaluated AI explanations only after the local milestone and account-specific $0 eligibility checks.
+
+See [source verification](docs/SOURCES.md) and [the agreed scope](docs/SCOPE.md). Docker configuration was validated locally; a container build was not run because the Docker daemon was unavailable.
