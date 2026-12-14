@@ -50,14 +50,11 @@ def test_provisional_preview_and_saved_explanation(client):
 
 
 def test_csv_bom_and_unsupported_configuration(client):
+    csv_text = "\ufeffItem,Type,Status,Qty,Notes\n"
+    csv_text += "Integrated,Blade (built-in ratchet),Meta,1,99%"
     response = client.post(
         "/inventory/import",
-        json={
-            "csv_text": (
-                "\ufeffItem,Type,Status,Qty,Notes\n"
-                "Integrated,Blade (built-in ratchet),Meta,1,99%"
-            )
-        },
+        json={"csv_text": csv_text},
     )
     assert response.status_code == 200
     assert response.json()["inventory"][0]["quantity"] == 1

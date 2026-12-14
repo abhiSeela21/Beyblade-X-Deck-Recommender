@@ -171,7 +171,7 @@ def load_evidence(session: Session) -> Evidence:
         evidence.first_event, evidence.last_event = min(dates), max(dates)
     sync = session.scalar(
         select(ImportRun)
-        .where(ImportRun.status == "success", ImportRun.endpoint != "inventory")
+        .where(ImportRun.status.in_(["success", "partial"]), ImportRun.endpoint != "inventory")
         .order_by(ImportRun.completed_at.desc())
     )
     evidence.last_sync = sync.completed_at.isoformat() if sync and sync.completed_at else None

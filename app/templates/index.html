@@ -25,7 +25,7 @@
     <section class="evidence-strip" aria-label="Evidence coverage">
       <div><span class="metric-label">ELIGIBLE 3ON3 EVENTS</span><strong id="eligible-count">—</strong></div>
       <div><span class="metric-label">EVIDENCE WINDOW</span><strong class="metric-text" id="evidence-window">Loading…</strong></div>
-      <div><span class="metric-label">LAST SUCCESSFUL EVIDENCE IMPORT</span><strong class="metric-text" id="last-sync">Loading…</strong></div>
+      <div><span class="metric-label">LAST EVIDENCE UPDATE</span><strong class="metric-text" id="last-sync">Loading…</strong></div>
       <span class="coverage-note" id="coverage-note">Source-confirmed reports only</span>
     </section>
 
@@ -35,6 +35,7 @@
         <p class="section-copy">Set quantities for the parts you own. A lineup cannot repeat a blade, ratchet, or bit under this draft profile.</p>
         <div class="inventory-actions"><button type="button" id="load-sample" class="button secondary">Load sample</button><button type="button" id="import-csv" class="button secondary">Import CSV <span aria-hidden="true">↑</span></button><button type="button" id="clear-inventory" class="text-button">Clear</button><input id="csv-file" type="file" accept=".csv,text/csv" hidden></div>
         <p class="small-note">CSV columns: Item, Type, Qty. Saved in this browser.</p>
+        <div class="catalog-filters"><input id="part-search" type="search" placeholder="Search parts…" aria-label="Search parts"><label><input id="owned-only" type="checkbox"> Owned only</label></div>
         <div id="catalog" aria-live="polite"><p class="loading">Loading catalog…</p></div>
         <div id="inventory-warning" class="notice" hidden></div>
       </section>

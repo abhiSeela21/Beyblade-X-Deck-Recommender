@@ -75,7 +75,10 @@ function renderCatalog() {
     catalog.append(element("p", "small-note", "Import your CSV to add parts, or seed the sample catalog using the README."));
   }
   for (const [kind, label] of groups) {
-    const entries = parts.filter((part) => part.kind === kind);
+    const query = normalize($("part-search").value);
+    const entries = parts.filter((part) => part.kind === kind
+      && (!$("owned-only").checked || quantities.get(part.id) > 0)
+      && (!query || normalize(part.name).includes(query)));
     if (!entries.length) continue;
     const header = element("div", "category-header");
     header.append(element("h3", "", label), element("span", "", `${entries.length} TYPES`));
@@ -112,6 +115,9 @@ function renderCatalog() {
       catalog.append(row);
     }
   }
+  if (parts.length && !catalog.childElementCount) {
+    catalog.append(element("p", "small-note", "No matching parts. Clear the search or turn off Owned only."));
+  }
   updateCount();
 }
 
@@ -133,7 +139,7 @@ async function refreshCoverage() {
   $("last-sync").textContent = dateLabel(data.last_sync) || "Not yet imported";
   const failed = ["failed", "partial"].includes(data.last_attempt_status);
   $("coverage-note").textContent = failed
-    ? "Last import incomplete. Existing evidence retained."
+    ? `Partial coverage: ${Object.entries(data.coverage).map(([state, count]) => `${count} ${state.replaceAll("_", " ")}`).join(", ")}.`
     : `${data.broader_events} X events with usable reports; only confirmed 3on3 stages affect ranking.`;
 }
 
@@ -195,6 +201,8 @@ $("load-sample").addEventListener("click", async () => {
   try {
     const data = await api("/inventory/sample");
     quantities = new Map(data.inventory.map((row) => [row.part_id, row.quantity]));
+    $("owned-only").checked = true;
+    $("part-search").value = "";
     renderCatalog();
     saveInventory();
     invalidateResults();
@@ -204,6 +212,7 @@ $("load-sample").addEventListener("click", async () => {
 
 $("clear-inventory").addEventListener("click", () => {
   quantities.clear();
+  $("owned-only").checked = false;
   renderCatalog();
   saveInventory();
   invalidateResults();
@@ -221,6 +230,8 @@ $("csv-file").addEventListener("change", async (event) => {
     });
     parts = data.parts;
     quantities = new Map(data.inventory.map((row) => [row.part_id, row.quantity]));
+    $("owned-only").checked = true;
+    $("part-search").value = "";
     renderCatalog();
     saveInventory();
     invalidateResults();
@@ -257,6 +268,7 @@ async function initialize() {
     const data = await api("/parts");
     parts = data.parts;
     restoreInventory();
+    $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
     renderCatalog();
     await refreshCoverage();
   } catch (error) {
@@ -267,4 +279,6 @@ async function initialize() {
   }
 }
 
+$("part-search").addEventListener("input", renderCatalog);
+$("owned-only").addEventListener("change", renderCatalog);
 initialize();
