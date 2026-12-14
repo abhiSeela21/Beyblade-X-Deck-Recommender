@@ -190,7 +190,7 @@ function renderResults(data) {
     const status = data.rules_verified ? "Deck composition passed WBO base 3on3 checks"
       : lineup.reported_combos ? "EVIDENCE-RANKED · WBO LEGALITY NOT CERTIFIED"
       : "PROVISIONAL PREVIEW · NO MATCHING EVIDENCE · LEGALITY NOT CERTIFIED";
-    card.append(element("div", "result-status", status));
+    card.append(element("div", `result-status${data.rules_verified ? " verified" : ""}`, status));
     if (data.rules_verified && data.rules_profile) {
       const source = element("a", "source-link", `Rulebook · reviewed ${data.rules_profile.reviewed_on} ↗`);
       source.href = data.rules_profile.source_url;
