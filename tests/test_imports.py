@@ -94,6 +94,16 @@ def test_successful_correction_reconciles_observations(factory, snapshot):
         assert load_evidence(session).coverage == {"absent": 1}
 
 
+def test_api_refresh_without_stage_metadata_preserves_verified_mapping(factory, snapshot):
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+    snapshot["events"][0]["first_battle_type"] = None
+    snapshot["events"][0]["finals_battle_type"] = None
+    snapshot["events"][0]["configuration_source_url"] = None
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+    with factory() as session:
+        assert load_evidence(session).eligible_events == 1
+
+
 def test_malformed_snapshot_does_not_partially_write(factory, snapshot):
     snapshot["events"][0]["occurred_at"] = "not-a-date"
     with pytest.raises(ValueError):

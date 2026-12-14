@@ -191,6 +191,13 @@ def write_snapshot(session: Session, snapshot: Snapshot) -> dict:
             "configuration_source_url",
             "raw",
         ):
+            if (
+                field in {"first_battle_type", "finals_battle_type", "configuration_source_url"}
+                and entry.configuration_source_url is None
+            ):
+                # The list API doesn't supply stage configuration. Its omission must
+                # not wipe a separately source-verified mapping on a later refresh.
+                continue
             setattr(event, field, getattr(entry, field))
         # A failed/pending fetch must not hide or erase previously available evidence.
         if event.combo_status != "available" or entry.combo_status in {"available", "absent"}:
