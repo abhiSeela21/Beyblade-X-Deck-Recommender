@@ -14,7 +14,25 @@ The observed list envelope and basic winning-combo fields matched the supplied g
 
 These checks establish those observed payloads, not every nullable case, pagination limit, date-filter semantic, aggregate percentage scale, 404 meaning, or upstream rate limit. The client intentionally limits request size/retries and retains unknown fields. A long `Retry-After` stops the job rather than retrying before the requested delay. No fan-out scheduler is enabled.
 
+The API documentation subsequently loaded in an ordinary browser after its automatic security check. It documents title search (`search`, maximum 100 characters), numeric `format` filtering, and a server page-size maximum of 100. The client keeps its own smaller limit of 50. Title/format filtering was exercised with live requests. Date-filter semantics and upstream rate limits still require separate verification.
+
 Source captures remain in ignored local storage. The [official API announcement](https://community.worldbeyblade.org/t/wbo-leagues-an-updated-leaderboard-experience/20751) confirms public API access, but explicit redistribution terms remain unverified. Do not publish captured datasets as repository fixtures until permitted reuse is established.
+
+## Verified 3on3 evidence update — December 14, 2026
+
+On December 13, the live WBO organizer pages explicitly displayed 3on3 for both stages of these events:
+
+| WBO event ID | Event | First stage | Final stage |
+| --- | --- | --- | --- |
+| 134983 | [Sweaty Sundays #15](https://worldbeyblade.org/tournaments/beyblade-x-sweaty-sundays-901-games-15/) | 3on3, four points, Swiss | 3on3, seven points, single elimination |
+| 130606 | [Sweaty Sundays #14](https://worldbeyblade.org/tournaments/beyblade-x-sweaty-sundays-901-games-14/) | 3on3, four points, Swiss | 3on3, seven points, single elimination |
+| 130323 | [Vortex Locals #8](https://worldbeyblade.org/tournaments/vortex-locals-8-12-06-26/) | 3on3, four points, Swiss | 3on3, four points, single elimination |
+| 129635 | [Beyblade Dojo Series#10](https://worldbeyblade.org/tournaments/beyblade-dojo-series10/) | 3on3, five points, Swiss | 3on3, seven points, single elimination |
+| 130582 | [Boba & Beys TRIFECTA #1](https://worldbeyblade.org/tournaments/boba-beys-trifecta-1/) | 3on3, four points, best of three, Swiss | 3on3, four points, best of three, single elimination |
+
+The review evidence is recorded in `data/verified_stages.json`. Event titles and canonical URLs must match the API record before the import uses that evidence. On December 14, all five real reports were present in the local database: 45 observations across five eligible events. Four other known event records remain pending and do not contribute evidence. Replaying the four additional captures created zero extra source parts, events, or observations.
+
+The private-inventory calculation and browser results both produced lineups with three reported combos and nonzero event support. No editorial inventory labels or synthetic fixtures were used for those results. These are reporting-support rankings from a small selected cohort, not win rates or validated predictions. Optional rules and scoring lengths differ across these events; the shared evidence criterion is the source-confirmed 3on3 battle configuration.
 
 ## Rules verification
 

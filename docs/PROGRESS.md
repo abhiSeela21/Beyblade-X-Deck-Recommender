@@ -1,22 +1,21 @@
-# Verified-stage checkpoint — December 13, 2026
+# Evidence-ranking checkpoint — December 14, 2026
 
-Work stopped at the owner's requested break. Resume only after the owner asks.
+The verified-stage import and inventory-ranking milestone is complete. Work is stopping at the owner's request. Wait for their next instruction before continuing; no new skills or browser packages were installed.
 
-Completed in this step:
+Completed:
 
-- Verified both stages as 3on3 on five live WBO organizer pages. Public source URLs, displayed labels, review date, and event identities are recorded in `data/verified_stages.json`.
-- Added documented tournament title/format filters and scoped manual captures.
-- Stage imports now validate event title and canonical event URL before assigning eligibility. Stage labels and provenance survive refreshes and can be displayed in the evidence browser.
-- Applied the verified stages for Sweaty Sundays #15 (WBO event 134983) to its existing private capture. The import created zero additional parts, events, or observations; it updated eligibility and provenance.
-- Focused client, registry, capture, import, and web checks passed, including PostgreSQL import/web tests.
+- All five organizer-verified 3on3 events are imported. The local database has 45 observations across five eligible events; four other known event records remain pending and excluded.
+- Each of the four additional captures was replayed successfully with zero extra parts, events, or observations.
+- The owner's actual inventory generates lineups with three reported combos and nonzero event support. Detailed inventory and recommendation output remain private under ignored local storage.
+- The app is running at `http://127.0.0.1:8000`. The browser shows evidence-ranked results, per-combo counts, expandable event citations, and stage-verification labels/links.
+- UI language distinguishes evidence ranking from uncertified WBO legality and makes zero-score ties explicit.
+- Added an end-to-end import-to-ranking regression test. The full suite passed 91 tests with PostgreSQL enabled; the test client emits a dependency deprecation warning but no test failures.
+- Dependencies remain isolated in `.venv`. Captures, database files, private inventory, and credentials remain outside Git. No paid services are enabled.
 
-Pending:
+Remaining project milestones:
 
-- Capture and import the other four verified events, supplying `--stages data/verified_stages.json`. The attempted extra capture was rejected by automatic approval review at the break boundary and was not retried.
-- Verify the resulting rankings against the owner's private inventory and record actual evidence counts.
-- Restart the local app to load the provenance-display changes, then refresh and test the browser results. Existing displayed results are snapshots and do not update themselves after an import.
-- Update README/source-verification documentation and run the full suite after the remaining imports and UI checks.
-
-Full WBO legality verification remains separate and unfinished. Do not remove the provisional-rules label merely because stage evidence is now available.
-
-Local PostgreSQL data and source captures remain under ignored `data/local/`. The original inventory stays outside Git. Dependencies remain isolated in `.venv`; no paid services are enabled.
+- Verify the full current WBO rules, optional restrictions, component compatibility, and duplicate-equivalence cases before certifying legality.
+- Expand the selected evidence cohort with traceable stage verification and coverage reporting.
+- Evaluate ranking quality on a chronological holdout before making quality claims.
+- Confirm reuse/redistribution terms before publishing captured datasets.
+- AWS and model-backed explanations remain later work under the hard $0 budget.

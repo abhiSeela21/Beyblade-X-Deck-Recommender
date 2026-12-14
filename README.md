@@ -2,7 +2,7 @@
 
 A local collection app that generates three-Bey lineups from owned parts and distinguishes tournament reporting from performance predictions.
 
-**Current status:** working provisional previews, a live WBO capture client, transactional PostgreSQL imports, and an evidence-first optimizer. The current full WBO rules have not been verified, so the app deliberately does **not** certify WBO legality. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score.
+**Current status:** evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Five organizer-verified 3on3 events and 45 observations have been imported into the local demo database. The current full WBO rules have not been verified, so the app deliberately does **not** certify WBO legality. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score.
 
 No AWS resources, paid models, or scheduled imports are enabled. Generic sample inventory contains no tournament evidence. Your private inventory, API captures, credentials, and database contents stay outside Git.
 
@@ -70,16 +70,27 @@ uv run python -m app.cli capture-wbo --page 1 --per-page 5 --combo-limit 1
 
 This fetches the catalog, one tournament page, and at most one X event's combo report. It prints a capture directory under ignored `data/local/wbo/`. Player names and IDs are removed from combo captures. The manifest records coverage and individual failures. HTTP 404 is not interpreted as confirmed absence.
 
+To capture a specific verified event, use the documented title filter:
+
+```sh
+uv run python -m app.cli capture-wbo --search 'Beyblade Dojo Series#10' --per-page 5 --combo-limit 1
+```
+
 Review the capture and establish the basis for your permitted use, then import it locally:
 
 ```sh
 uv run --env-file .env python -m app.cli import-wbo-capture data/local/wbo/CAPTURE_DIRECTORY \
+  --stages data/verified_stages.json \
   --reuse-basis "Describe the actual basis and scope of your permitted use here"
 ```
 
 Capture and import are separate so the same source snapshot can be replayed without more network requests. Replaying a successfully imported real capture was verified to create **zero** additional source parts, tournaments, or observations. Captures and imported database records are not bundled with the repository. Public API access has been verified; redistribution terms have not.
 
-Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. An optional private `--stages data/local/stages.json` file can supply separately source-verified stage metadata, keyed by the **WBOEventID**, with `first_battle_type`, `finals_battle_type`, and `source_url`. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
+Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. The public `data/verified_stages.json` registry records five reviewed events, keyed by **WBOEventID**. Each entry includes the exact event title and URL, verification source, review date/method, and displayed first/finals stage labels. Import checks the title and canonical URL against the capture before assigning stage eligibility. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
+
+You can supply a separately reviewed registry with `--stages data/local/stages.json`; it must follow the same provenance schema. A source URL alone is insufficient. Later API refreshes preserve independently verified stage metadata. The evidence browser displays the recorded labels and verification links.
+
+When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. A lineup can be evidence-ranked while WBO legality remains uncertified. Zero-evidence ties are explicitly labeled. The five-event dataset is a small selected sample, not comprehensive tournament coverage.
 
 To author a normalized, manually verified snapshot instead:
 
@@ -116,14 +127,14 @@ Without `TEST_DATABASE_URL`, PostgreSQL cases are explicitly skipped. Set it to 
 TEST_DATABASE_URL="$DATABASE_URL" uv run pytest -q
 ```
 
-PostgreSQL tests create and remove uniquely named test schemas, leaving application tables alone. Tests cover exhaustive-search agreement, duplicate restrictions, insufficient inventory, unsupported configurations, typed-ID collisions, alias ambiguity, idempotent imports, stage eligibility, corrections, transactional rollback, failure preservation, request validation, and bounded upstream retries. No test makes a live WBO request.
+PostgreSQL tests create and remove uniquely named test schemas, leaving application tables alone. Tests cover exhaustive-search agreement, duplicate restrictions, insufficient inventory, unsupported configurations, typed-ID collisions, alias ambiguity, idempotent imports, stage eligibility, corrections, transactional rollback, failure preservation, request validation, and bounded upstream retries. An end-to-end test imports reports and verifies nonzero inventory rankings, duplicate-event deduplication, unverified-stage exclusion, saved results, and cited explanations. The full suite passed 91 tests with PostgreSQL enabled on December 14, 2026. No test makes a live WBO request.
 
 The GitHub Actions workflow runs lint, formatting, secret checks, migrations, and PostgreSQL tests. Credentials there are disposable CI-only values. `.env`, private keys, `data/local/`, `.venv`, and database files are ignored; the secret checker also rejects common credential patterns and forbidden staged paths. It is a safeguard, not proof that arbitrary content is safe to publish.
 
 ## Remaining release gates
 
 - Verify the complete current WBO rulebook, optional restrictions, and supported component identities before enabling legality results.
-- Establish source-backed stage metadata for eligible tournament evidence.
+- Expand beyond the five source-verified events while preserving stage provenance and coverage reporting.
 - Confirm usage/redistribution terms before publishing any captured dataset.
 - Validate rankings on a chronological holdout before making quality claims.
 - Add AWS and evaluated AI explanations only after the local milestone and account-specific $0 eligibility checks.
