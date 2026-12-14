@@ -1,6 +1,7 @@
 """Fail closed on common credential patterns without printing matched values."""
 
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import PurePosixPath
@@ -17,7 +18,8 @@ PATTERNS = [
 
 
 def git(*args):
-    return subprocess.check_output(["rtk", "proxy", "git", *args])
+    prefix = ["rtk", "proxy", "git"] if shutil.which("rtk") else ["git"]
+    return subprocess.check_output([*prefix, *args])
 
 
 def main():

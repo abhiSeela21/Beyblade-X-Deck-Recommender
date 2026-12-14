@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+.env.*
+data/local
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+tests
+docs
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
