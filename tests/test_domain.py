@@ -1,0 +1,141 @@
+from itertools import combinations, product
+
+import pytest
+
+from app.domain.inventory import read_inventory
+from app.domain.models import Combo, Evidence, Part, Ruleset
+from app.domain.ranking import recommend
+from app.domain.rules import lineup_errors
+
+
+@pytest.fixture
+def parts():
+    return [
+        Part(index * 3 + offset + 1, kind, f"{kind} {offset}")
+        for index, kind in enumerate(("blade", "ratchet", "bit"))
+        for offset in range(3)
+    ]
+
+
+def test_inventory_bom_quantities_and_editorial_notes_are_not_evidence():
+    rows = read_inventory(
+        "\ufeffItem,Type,Status,Qty,Notes\r\n"
+        'Example,Blade,Meta,2,"#1, 99%"\r\n'
+        "Integrated,Blade (built-in ratchet),Meta,1,\r\n"
+    )
+    assert rows[0].quantity == 2
+    assert rows[1].configuration == "integrated"
+    assert set(rows[0].model_dump()) == {"name", "kind", "quantity", "configuration"}
+
+
+@pytest.mark.parametrize(
+    "csv",
+    [
+        "Item,Type,Qty\nX,Blade,-1",
+        "Item,Type,Qty\nX,Blade,1.5",
+        "Item,Type,Qty\nX,Blade,100",
+        "Item,Type,Qty\nX,Unknown,1",
+        "Item,Type,Qty\nX,Blade,1\nx,Blade,1",
+        "Item,Qty\nX,1",
+        "Item,Type,Qty\n",
+    ],
+)
+def test_invalid_csv_does_not_silently_change_inventory(csv):
+    with pytest.raises(ValueError):
+        read_inventory(csv)
+
+
+def test_unverified_rules_never_issue_legality(parts):
+    quantities = {p.id: 1 for p in parts}
+    blocked = recommend(parts, quantities, Evidence(), Ruleset())
+    assert blocked["status"] == "unsupported_ruleset"
+    preview = recommend(parts, quantities, Evidence(), Ruleset(), preview=True)
+    assert preview["status"] == "provisional"
+    assert preview["rules_verified"] is False
+    assert len(preview["lineups"]) == 3
+
+
+def test_missing_report_does_not_prevent_building(parts):
+    result = recommend(parts, {p.id: 1 for p in parts}, Evidence(), Ruleset(), preview=True)
+    assert result["candidate_count"] == 27
+    assert result["lineups"][0]["reported_combos"] == 0
+    assert all(
+        c["evidence_status"] == "unreported_in_scope" for c in result["lineups"][0]["combos"]
+    )
+
+
+def test_exact_optimizer_matches_independent_exhaustive_search(parts):
+    combos = [Combo(*group) for group in product(parts[:3], parts[3:6], parts[6:])]
+    evidence = Evidence()
+    for index, combo in enumerate(combos):
+        if index % 4 == 0:
+            evidence.eligible[combo.key] = [{"event_id": n} for n in range(index % 7 + 1)]
+    quantities = {p.id: 1 for p in parts}
+    rules = Ruleset(verified=True)
+    expected = []
+    for lineup in combinations(combos, 3):
+        if not lineup_errors(list(lineup), quantities, rules):
+            supports = [len(evidence.eligible.get(combo.key, [])) for combo in lineup]
+            expected.append((sum(bool(n) for n in supports), sum(supports)))
+    result = recommend(parts, quantities, evidence, rules)
+    actual = [(row["reported_combos"], row["event_support"]) for row in result["lineups"]]
+    assert actual == sorted(expected, reverse=True)[:3]
+
+
+def test_duplicate_event_rows_do_not_inflate_support(parts):
+    evidence = Evidence(eligible={(1, 4, 7): [{"event_id": 1}, {"event_id": 1}]})
+    result = recommend(parts, {p.id: 1 for p in parts}, evidence, Ruleset(), preview=True)
+    assert result["lineups"][0]["event_support"] == 1
+
+
+def test_more_reported_combos_beat_one_popular_combo(parts):
+    evidence = Evidence(
+        eligible={
+            (1, 4, 7): [{"event_id": i} for i in range(100)],
+            (1, 5, 8): [{"event_id": 1}],
+            (2, 6, 9): [{"event_id": 1}],
+            (3, 4, 7): [{"event_id": 1}],
+        }
+    )
+    result = recommend(parts, {p.id: 1 for p in parts}, evidence, Ruleset(), preview=True)
+    assert result["lineups"][0]["reported_combos"] == 3
+    assert result["lineups"][0]["event_support"] == 3
+
+
+def test_quantities_do_not_override_duplicate_restrictions(parts):
+    combo = Combo(parts[0], parts[3], parts[6])
+    errors = lineup_errors([combo] * 3, {p.id: 3 for p in parts}, Ruleset(), preview=True)
+    assert any("repeating" in error for error in errors)
+
+
+def test_duplicate_identity_aliases_are_not_distinct_parts(parts):
+    parts[0] = Part(1, "blade", "Original", duplicate_group="same-blade")
+    parts[1] = Part(2, "blade", "Version 2", duplicate_group="same-blade")
+    result = recommend(parts, {p.id: 1 for p in parts}, Evidence(), Ruleset(), preview=True)
+    assert result["status"] == "insufficient_inventory"
+
+
+def test_integrated_and_combined_configs_are_excluded(parts):
+    parts.append(Part(10, "blade", "Integrated", "integrated"))
+    parts.append(Part(11, "bit", "Combined", "combined"))
+    result = recommend(parts, {p.id: 1 for p in parts}, Evidence(), Ruleset(), preview=True)
+    assert len(result["warnings"]) == 2
+    assert result["candidate_count"] == 27
+
+
+def test_insufficient_inventory_is_distinct_from_sparse_evidence(parts):
+    result = recommend(
+        parts, {p.id: 1 for p in parts if p.id != 1}, Evidence(), Ruleset(), preview=True
+    )
+    assert result["status"] == "insufficient_inventory"
+    assert "blades" in result["message"]
+
+
+def test_stable_ties_and_explicit_search_limit(parts):
+    quantities = {p.id: 1 for p in parts}
+    first = recommend(parts, quantities, Evidence(), Ruleset(), preview=True)
+    second = recommend(list(reversed(parts)), quantities, Evidence(), Ruleset(), preview=True)
+    assert first["lineups"] == second["lineups"]
+    limited = recommend(parts, quantities, Evidence(), Ruleset(), preview=True, max_nodes=1)
+    assert limited["status"] == "search_limit"
+    assert limited["lineups"] == []

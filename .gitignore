@@ -151,6 +151,18 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!.env.example
+data/local/
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+.postgres/
+playwright-report/
+test-results/
 .envrc
 .venv
 env/

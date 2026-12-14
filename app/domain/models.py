@@ -1,0 +1,89 @@
+"""Source-independent inventory, rules, and recommendation contracts."""
+
+import re
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+PartKind = Literal["blade", "ratchet", "bit", "lockChip", "overBlade", "assistBlade"]
+
+
+def normalize(value: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+
+@dataclass(frozen=True)
+class Part:
+    id: int
+    kind: str
+    name: str
+    configuration: str = "conventional"
+    duplicate_group: str = ""
+
+    @property
+    def identity(self) -> str:
+        return self.duplicate_group or f"{self.kind}:{normalize(self.name)}"
+
+
+class InventoryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    part_id: int = Field(gt=0)
+    quantity: int = Field(ge=0, le=99)
+
+
+class RecommendationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    inventory: list[InventoryItem] = Field(max_length=300)
+    ruleset: str = "wbo-x-conventional-draft-1"
+    allow_provisional: bool = False
+
+
+@dataclass(frozen=True)
+class Ruleset:
+    id: str = "wbo-x-conventional-draft-1"
+    name: str = "WBO X 3on3 · conventional components (draft)"
+    verified: bool = False
+    source_url: str = "https://worldbeyblade.org/rules/x"
+    note: str = (
+        "Current full rules have not been verified. Preview applies three distinct blades, "
+        "ratchets, and bits; it is not a WBO legality certification."
+    )
+
+
+RULESET = Ruleset()
+
+
+@dataclass(frozen=True)
+class Combo:
+    blade: Part
+    ratchet: Part
+    bit: Part
+
+    @property
+    def key(self) -> tuple[int, int, int]:
+        return self.blade.id, self.ratchet.id, self.bit.id
+
+    @property
+    def parts(self) -> tuple[Part, ...]:
+        return self.blade, self.ratchet, self.bit
+
+    @property
+    def label(self) -> str:
+        return f"{self.blade.name} {self.ratchet.name} {self.bit.name}"
+
+    @property
+    def sort_key(self) -> tuple[str, ...]:
+        return tuple(normalize(p.name) for p in self.parts)
+
+
+@dataclass
+class Evidence:
+    eligible: dict[tuple[int, int, int], list[dict]] = field(default_factory=dict)
+    broader: dict[tuple[int, int, int], list[dict]] = field(default_factory=dict)
+    eligible_events: int = 0
+    broader_events: int = 0
+    first_event: str | None = None
+    last_event: str | None = None
+    last_sync: str | None = None
+    coverage: dict[str, int] = field(default_factory=dict)
