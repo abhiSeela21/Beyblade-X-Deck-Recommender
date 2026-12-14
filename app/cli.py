@@ -40,6 +40,7 @@ def main():
     )
     args = parser.parse_args()
     if args.command == "snapshot-schema":
+        args.path.parent.mkdir(parents=True, exist_ok=True)
         args.path.write_text(json.dumps(Snapshot.model_json_schema(), indent=2) + "\n")
         print(f"Wrote schema: {args.path}")
         return

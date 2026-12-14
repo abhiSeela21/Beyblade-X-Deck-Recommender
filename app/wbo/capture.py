@@ -10,6 +10,8 @@ from app.wbo.client import WboClient
 def capture_page(
     root: Path, *, page: int = 1, per_page: int = 5, combo_limit: int = 1, client=None
 ) -> Path:
+    if page < 1 or not 1 <= per_page <= 50:
+        raise ValueError("Use page >= 1 and a local page size between 1 and 50.")
     if not 1 <= combo_limit <= 5:
         raise ValueError("A manual capture fetches between one and five combo reports.")
     stamp = datetime.now(UTC)

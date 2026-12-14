@@ -131,3 +131,12 @@ def test_source_verified_stage_mapping_required_for_eligible_evidence(tmp_path):
 )
 def test_compatibility_metadata_is_not_silently_discarded(kind, raw, expected):
     assert configuration(kind, raw) == expected
+
+
+@pytest.mark.parametrize("parameters", [{"page": 0}, {"per_page": 51}, {"combo_limit": 0}])
+def test_invalid_capture_parameters_make_no_network_request(tmp_path, parameters):
+    def unexpected_request():
+        raise AssertionError("Invalid parameters must not make a request.")
+
+    with pytest.raises(ValueError):
+        capture_page(tmp_path, client=SimpleNamespace(catalog=unexpected_request), **parameters)
