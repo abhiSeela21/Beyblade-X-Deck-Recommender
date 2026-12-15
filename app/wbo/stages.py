@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.domain.models import normalize
 from app.imports.snapshot import source_url
 from app.wbo.client import Tournament
+from app.wbo.urls import event_source_url
 
 
 class StageVerification(BaseModel):
@@ -42,7 +43,8 @@ class StageVerification(BaseModel):
             raise ValueError(
                 f"Stage verification title does not match WBO event {event.wbo_event_id}."
             )
-        actual = event.model_extra.get("MyBBLink", "")
+        link = event.model_extra.get("MyBBLink")
+        actual = event_source_url(link, event.wbo_event_id) if link else ""
         if actual.rstrip("/") != self.event_url.rstrip("/"):
             raise ValueError(
                 f"Stage verification URL does not match WBO event {event.wbo_event_id}."

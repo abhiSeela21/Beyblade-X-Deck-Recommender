@@ -175,3 +175,57 @@ def test_scoped_capture_uses_documented_search_and_x_format(tmp_path):
     manifest = json.loads((folder / "manifest.json").read_text())
     assert manifest["search"] == "Synthetic event"
     assert manifest["format"] == 10
+
+
+def test_legacy_capture_import_preserves_raw_link_and_verified_provenance(tmp_path, factory):
+    from app.imports.snapshot import import_snapshot
+    from app.repository import load_evidence
+
+    api = fake_api()
+    page = api.tournaments()
+    page.tournaments[0].MyBBLink = "Thread-Synthetic-Event--700"
+    folder = capture_page(tmp_path, client=api)
+    unverified = snapshot_from_capture(folder, reuse_basis="Synthetic mapping test only.")
+    assert unverified.events[0].first_battle_type is None
+    assert unverified.events[0].configuration_source_url is None
+    assert (
+        unverified.events[0].source_url == "https://worldbeyblade.org/Thread-Synthetic-Event--700"
+    )
+    verified = {
+        "event_title": "Synthetic event",
+        "event_url": "https://worldbeyblade.org/Thread-Synthetic-Event--700",
+        "source_url": "https://community.worldbeyblade.org/t/synthetic-event/700",
+        "verified_on": "2026-12-15",
+        "method": "Synthetic stage verification for a legacy event link.",
+        "first_battle_type": 1,
+        "first_stage_label": "3on3 · 4-point · Swiss",
+    }
+    snapshot = snapshot_from_capture(
+        folder, reuse_basis="Synthetic mapping test only.", stages={"700": verified}
+    )
+    assert snapshot.events[0].raw["MyBBLink"] == "Thread-Synthetic-Event--700"
+    assert snapshot.events[0].source_url == verified["event_url"]
+    data = snapshot.model_dump(mode="json")
+    data["synthetic"] = True
+    import_snapshot(factory, data, allow_synthetic=True)
+    replay = import_snapshot(factory, data, allow_synthetic=True)
+    assert all(
+        replay[key] == 0 for key in ("parts_created", "events_created", "observations_created")
+    )
+    with factory() as session:
+        evidence = load_evidence(session)
+        assert evidence.eligible_events == 1
+        citation = next(iter(evidence.eligible.values()))[0]
+        assert citation["url"] == verified["event_url"]
+        assert citation["stage_source_url"] == verified["source_url"]
+    with pytest.raises(ValueError, match="URL"):
+        snapshot_from_capture(
+            folder,
+            reuse_basis="Synthetic mapping test only.",
+            stages={
+                "700": {
+                    **verified,
+                    "event_url": "https://worldbeyblade.org/Thread-Another-Event--700",
+                }
+            },
+        )

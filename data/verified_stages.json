@@ -109,6 +109,17 @@
     "first_stage_label": "3on3 · 4-point [Bo3] · Swiss",
     "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
   },
+  "130208": {
+    "event_title": "Rippers Riot II",
+    "event_url": "https://worldbeyblade.org/Thread-Rippers-Riot-II--130208",
+    "source_url": "https://community.worldbeyblade.org/t/rippers-riot-ii/21554",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement. Interpreted global 3 v 3 Deck as 3on3 for Swiss and top cut. Resolved the captured legacy Thread path against the original WBO host.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point · Swiss",
+    "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
+  },
   "130376": {
     "event_title": "Crimson Dawn",
     "event_url": "https://worldbeyblade.org/tournaments/crimson-dawn/",

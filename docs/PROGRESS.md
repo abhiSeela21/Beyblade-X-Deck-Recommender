@@ -1,3 +1,21 @@
+# Legacy links and rerun holdouts — December 15, 2026
+
+Added shared legacy event URL resolution to capture mapping and stage-provenance matching. Recognized Thread paths resolve against the original WBO host and require an embedded ID matching the captured WBO event ID. Raw links are preserved. Regression checks cover malformed paths, external hosts, mismatched IDs and stage URLs, unverified-stage exclusion, citations, and duplicate-free import replay.
+
+Imported the previously reviewed November 29 Rippers Riot II capture after refreshing its organizer announcement. The cohort now contains twelve eligible events and 112 observations across November 29–December 13 UTC. Replay created zero extra records. [Source review and URL behavior](SOURCES.md#legacy-event-links-and-november-evidence--december-15-2026)
+
+Reran the original two splits and added a December 5 cutoff to use the November event as training. All holdouts end December 13 UTC. Random trials remain 500 per split with seed 0.
+
+| First holdout date UTC | Training / holdout events | Ranked matches out of 3 | Stable baseline | Part popularity | Random mean matches out of 3 | Ranked combo-event support |
+| --- | --- | --- | --- | --- | --- | --- |
+| December 5 | 1 / 11 | 1 | 0 | 0 | 0.272 | 5 |
+| December 6 | 4 / 8 | 1 | 0 | 0 | 0.214 | 4 |
+| December 12 | 9 / 3 | 1 | 0 | 1 | 0.102 | 1 |
+
+Adding the earlier report changed the selected lineup. The ranker now matches one later-reported combo in each split, with that combo appearing in multiple held-out events in the first two splits. Respectively, 25.4%, 20.6%, and 10.2% of random lineups matched or exceeded its number of matched combos. These are descriptive comparisons within the selected cohort. The windows overlap, and the earliest split trains on one event. Performance generalization remains unresolved. Detailed results are in ignored `data/local/legacy-holdout-results.json`.
+
+The full suite passed 139 tests with PostgreSQL and Chromium enabled, with two dependency deprecation warnings. Ruff lint and formatting passed. The live evidence routes also passed checks for twelve-event coverage, all nine November observations' eligibility, and rendered legacy and organizer citation links.
+
 # Expanded evidence and holdout baselines — December 15, 2026
 
 Expanded the source-verified cohort to eleven eligible events and 103 observations across December 5–13 UTC. All four additions replayed without duplicate records. [Verification sources and interpretations](SOURCES.md#expanded-evaluation-cohort--december-15-2026)

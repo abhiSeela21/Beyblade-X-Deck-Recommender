@@ -66,4 +66,12 @@ VFW's deck of three unique-part Beys and Crimson Dawn's 3V3 deck battle are inte
 
 All four imports replayed with zero extra source parts, events, or observations. The local demo now contains eleven eligible events and 103 observations. Four previously pending event records remain excluded from ranking. The cohort remains selected and covers nine calendar days. Captures and announcement snapshots are stored privately under ignored local storage.
 
-Rippers Riot II on November 29 was source-reviewed and captured but excluded from this batch because its API record supplies a legacy relative `MyBBLink`. The current importer requires an absolute event URL with an exact provenance match. All twelve November rows in the supplied list snapshot used legacy relative links. Supporting those links requires a tested URL normalization step before the cohort can extend through those rows.
+Rippers Riot II on November 29 was initially excluded from this batch because its API record supplies a legacy relative `MyBBLink`. All twelve November rows in the supplied list snapshot used legacy relative links. The subsequent legacy-link update below resolves this import limitation.
+
+## Legacy event links and November evidence — December 15, 2026
+
+The importer now resolves recognized `Thread-…--eventID` paths against `https://worldbeyblade.org/` and checks the embedded event ID against `WBOEventID`. The source title and normalized absolute event URL must match the reviewed registry. The original link stays in raw event metadata. Normalization operates locally on existing captures.
+
+Rippers Riot II, WBO event 130208, occurred November 29 UTC. Its organizer announcement specifies a global three-versus-three deck format, first-to-four Swiss, and first-to-four best-of-three single-elimination top cut. The registry records that wording as the basis for its 3on3 interpretation. The announcement was refreshed and reviewed before import. [Organizer announcement](https://community.worldbeyblade.org/t/rippers-riot-ii/21554)
+
+Replaying the existing capture added one event and nine observations. A second replay added zero source parts, events, or observations. The local cohort now has twelve eligible events and 112 observations spanning November 29–December 13 UTC, with four other event records pending. Earlier November rows require their own stage review before eligibility can be assigned.

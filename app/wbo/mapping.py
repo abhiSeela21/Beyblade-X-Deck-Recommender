@@ -6,6 +6,7 @@ from pathlib import Path
 from app.imports.snapshot import Snapshot
 from app.wbo.client import Catalog, TournamentPage, WinningCombos
 from app.wbo.stages import parse_verifications
+from app.wbo.urls import event_source_url
 
 PART_ARRAYS = {
     "Blades": "blade",
@@ -116,7 +117,7 @@ def snapshot_from_capture(
                 "occurred_at": row.event_time,
                 "timezone": raw.get("EventTimezone") or "UTC",
                 "format_code": row.format_code,
-                "source_url": raw.get("MyBBLink") or "https://leagues.worldbeyblade.org",
+                "source_url": event_source_url(raw.get("MyBBLink"), row.wbo_event_id),
                 "first_battle_type": stage.get("first_battle_type"),
                 "finals_battle_type": stage.get("finals_battle_type"),
                 "configuration_source_url": stage.get("source_url"),
