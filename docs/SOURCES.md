@@ -75,3 +75,20 @@ The importer now resolves recognized `Thread-…--eventID` paths against `https:
 Rippers Riot II, WBO event 130208, occurred November 29 UTC. Its organizer announcement specifies a global three-versus-three deck format, first-to-four Swiss, and first-to-four best-of-three single-elimination top cut. The registry records that wording as the basis for its 3on3 interpretation. The announcement was refreshed and reviewed before import. [Organizer announcement](https://community.worldbeyblade.org/t/rippers-riot-ii/21554)
 
 Replaying the existing capture added one event and nine observations. A second replay added zero source parts, events, or observations. The local cohort now has twelve eligible events and 112 observations spanning November 29–December 13 UTC, with four other event records pending. Earlier November rows require their own stage review before eligibility can be assigned.
+
+## Older November cohort — December 15, 2026
+
+Four more events were selected by date and explicit organizer stage evidence before fetching their combo reports. Each captured API title and normalized legacy event URL matched its reviewed registry entry.
+
+| WBO event ID | Date UTC | Organizer announcement | First stage | Final stage | Observations |
+| --- | --- | --- | --- | --- | --- |
+| 130313 | November 22 | [Sweaty Sundays #12](https://community.worldbeyblade.org/t/beyblade-x-sweaty-sundays-901-games-12/21595) | 3on3, four points, Swiss | 3on3, seven points, single elimination | 12 |
+| 130352 | November 24 | [Portland Trail-Bladers #44](https://community.worldbeyblade.org/t/portland-trail-bladers-tournament-44/21614) | 3v3, five points, Swiss | 3v3, seven points, single elimination | 8 |
+| 130434 | November 29 | [Sweaty Sundays #13](https://community.worldbeyblade.org/t/beyblade-x-sweaty-sundays-901-games-13/21654) | 3on3, four points, Swiss | 3on3, seven points, single elimination | 11 |
+| 130394 | November 29 | [Portland Trail-Bladers #45](https://community.worldbeyblade.org/t/portland-trail-bladers-tournament-45/21636) | 3v3, five points, Swiss | 3v3, seven points, single elimination | 9 |
+
+The Portland announcements specify a global 3v3 format with no repeating parts and describe both stages under it. The registry records its interpretation as 3on3. Both Sweaty Sundays announcements explicitly identify 3on3 battle rules for each stage.
+
+Each import replayed with zero extra source parts, events, or observations. The local database now has sixteen eligible events and 152 observations spanning November 22–December 13 UTC. Four pending event records remain excluded from scoring. These additions extend the chronology through recurring event series, so organizer concentration remains a limitation.
+
+Shark Adventures #10 was excluded before combo capture because the reviewed organizer body gives point targets and repeat-part restrictions without explicitly identifying deck size. LLT Open Locals and Sundown Showdown #4 were found but left for a later batch after four events were verified. One Grid Zone title search returned HTTP 429 and was left unverified. Local research and raw captures remain ignored.

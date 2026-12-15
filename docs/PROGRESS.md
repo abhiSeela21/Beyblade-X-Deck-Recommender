@@ -1,3 +1,20 @@
+# Older November imports and comparisons — December 15, 2026
+
+Imported four source-verified November events, adding 40 observations. The local cohort now has sixteen eligible events and 152 observations across November 22–December 13 UTC. Each capture replayed with zero additional source parts, events, or observations. [Organizer sources and selection](SOURCES.md#older-november-cohort--december-15-2026)
+
+Reran the December 5, 6, and 12 cutoffs and added November 29 to use the earlier reports as training. Dates and settings were fixed before inspecting the new evaluation results. All holdouts end December 13 UTC, with 500 random valid lineups per split and seed 0.
+
+| First holdout date UTC | Training / holdout events | Ranked matches out of 3 | Stable baseline | Part popularity | Random mean matches out of 3 | Ranked combo-event support |
+| --- | --- | --- | --- | --- | --- | --- |
+| November 29 | 2 / 14 | 2 | 0 | 1 | 0.306 | 3 |
+| December 5 | 5 / 11 | 2 | 0 | 1 | 0.272 | 6 |
+| December 6 | 8 / 8 | 2 | 0 | 1 | 0.214 | 5 |
+| December 12 | 13 / 3 | 1 | 0 | 1 | 0.102 | 1 |
+
+Respectively, 2.4%, 1.8%, 0.8%, and 10.2% of random lineups matched or exceeded the ranker's number of matched combos. The ranker exceeded part popularity on that metric in the first three splits and tied it in the latest split. The windows overlap, the earliest training window contains two events, and recurring organizer series are represented repeatedly. These descriptive comparisons measure exact-combo recurrence in a selected cohort using the current catalog and private inventory. Generalization and tournament performance remain unestablished.
+
+Detailed cohort IDs, import/replay counts and evaluation outputs are in ignored `data/local/older-holdout-results.json`. The existing source-provenance, capture/import replay, CLI and holdout tests passed 35 cases with PostgreSQL enabled before the batch. All sixteen registry entries passed provenance parsing after the update. Live application checks confirmed the four new events' observation counts, stage eligibility, and rendered event and organizer citations.
+
 # Legacy links and rerun holdouts — December 15, 2026
 
 Added shared legacy event URL resolution to capture mapping and stage-provenance matching. Recognized Thread paths resolve against the original WBO host and require an embedded ID matching the captured WBO event ID. Raw links are preserved. Regression checks cover malformed paths, external hosts, mismatched IDs and stage URLs, unverified-stage exclusion, citations, and duplicate-free import replay.

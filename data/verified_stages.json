@@ -130,5 +130,49 @@
     "finals_battle_type": 1,
     "first_stage_label": "3on3 · 5-point · Swiss",
     "finals_stage_label": "3on3 · 7-point · Finals"
+  },
+  "130434": {
+    "event_title": "Beyblade X Sweaty Sundays @ 901 Games #13",
+    "event_url": "https://worldbeyblade.org/Thread-Beyblade-X-Sweaty-Sundays-901-Games-13--130434",
+    "source_url": "https://community.worldbeyblade.org/t/beyblade-x-sweaty-sundays-901-games-13/21654",
+    "verified_on": "2026-12-15",
+    "method": "Read the organizer announcement before capturing winning combinations. Explicit 3on3 for both stages.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130313": {
+    "event_title": "Beyblade X Sweaty Sundays @ 901 Games #12",
+    "event_url": "https://worldbeyblade.org/Thread-Beyblade-X-Sweaty-Sundays-901-Games-12--130313",
+    "source_url": "https://community.worldbeyblade.org/t/beyblade-x-sweaty-sundays-901-games-12/21595",
+    "verified_on": "2026-12-15",
+    "method": "Read the organizer announcement before capturing winning combinations. Explicit 3on3 for both stages.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130394": {
+    "event_title": "Portland Trail-Bladers Tournament #45",
+    "event_url": "https://worldbeyblade.org/Thread-Portland-Trail-Bladers-Tournament-45--130394",
+    "source_url": "https://community.worldbeyblade.org/t/portland-trail-bladers-tournament-45/21636",
+    "verified_on": "2026-12-15",
+    "method": "Read the organizer announcement before capturing winning combinations. Interpreted the global 3v3 (no repeating parts) battle format as 3on3 for explicitly named Swiss and single elimination stages.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 5-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130352": {
+    "event_title": "Portland Trail-Bladers Tournament #44",
+    "event_url": "https://worldbeyblade.org/Thread-Portland-Trail-Bladers-Tournament-44--130352",
+    "source_url": "https://community.worldbeyblade.org/t/portland-trail-bladers-tournament-44/21614",
+    "verified_on": "2026-12-15",
+    "method": "Read the organizer announcement before capturing winning combinations. Interpreted the global 3v3 (no repeating parts) battle format as 3on3 for explicitly named Swiss and single elimination stages.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 5-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
   }
 }
