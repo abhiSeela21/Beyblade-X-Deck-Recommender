@@ -39,3 +39,14 @@ The private-inventory calculation and browser results both produced lineups with
 The canonical rulebook opened through WBO's Resources navigation in an ordinary browser on December 14, 2026. The review covered Bey and deck construction, part equivalences, equipment and bans, the 3on3 battle type, and the optional rules. WBO's August 18, 2026 amendment confirms the current Version 2.0 and Lightning L-Drago rules. [WBO rulebook](https://worldbeyblade.org/rules/beyblade-x-rules/) · [August 2026 amendment](https://community.worldbeyblade.org/t/x-rules-update-launch-positions-breaks-version-2-0-more/20616)
 
 The review supports the project's base composition profile for conventional parts with matches in a locally imported WBO catalog. The project records the review date because the rulebook does not display a publisher version. Generic sample data alone supports draft previews. The profile documents the physical and event-level checks that remain with tournament organizers. [WBO deck composition profile](WBO-RULES.md)
+
+## Verified 3on3 evidence update — December 15, 2026
+
+Two more reports were captured by title. The live API returned the expected WBO event ID, title, and canonical URL for each report. Both organizer announcements describe the stage formats.
+
+| WBO event ID | Organizer announcement | First stage | Final stage |
+| --- | --- | --- | --- |
+| 130209 | [Kryptonic Comics Episode III](https://community.worldbeyblade.org/t/beyblade-x-kryptonic-comics-episode-iii-happy-holidays/21555) | 3on3, four points, best of three, Swiss | 3on3, four points, best of three, single elimination |
+| 130419 | [Xtreme Dashwood #8](https://community.worldbeyblade.org/t/xtreme-dashwood-8/21649) | 3on3, four points, Swiss | 3on3, four points, best of three, single elimination |
+
+Each report added nine eligible observations. Both replays added zero source parts, events, or observations. The local demo now has 63 observations from seven available, eligible events spanning December 6–13, 2026. Four other event records remain pending. Both additions appear in the ranking evidence with their organizer source links. The cohort still reflects selected events and a short reporting window.

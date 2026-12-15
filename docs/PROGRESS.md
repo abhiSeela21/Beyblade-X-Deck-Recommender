@@ -1,3 +1,7 @@
+# Evidence expansion — December 15, 2026
+
+Added and imported two organizer-verified 3on3 events. The local demo now has seven eligible events and 63 observations, with four pending event records. Each new capture replayed with zero extra source parts, events, or observations. Ranking evidence includes both organizer citations. The full suite passed 115 tests with PostgreSQL and Chromium enabled. [Sources and coverage](SOURCES.md#verified-3on3-evidence-update--december-15-2026)
+
 # UI polish complete — December 15, 2026
 
 Paused after the UI fixes at the owner's request. The demo passed in Chromium at desktop and mobile widths using the owner's actual inventory, with three reported combos, five total combo-event supports, and passing WBO base composition checks. CSV import, persistence after reload, expandable citations, and the evidence page all worked. Sampled text met 4.5:1 contrast. Local screenshots are under ignored `data/local/ui-review/`.

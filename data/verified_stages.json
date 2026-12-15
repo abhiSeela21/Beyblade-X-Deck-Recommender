@@ -53,5 +53,27 @@
     "finals_battle_type": 1,
     "first_stage_label": "3on3 · 4-point [Bo3] · Swiss",
     "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
+  },
+  "130209": {
+    "event_title": "Beyblade X @ Kryptonic Comics Episode III: HAPPY HOLIDAYS!",
+    "event_url": "https://worldbeyblade.org/tournaments/beyblade-x-kryptonic-comics-episode-iii-happy-holidays/",
+    "source_url": "https://community.worldbeyblade.org/t/beyblade-x-kryptonic-comics-episode-iii-happy-holidays/21555",
+    "verified_on": "2026-12-15",
+    "method": "Read the organizer's WBO tournament announcement. It explicitly identifies 3on3 and the match type for both stages.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point [Bo3] · Swiss",
+    "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
+  },
+  "130419": {
+    "event_title": "Xtreme Dashwood #8",
+    "event_url": "https://worldbeyblade.org/tournaments/xtreme-dashwood-8/",
+    "source_url": "https://community.worldbeyblade.org/t/xtreme-dashwood-8/21649",
+    "verified_on": "2026-12-15",
+    "method": "Read the organizer's WBO tournament announcement. It specifies the 3on3 deck format and describes both stages under that format.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point · Swiss",
+    "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
   }
 }

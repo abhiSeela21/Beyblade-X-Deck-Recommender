@@ -2,7 +2,7 @@
 
 A local collection app that generates three-Bey lineups from owned parts and distinguishes tournament reporting from performance predictions.
 
-**Current status** — Evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Five organizer-verified 3on3 events and 45 observations have been imported into the local demo database. The app can verify base WBO 3on3 deck composition for conventional parts backed by a local WBO catalog import. The sample alone supports draft previews. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score. [WBO deck composition profile](docs/WBO-RULES.md)
+**Current status** — Evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Seven organizer-verified 3on3 events and 63 observations have been imported into the local demo database. The app can verify base WBO 3on3 deck composition for conventional parts backed by a local WBO catalog import. The sample alone supports draft previews. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score. [WBO deck composition profile](docs/WBO-RULES.md)
 
 No AWS resources, paid models, or scheduled imports are enabled. Generic sample inventory contains no tournament evidence. Your private inventory, API captures, credentials, and database contents stay outside Git.
 
@@ -86,11 +86,11 @@ uv run --env-file .env python -m app.cli import-wbo-capture data/local/wbo/CAPTU
 
 Capture and import are separate so the same source snapshot can be replayed without more network requests. Replaying a successfully imported real capture was verified to create **zero** additional source parts, tournaments, or observations. Captures and imported database records are not bundled with the repository. Public API access has been verified; redistribution terms have not.
 
-Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. The public `data/verified_stages.json` registry records five reviewed events, keyed by **WBOEventID**. Each entry includes the exact event title and URL, verification source, review date/method, and displayed first/finals stage labels. Import checks the title and canonical URL against the capture before assigning stage eligibility. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
+Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. The public `data/verified_stages.json` registry records seven reviewed events, keyed by **WBOEventID**. Each entry includes the exact event title and URL, verification source, review date/method, and a label for each verified stage. Import checks the title and canonical URL against the capture before assigning stage eligibility. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
 
 You can supply a separately reviewed registry with `--stages data/local/stages.json`; it must follow the same provenance schema. A source URL alone is insufficient. Later API refreshes preserve independently verified stage metadata. The evidence browser displays the recorded labels and verification links.
 
-When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. The composition result applies the base rules to catalog-backed parts. Physical condition and any event-level optional rules are checked at the tournament. Zero-evidence ties are explicitly labeled. The five-event dataset is a small selected sample, not comprehensive tournament coverage.
+When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. The composition result applies the base rules to catalog-backed parts. Physical condition and any event-level optional rules are checked at the tournament. Zero-evidence ties are explicitly labeled. The seven-event dataset is a small selected sample.
 
 To author a normalized, manually verified snapshot instead:
 
@@ -154,7 +154,7 @@ These checks use a temporary database and synthetic tournament fixtures. They co
 
 ## Remaining release gates
 
-- Expand beyond the five source-verified events while preserving stage provenance and coverage reporting.
+- Continue expanding the source-verified event cohort while preserving stage provenance and coverage reporting.
 - Confirm usage/redistribution terms before publishing any captured dataset.
 - Validate rankings on a chronological holdout before making quality claims.
 - Add AWS and evaluated AI explanations only after the local milestone and account-specific $0 eligibility checks.
