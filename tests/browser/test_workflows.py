@@ -7,7 +7,9 @@ pytestmark = pytest.mark.browser
 
 
 def import_csv(page, csv_text):
-    page.locator("#csv-file").set_input_files(
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Import CSV").click()
+    chooser.value.set_files(
         {"name": "synthetic-inventory.csv", "mimeType": "text/csv", "buffer": csv_text.encode()}
     )
     expect(page.locator("#inventory-feedback")).to_contain_text("Inventory imported")

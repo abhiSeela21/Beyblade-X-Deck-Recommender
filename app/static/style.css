@@ -35,5 +35,13 @@ button:disabled{cursor:default}
 .result-heading{flex-wrap:wrap;gap:10px}
 .result-status.verified{background:#edf4e5;color:#31543a;border-color:#c7d8b7}
 .coverage-note{max-width:240px}
+.brand small,.step-label,.metric-label,.count-badge,.profile-badge,
+.category-header span,.component-list small,.result-heading span,.explanation strong,
+.coverage-note,.coverage-links .method-link,.topbar .method-link{font-size:11px}
+.metric-label{letter-spacing:.6px}
+.part-name small{color:#93421f}
+.combo-index,.empty-slots span{color:var(--muted);font-size:11px}
+.notice.error{background:#fbece5;border-color:#e6c1b1;color:#80391f}
+#connection-status p{margin:0 0 8px}
 @media(max-width:1000px){.evidence-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.coverage-links{margin-left:0;align-items:flex-start}.coverage-note{text-align:left}}
 @media(max-width:480px){.inventory-actions{gap:6px}.inventory-actions .button{padding-inline:10px;gap:8px}.text-button{padding-inline:0}.hero-art{display:none}.intro{padding:32px 0}.intro-copy{font-size:14px}.panel{padding:20px 16px}.topbar{gap:12px}.brand{font-size:14px}.evidence-page h1{font-size:36px}.result-heading,.combo-row{padding:18px 16px}}
