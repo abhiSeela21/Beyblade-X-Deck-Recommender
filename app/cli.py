@@ -2,16 +2,49 @@
 
 import argparse
 import json
+from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 from app.db import ImportRun, make_session_factory, utcnow
+from app.domain.evaluation import evaluate_holdout
 from app.domain.inventory import read_inventory
 from app.imports.snapshot import Snapshot, import_snapshot
-from app.repository import import_inventory
+from app.repository import import_inventory, load_evidence, parts_list, resolve_part
 from app.wbo.capture import capture_page
 from app.wbo.mapping import snapshot_from_capture
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def evaluate_inventory(factory, path: Path, cutoff: date, through: date | None) -> dict:
+    rows = read_inventory(path.read_text(encoding="utf-8-sig"))
+    quantities: dict[int, int] = {}
+    unmatched = 0
+    integrated = set()
+    with factory() as session:
+        for row in rows:
+            if row.quantity == 0:
+                continue
+            part = resolve_part(session, row.kind, row.name)
+            if part is None:
+                unmatched += 1
+                continue
+            if part.id in quantities:
+                raise ValueError(f"Multiple owned inventory rows match the same part: {part.name}.")
+            quantities[part.id] = row.quantity
+            if row.configuration == "integrated":
+                integrated.add(part.id)
+        parts = [
+            replace(part, configuration="integrated") if part.id in integrated else part
+            for part in parts_list(session)
+            if part.id in quantities
+        ]
+        evidence = load_evidence(session)
+    return {
+        **evaluate_holdout(parts, quantities, evidence, cutoff=cutoff, through=through),
+        "unmatched_owned_parts": unmatched,
+    }
 
 
 def main():
@@ -22,6 +55,14 @@ def main():
     )
     inventory = sub.add_parser("import-inventory", help="Read a private inventory CSV")
     inventory.add_argument("path", type=Path)
+    holdout = sub.add_parser("evaluate-holdout", help="Compare top lineups against later reports")
+    holdout.add_argument("path", type=Path, help="Inventory CSV used by both rankings")
+    holdout.add_argument(
+        "--cutoff", type=date.fromisoformat, required=True, help="First holdout UTC date"
+    )
+    holdout.add_argument(
+        "--through", type=date.fromisoformat, help="Last holdout UTC date, inclusive"
+    )
     snapshot = sub.add_parser(
         "import-snapshot", help="Import an operator-verified real evidence snapshot"
     )
@@ -60,6 +101,13 @@ def main():
         return
     factory = make_session_factory()
     try:
+        if args.command == "evaluate-holdout":
+            print(
+                json.dumps(
+                    evaluate_inventory(factory, args.path, args.cutoff, args.through), indent=2
+                )
+            )
+            return
         if args.command == "import-wbo-capture":
             stages = json.loads(args.stages.read_text()) if args.stages else None
             snapshot = snapshot_from_capture(args.path, reuse_basis=args.reuse_basis, stages=stages)
@@ -94,6 +142,8 @@ def main():
         if args.command == "import-inventory":
             print("Use Import CSV in the app to load the quantities into your browser.")
     except (ValueError, OSError) as exc:
+        if args.command == "evaluate-holdout":
+            parser.exit(1, f"Evaluation failed: {exc}\n")
         parser.exit(1, f"Import failed: {exc}\n")
 
 

@@ -1,3 +1,11 @@
+# Chronological holdout — December 15, 2026
+
+The `evaluate-holdout` command calls the production ranker twice with the same local inventory and current WBO base rules. The evidence-ranked run uses reports from before the UTC cutoff. The baseline disables evidence and uses the stable tie order. The comparison checks each top lineup against exact three-part combos in later source-verified reports. Repeated observations within an event count once per combo-event pair.
+
+The first local run used four December 6 events for ranking and three December 12–13 events for evaluation, with a December 12 cutoff. The evidence-ranked lineup contained three combos supported by five earlier combo-event pairs. The held-out reports contained 23 distinct conventional combos, eight of which the inventory could build. The evidence-ranked lineup and the baseline each matched zero of their three combos in the later reports.
+
+This retrospective run uses the current catalog and private inventory. Seven selected events over eight calendar days are too few to estimate how the ranker generalizes. The outcome concerns repeat combo reporting and leaves tournament performance unmeasured. [Run the evaluation](../README.md#evaluate-rankings-on-later-events)
+
 # Evidence expansion — December 15, 2026
 
 Added and imported two organizer-verified 3on3 events. The local demo now has seven eligible events and 63 observations, with four pending event records. Each new capture replayed with zero extra source parts, events, or observations. Ranking evidence includes both organizer citations. The full suite passed 115 tests with PostgreSQL and Chromium enabled. [Sources and coverage](SOURCES.md#verified-3on3-evidence-update--december-15-2026)

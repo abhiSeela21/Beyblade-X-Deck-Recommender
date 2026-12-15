@@ -112,6 +112,19 @@ Repeated player observations and `First = true, Finals = true` count once per co
 
 Each saved recommendation retains its inputs, evidence links/counts, ruleset ID, and scoring version. `/recommendations/explain` returns a deterministic summary of the saved result; no model calls or token charges occur.
 
+## Evaluate rankings on later events
+
+With imported evidence and a local inventory CSV, run a read-only evaluation against the database:
+
+```sh
+uv run --env-file .env python -m app.cli evaluate-holdout /path/to/inventory.csv \
+  --cutoff 2026-12-12 --through 2026-12-13
+```
+
+Dates are UTC. The ranker uses events strictly before `--cutoff`. Later events through the inclusive `--through` date are used to score the top lineup. Omitting `--through` includes all later imported events. Both windows need an eligible event with a conventional three-part report. The baseline uses the same inventory and base rules with evidence disabled and the usual stable tie order. The command uses the current catalog and inventory and makes no external requests or database writes.
+
+The JSON result includes the event IDs in each window, the count of held-out combos buildable from the inventory, and the number of selected combos and combo-event pairs seen later. A match is a repeat report of an exact combo. It measures reporting recurrence. [First holdout results](docs/PROGRESS.md#chronological-holdout--december-15-2026)
+
 ## Verify changes
 
 ```sh
@@ -156,7 +169,7 @@ These checks use a temporary database and synthetic tournament fixtures. They co
 
 - Continue expanding the source-verified event cohort while preserving stage provenance and coverage reporting.
 - Confirm usage/redistribution terms before publishing any captured dataset.
-- Validate rankings on a chronological holdout before making quality claims.
+- Repeat the chronological holdout on a larger, more representative cohort before making quality claims.
 - Add AWS and evaluated AI explanations only after the local milestone and account-specific $0 eligibility checks.
 
 See [source verification](docs/SOURCES.md) and [the agreed scope](docs/SCOPE.md). Docker configuration was validated locally; a container build was not run because the Docker daemon was unavailable.
