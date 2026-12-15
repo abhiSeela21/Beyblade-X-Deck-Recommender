@@ -3,11 +3,11 @@
 import argparse
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from app.db import ImportRun, make_session_factory, utcnow
-from app.domain.evaluation import evaluate_holdout
+from app.domain.evaluation import evaluate_holdout, evaluate_organizers
 from app.domain.inventory import read_inventory
 from app.imports.snapshot import Snapshot, import_snapshot
 from app.repository import import_inventory, load_evidence, parts_list, resolve_part
@@ -25,6 +25,7 @@ def evaluate_inventory(
     *,
     random_trials: int = 500,
     seed: int = 0,
+    organizers: dict[str, str] | None = None,
 ) -> dict:
     rows = read_inventory(path.read_text(encoding="utf-8-sig"))
     quantities: dict[int, int] = {}
@@ -49,7 +50,7 @@ def evaluate_inventory(
             if part.id in quantities
         ]
         evidence = load_evidence(session)
-    return {
+    result = {
         **evaluate_holdout(
             parts,
             quantities,
@@ -61,6 +62,20 @@ def evaluate_inventory(
         ),
         "unmatched_owned_parts": unmatched,
     }
+    if organizers is not None:
+        if through is None:
+            raise ValueError("Organizer evaluation requires an inclusive end date.")
+        result["organizer_generalization"] = evaluate_organizers(
+            parts,
+            quantities,
+            evidence,
+            organizers,
+            cutoff=cutoff,
+            through=through,
+            random_trials=random_trials,
+            seed=seed,
+        )
+    return result
 
 
 def main():
@@ -85,6 +100,14 @@ def main():
     )
     holdout.add_argument("--random-trials", type=int, default=500)
     holdout.add_argument("--seed", type=int, default=0)
+    holdout.add_argument(
+        "--disjoint-windows", action="store_true", help="End each holdout before the next cutoff."
+    )
+    holdout.add_argument(
+        "--organizers",
+        type=Path,
+        help="Reviewed JSON mapping of WBO event IDs to announcement accounts.",
+    )
     snapshot = sub.add_parser(
         "import-snapshot", help="Import an operator-verified real evidence snapshot"
     )
@@ -124,16 +147,39 @@ def main():
     factory = make_session_factory()
     try:
         if args.command == "evaluate-holdout":
+            cutoffs = sorted(set(args.cutoff))
+            if (args.disjoint_windows or args.organizers) and args.through is None:
+                raise ValueError("Disjoint or organizer evaluation requires --through.")
+            if args.through is not None and args.through < cutoffs[-1]:
+                raise ValueError("The end date must be on or after every cutoff.")
+            options = {}
+            if args.organizers:
+                organizers = json.loads(args.organizers.read_text())
+                if not isinstance(organizers, dict) or not all(
+                    isinstance(key, str)
+                    and key.isdecimal()
+                    and int(key) > 0
+                    and isinstance(value, str)
+                    and value.strip()
+                    for key, value in organizers.items()
+                ):
+                    raise ValueError(
+                        "Organizer mapping needs positive event IDs and nonempty account strings."
+                    )
+                options["organizers"] = organizers
             results = [
                 evaluate_inventory(
                     factory,
                     args.path,
                     cutoff,
-                    args.through,
+                    cutoffs[index + 1] - timedelta(days=1)
+                    if args.disjoint_windows and index + 1 < len(cutoffs)
+                    else args.through,
                     random_trials=args.random_trials,
                     seed=args.seed,
+                    **options,
                 )
-                for cutoff in sorted(set(args.cutoff))
+                for index, cutoff in enumerate(cutoffs)
             ]
             print(json.dumps(results[0] if len(results) == 1 else {"splits": results}, indent=2))
             return

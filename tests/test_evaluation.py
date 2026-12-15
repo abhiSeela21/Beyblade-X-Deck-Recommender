@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.domain.evaluation import evaluate_holdout
+from app.domain.evaluation import evaluate_holdout, evaluate_organizers
 from app.domain.models import Evidence, Part
 
 
@@ -95,6 +95,45 @@ def test_baselines_deduplicate_events_and_ignore_future_popularity():
 def test_random_trial_budget_is_bounded(trials):
     with pytest.raises(ValueError, match="random trials"):
         evaluate_holdout([], {}, Evidence(), cutoff=date(2026, 12, 12), random_trials=trials)
+
+
+def test_organizer_evaluation_removes_same_account_history_and_unknown_events():
+    parts = [
+        Part(group * 3 + i, kind, f"{kind} {i}", catalog_available=True)
+        for group, kind in enumerate(("blade", "ratchet", "bit"))
+        for i in range(1, 4)
+    ]
+
+    def event(number, day):
+        return {"event_id": number, "wbo_event_id": number, "date": f"2026-12-{day:02d}T00:00:00Z"}
+
+    evidence = Evidence(
+        eligible={
+            (1, 4, 7): [event(1, 1), event(3, 12)],
+            (2, 5, 8): [event(2, 2), event(4, 13)],
+            (3, 6, 9): [event(5, 1), event(6, 12)],
+        }
+    )
+    result = evaluate_organizers(
+        parts,
+        {p.id: 1 for p in parts},
+        evidence,
+        {"1": "a", "2": "b", "3": "a", "4": "b"},
+        cutoff=date(2026, 12, 12),
+        through=date(2026, 12, 13),
+        random_trials=10,
+    )
+    assert result["unknown_event_ids"] == [5, 6]
+    assert not result["skipped"]
+    a, b = result["organizers"]
+    assert a["organizer"] == "a" and [e["wbo_event_id"] for e in a["training_events"]] == [2]
+    assert [e["wbo_event_id"] for e in a["holdout_events"]] == [3]
+    assert b["organizer"] == "b" and [e["wbo_event_id"] for e in b["training_events"]] == [1]
+    assert [e["wbo_event_id"] for e in b["holdout_events"]] == [4]
+    assert (
+        result["macro_average"]["ranking"]["mean_matched_combo_fraction"]
+        == (a["ranking"]["holdout_reported_combos"] + b["ranking"]["holdout_reported_combos"]) / 6
+    )
 
 
 def test_holdout_requires_events_on_both_sides():

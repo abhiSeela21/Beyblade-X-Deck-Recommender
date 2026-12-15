@@ -155,3 +155,89 @@ def evaluate_holdout(
         "part_popularity_baseline": measure([combo.key for combo in popular_combos]),
         "random_baseline": random_summary,
     }
+
+
+def evaluate_organizers(
+    parts, quantities, evidence, organizers, *, cutoff, through, random_trials=500, seed=0
+):
+    """Give each known announcement account one vote within a dated test window."""
+    known = Evidence(
+        eligible={
+            key: [event for event in rows if str(event["wbo_event_id"]) in organizers]
+            for key, rows in evidence.eligible.items()
+        }
+    )
+    test_groups = sorted(
+        {
+            organizers[str(event["wbo_event_id"])]
+            for rows in known.eligible.values()
+            for event in rows
+            if cutoff <= datetime.fromisoformat(event["date"]).astimezone(UTC).date() <= through
+        }
+    )
+    results, skipped = [], []
+    for group in test_groups:
+        eligible = {}
+        for key, rows in known.eligible.items():
+            eligible[key] = [
+                event
+                for event in rows
+                if (
+                    datetime.fromisoformat(event["date"]).astimezone(UTC).date() < cutoff
+                    and organizers[str(event["wbo_event_id"])] != group
+                )
+                or (
+                    datetime.fromisoformat(event["date"]).astimezone(UTC).date() >= cutoff
+                    and organizers[str(event["wbo_event_id"])] == group
+                )
+            ]
+        training_exists = any(
+            datetime.fromisoformat(event["date"]).astimezone(UTC).date() < cutoff
+            for rows in eligible.values()
+            for event in rows
+        )
+        if not training_exists:
+            skipped.append(
+                {"organizer": group, "reason": "No earlier events from other known organizers."}
+            )
+            continue
+        result = evaluate_holdout(
+            parts,
+            quantities,
+            Evidence(eligible=eligible),
+            cutoff=cutoff,
+            through=through,
+            random_trials=random_trials,
+            seed=seed,
+        )
+        results.append({"organizer": group, **result})
+    methods = ("ranking", "no_evidence_baseline", "part_popularity_baseline", "random_baseline")
+    summary = {}
+    if results:
+        for method in methods:
+            metrics = [
+                row[method]["mean"] if method == "random_baseline" else row[method]
+                for row in results
+            ]
+            summary[method] = {
+                "mean_matched_combo_fraction": mean(
+                    metric["holdout_reported_combos"] / 3 for metric in metrics
+                ),
+                "mean_combo_event_support_per_test_event": mean(
+                    metric["holdout_combo_event_support"] / len(row["holdout_events"])
+                    for row, metric in zip(results, metrics, strict=True)
+                ),
+            }
+    return {
+        "organizers": results,
+        "skipped": skipped,
+        "macro_average": summary,
+        "unknown_event_ids": sorted(
+            {
+                event["wbo_event_id"]
+                for rows in evidence.eligible.values()
+                for event in rows
+                if str(event["wbo_event_id"]) not in organizers
+            }
+        ),
+    }

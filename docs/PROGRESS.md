@@ -1,3 +1,29 @@
+# Disjoint windows and organizer generalization — December 15, 2026
+
+Added `--disjoint-windows` and `--organizers` to the existing read-only evaluator. Training expands chronologically. Each event contributes to one test window. The additional account comparison removes the tested organizer's earlier events, excludes events with unknown accounts, and averages results equally across tested accounts. The reviewed mapping in `data/verified_organizers.json` covers nineteen events and sixteen accounts. Sweaty Sundays #15 (134983) remains excluded from the account comparison because its announcement account is unconfirmed.
+
+The twenty-event, 189-observation cohort was evaluated with 500 random trials and seed 0. All dates are UTC.
+
+| Test window | Training / test events | Ranked matches out of 3 | Part popularity | Random mean matches out of 3 |
+| --- | --- | --- | --- | --- |
+| November 29–December 4 | 5 / 4 | 0 | 0 | 0.110 |
+| December 5 | 9 / 3 | 1 | 1 | 0.114 |
+| December 6–11 | 12 / 5 | 2 | 0 | 0.132 |
+| December 12–13 | 17 / 3 | 1 | 1 | 0.102 |
+
+Stable ordering matched zero combos in every window. Removing same-account history and averaging matched-combo fractions equally across accounts produced the following results. These fractions divide matched combos by three for each account before averaging.
+
+| Test window | Tested accounts | Ranker | Part popularity | Random |
+| --- | --- | --- | --- | --- |
+| November 29–December 4 | 4 | 0% | 0% | 1.57% |
+| December 5 | 3 | 11.11% | 11.11% | 1.27% |
+| December 6–11 | 5 | 26.67% | 0% | 1.31% |
+| December 12–13 | 2 | 16.67% | 16.67% | 1.40% |
+
+No accounts were skipped for insufficient training in this run. The ranker's advantage over part popularity is concentrated in December 6–11. Results vary across the other windows. The small selected cohort, announcement-account grouping, retrospective catalog and inventory, and previously inspected reports limit generalization claims. Metrics measure exact-combo recurrence in reports. Detailed outputs are in ignored `data/local/generalization-results.json`.
+
+The full suite passed 141 tests with PostgreSQL and Chromium enabled. Regression checks cover disjoint window boundaries, removal of same-account history, exclusion of unknown accounts, and equal weighting across accounts. Ruff lint and formatting passed.
+
 # Different-organizer imports and comparisons — December 15, 2026
 
 Imported LLT Open Locals, Sundown Showdown, Dran's Den, and Battle City Clash, adding four new series and 37 observations. The local cohort now has twenty eligible events and 189 observations. Each import replayed with zero extra source parts, events, or observations. The four announcement accounts differ from each other and from the twelve confirmed existing accounts. [Sources, author audit, and coverage](SOURCES.md#different-organizer-november-batch--december-15-2026)

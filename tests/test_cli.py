@@ -89,3 +89,34 @@ def test_holdout_inventory_evaluation_preserves_database(factory, snapshot, tmp_
     assert result["random_baseline"]["trials"] == 20
     assert result["unmatched_owned_parts"] == 0
     assert counts() == before
+
+
+def test_disjoint_windows_end_before_next_cutoff(monkeypatch, capsys):
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "scout",
+            "evaluate-holdout",
+            "inventory.csv",
+            "--cutoff",
+            "2026-12-05",
+            "--cutoff",
+            "2026-12-12",
+            "--through",
+            "2026-12-13",
+            "--disjoint-windows",
+        ],
+    )
+    monkeypatch.setattr(cli, "make_session_factory", lambda: None)
+    windows = []
+
+    def evaluate(factory, path, cutoff, through, **options):
+        windows.append((cutoff, through))
+        return {}
+
+    monkeypatch.setattr(cli, "evaluate_inventory", evaluate)
+    cli.main()
+    assert windows == [
+        (date(2026, 12, 5), date(2026, 12, 11)),
+        (date(2026, 12, 12), date(2026, 12, 13)),
+    ]

@@ -137,6 +137,23 @@ The random summary includes means, observed ranges, and the fraction of sampled 
 
 The JSON result includes the event IDs in each window, the count of held-out combos buildable from the inventory, and the number of selected combos and combo-event pairs seen later. A match is a repeat report of an exact combo. It measures reporting recurrence. [First holdout results](docs/PROGRESS.md#chronological-holdout--december-15-2026)
 
+## Evaluate across organizers
+
+For disjoint test windows and equal weighting of known announcement accounts, add these options to `evaluate-holdout`:
+
+```sh
+uv run --env-file .env python -m app.cli evaluate-holdout /path/to/inventory.csv \
+  --cutoff 2026-11-29 --cutoff 2026-12-05 --cutoff 2026-12-06 \
+  --cutoff 2026-12-12 --through 2026-12-13 --disjoint-windows \
+  --organizers data/verified_organizers.json --random-trials 500 --seed 0
+```
+
+Each test window ends the day before the next cutoff, with the last ending at `--through`. Training expands using strictly earlier events. Each event appears in one test window and can become training evidence for a later window. Windows without eligible events produce an explicit error.
+
+The additional `organizer_generalization` result evaluates each account separately against its later events, removing all that account's earlier reports from training. Macro averages give each tested account equal weight and report matched-combo fractions and combo-event support per test event. Random results use the same 500 valid draws and seed within each account evaluation. Accounts without earlier evidence from other known accounts are reported as skipped. Events missing a reviewed account are excluded from both training and testing in this comparison and listed by ID. The ordinary chronological result includes them.
+
+The reviewed mapping uses WBO event ID strings as keys and public announcement account ID strings as values. It covers nineteen of twenty imported eligible events. This account grouping follows the source-author audit documented in [source verification](docs/SOURCES.md#different-organizer-november-batch--december-15-2026). Announcement accounts can represent organizer teams. [Disjoint-window results](docs/PROGRESS.md#disjoint-windows-and-organizer-generalization--december-15-2026)
+
 ## Verify changes
 
 ```sh
