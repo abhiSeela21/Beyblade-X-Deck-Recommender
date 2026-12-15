@@ -127,7 +127,7 @@ Without `TEST_DATABASE_URL`, PostgreSQL cases are explicitly skipped. Set it to 
 TEST_DATABASE_URL="$DATABASE_URL" uv run pytest -q
 ```
 
-PostgreSQL tests create and remove uniquely named test schemas, leaving application tables alone. Tests cover exhaustive-search agreement, duplicate restrictions, insufficient inventory, unsupported configurations, typed-ID collisions, alias ambiguity, idempotent imports, stage eligibility, corrections, transactional rollback, failure preservation, request validation, and bounded upstream retries. An end-to-end test imports reports and verifies nonzero inventory rankings, duplicate-event deduplication, unverified-stage exclusion, saved results, and cited explanations. The full suite passed 91 tests with PostgreSQL enabled on December 14, 2026. No test makes a live WBO request.
+PostgreSQL tests create and remove uniquely named test schemas, leaving application tables alone. Tests cover exhaustive-search agreement, duplicate restrictions, insufficient inventory, unsupported configurations, typed-ID collisions, alias ambiguity, idempotent imports, stage eligibility, corrections, transactional rollback, failure preservation, request validation, and bounded upstream retries. An integration test imports reports and verifies nonzero inventory rankings, duplicate-event deduplication, unverified-stage exclusion, saved results, and cited explanations. No test makes a live WBO request.
 
 The GitHub Actions workflow runs lint, formatting, secret checks, migrations, and PostgreSQL tests. Credentials there are disposable CI-only values. `.env`, private keys, `data/local/`, `.venv`, and database files are ignored; the secret checker also rejects common credential patterns and forbidden staged paths. It is a safeguard, not proof that arbitrary content is safe to publish.
 
@@ -142,7 +142,13 @@ uv run playwright install chromium
 uv run playwright --version
 ```
 
-Use the same `PLAYWRIGHT_BROWSERS_PATH` when running browser tests. Chromium was verified with an isolated headless launch and DOM assertion. Existing tests do not require browser binaries unless they use Playwright's browser/page fixtures. Docker production installs exclude these development dependencies.
+Run the browser suite with the same `PLAYWRIGHT_BROWSERS_PATH`:
+
+```sh
+uv run pytest tests/browser -q --run-browser --tracing retain-on-failure --screenshot only-on-failure --output data/local/browser-test-results
+```
+
+These checks use a temporary database and synthetic tournament fixtures. They cover CSV import, browser persistence, ranking and citations, narrow layouts, keyboard controls, and error recovery. Ordinary pytest runs skip browser cases. To run the full suite with PostgreSQL and Chromium, set `TEST_DATABASE_URL` and pass `--run-browser` without the `tests/browser` path.
 
 [Impeccable](https://github.com/pbakaus/impeccable) is installed as a personal Codex skill, outside this repository, for future UI/UX work. Its skill bundle was pinned to upstream revision `f62fb69834780a3794a15656a1121ed51e915c05`; the launcher verifies its native engine against the bundled checksum manifest. Automatic design hooks and UI redesigns are not part of this installation step. Newly installed skills become available on the next chat turn.
 

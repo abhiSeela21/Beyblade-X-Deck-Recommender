@@ -1,3 +1,9 @@
+# UI polish complete — December 15, 2026
+
+Paused after the UI fixes at the owner's request. The demo passed in Chromium at desktop and mobile widths using the owner's actual inventory, with three reported combos, five total combo-event supports, and passing WBO base composition checks. CSV import, persistence after reload, expandable citations, and the evidence page all worked. Sampled text met 4.5:1 contrast. Local screenshots are under ignored `data/local/ui-review/`.
+
+The full suite passed 115 tests, including 17 Chromium checks, with two dependency deprecation warnings. The [README](../README.md#browser-testing-and-design-tools) has the repeatable browser commands. The UI fixes are in `3dd3c7e`.
+
 # UI polish pause checkpoint — December 14, 2026
 
 Paused at the owner's request after the error-recovery browser milestone. Resume only on their word.
