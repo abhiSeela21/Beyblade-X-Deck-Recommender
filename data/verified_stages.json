@@ -174,5 +174,49 @@
     "finals_battle_type": 1,
     "first_stage_label": "3on3 · 5-point · Swiss",
     "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130328": {
+    "event_title": "LLT Open Locals 3v3",
+    "event_url": "https://worldbeyblade.org/Thread-LLT-Open-Locals-3v3--130328",
+    "source_url": "https://community.worldbeyblade.org/t/llt-open-locals-3v3/21605",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement before combo capture. Explicit Swiss 3on3 and a tournament-wide locked deck of three unique combos support both stages. Swiss uses five points. Top cut uses best-of-three four-point sets.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 5-point · Swiss",
+    "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
+  },
+  "130056": {
+    "event_title": "Sundown Showdown #4",
+    "event_url": "https://worldbeyblade.org/Thread-Sundown-Showdown-4--130056",
+    "source_url": "https://community.worldbeyblade.org/t/sundown-showdown-4/21479",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement before combo capture. The global 3on3 deck format applies to the first stage at five points and finals at best-of-three four-point games. Bracket structures are unspecified.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 5-point · First Stage",
+    "finals_stage_label": "3on3 · 4-point [Bo3] · Final Stage"
+  },
+  "130552": {
+    "event_title": "Dran’s Den #5",
+    "event_url": "https://worldbeyblade.org/tournaments/drans-den-5/",
+    "source_url": "https://community.worldbeyblade.org/t/drans-den-5/21699",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement before combo capture. Interpreted tournament-wide 3v3 as 3on3. Swiss and double-elimination top cut use seven points. Grand finals use best-of-three seven-point sets.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 7-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Double Elim. (Grand Finals Bo3)"
+  },
+  "130288": {
+    "event_title": "Battle City Clash @ BCG #2",
+    "event_url": "https://worldbeyblade.org/Thread-Battle-City-Clash-BCG-2--130288",
+    "source_url": "https://community.worldbeyblade.org/t/battle-city-clash-bcg-2/21590",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement before combo capture. Explicit 3on3 for five-point Swiss and best-of-three five-point finals. Verification covers the main first and final stages.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 5-point · Swiss",
+    "finals_stage_label": "3on3 · 5-point [Bo3] · Finals"
   }
 }

@@ -92,3 +92,20 @@ The Portland announcements specify a global 3v3 format with no repeating parts a
 Each import replayed with zero extra source parts, events, or observations. The local database now has sixteen eligible events and 152 observations spanning November 22–December 13 UTC. Four pending event records remain excluded from scoring. These additions extend the chronology through recurring event series, so organizer concentration remains a limitation.
 
 Shark Adventures #10 was excluded before combo capture because the reviewed organizer body gives point targets and repeat-part restrictions without explicitly identifying deck size. LLT Open Locals and Sundown Showdown #4 were found but left for a later batch after four events were verified. One Grid Zone title search returned HTTP 429 and was left unverified. Local research and raw captures remain ignored.
+
+## Different-organizer November batch — December 15, 2026
+
+Four events from new series were selected before retrieving their combo reports. Their public announcement authors are distinct from each other and from the twelve confirmed author accounts in the existing cohort. The existing-cohort author audit covered fifteen of sixteen events. Sweaty Sundays #15's announcement account remains unconfirmed. After the additions, nineteen of twenty events have confirmed announcement authors, with sixteen distinct accounts. Announcement accounts provide a check on organizer diversity alongside the event-series names.
+
+| WBO event ID | Date UTC | Organizer announcement | Announcement author | First stage | Final stage | Observations |
+| --- | --- | --- | --- | --- | --- | --- |
+| 130056 | November 24 | [Sundown Showdown #4](https://community.worldbeyblade.org/t/sundown-showdown-4/21479) | MF-BOOM, announcement credits Kaboom!!! | 3on3, five points | 3on3, four points, best of three | 10 |
+| 130328 | November 28 | [LLT Open Locals 3v3](https://community.worldbeyblade.org/t/llt-open-locals-3v3/21605) | Slinkdizzle34 | 3on3, five points, Swiss | 3on3, four points, best of three, single elimination | 9 |
+| 130288 | November 28 | [Battle City Clash at BCG #2](https://community.worldbeyblade.org/t/battle-city-clash-bcg-2/21590) | Khaeotic | 3on3, five points, Swiss | 3on3, five points, best of three | 9 |
+| 130552 | December 4 | [Dran's Den #5](https://community.worldbeyblade.org/t/drans-den-5/21699) | VildeScarz | 3v3, seven points, Swiss | 3v3, seven points, double elimination, grand finals best of three | 9 |
+
+LLT's locked deck of three unique combos applies across its stages. The registry interprets Dran's tournament-wide 3v3 wording as 3on3. Sundown's announcement leaves bracket structures unspecified. Battle City's verification covers the main first and final stages described in its announcement.
+
+The four captures matched reviewed titles and URLs and replayed with zero additional source parts, events, or observations. The local cohort now has twenty eligible events and 189 observations spanning November 22–December 13 UTC. Four other event records remain pending. Sweaty Sundays remains the largest series at four events, now 20% of the cohort compared with 25% before this batch. Sweaty Sundays and Portland combined account for six events, falling from 37.5% to 30%.
+
+Glorious Victory, Grid Zone, Okanagan Monthly #3, and Across the River #3 were left unverified because the reviewed bodies did not explicitly establish the required battle format and stages. Nook Arena's search result identified a casual format. Vanguard's search produced a winning-combinations topic, which was left unread during selection. Detailed author evidence, exclusions, and captures remain in ignored local research storage.

@@ -1,3 +1,22 @@
+# Different-organizer imports and comparisons — December 15, 2026
+
+Imported LLT Open Locals, Sundown Showdown, Dran's Den, and Battle City Clash, adding four new series and 37 observations. The local cohort now has twenty eligible events and 189 observations. Each import replayed with zero extra source parts, events, or observations. The four announcement accounts differ from each other and from the twelve confirmed existing accounts. [Sources, author audit, and coverage](SOURCES.md#different-organizer-november-batch--december-15-2026)
+
+The largest series' event share fell from 25% to 20%. The top two series' combined share fell from 37.5% to 30%. The date window remains November 22–December 13 UTC. Author checks cover nineteen of twenty event announcements, with sixteen distinct accounts confirmed.
+
+All four cutoffs, the December 13 endpoint, 500 random trials per split, and seed 0 were retained for the rerun.
+
+| First holdout date UTC | Training / holdout events | Ranked matches out of 3 | Stable baseline | Part popularity | Random mean matches out of 3 | Ranked combo-event support |
+| --- | --- | --- | --- | --- | --- | --- |
+| November 29 | 5 / 15 | 2 | 0 | 2 | 0.328 | 2 |
+| December 5 | 9 / 11 | 2 | 0 | 1 | 0.272 | 6 |
+| December 6 | 12 / 8 | 2 | 0 | 1 | 0.214 | 5 |
+| December 12 | 17 / 3 | 1 | 0 | 1 | 0.102 | 1 |
+
+The ranker ties part popularity on matched-combo count in the first and latest splits and exceeds it in the two middle splits. In the first split, part popularity has three combo-event supports compared with the ranker's two. Respectively, 3%, 1.8%, 0.8%, and 10.2% of random lineups match or exceed the ranker's matched-combo count. The holdout windows overlap and the cohort remains selected, so these results leave generalization unresolved. The comparison measures reporting recurrence using the current catalog and owner's inventory.
+
+Detailed outputs and import/replay counts are in ignored `data/local/diverse-holdout-results.json`. The existing provenance, capture/replay, CLI, and holdout checks passed 35 tests with PostgreSQL enabled for this batch. Post-import checks passed for all twenty registry entries, each new event's observation eligibility and rendered citations, and the series concentration counts.
+
 # Older November imports and comparisons — December 15, 2026
 
 Imported four source-verified November events, adding 40 observations. The local cohort now has sixteen eligible events and 152 observations across November 22–December 13 UTC. Each capture replayed with zero additional source parts, events, or observations. [Organizer sources and selection](SOURCES.md#older-november-cohort--december-15-2026)
