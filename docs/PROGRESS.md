@@ -1,3 +1,18 @@
+# Expanded evidence and holdout baselines — December 15, 2026
+
+Expanded the source-verified cohort to eleven eligible events and 103 observations across December 5–13 UTC. All four additions replayed without duplicate records. [Verification sources and interpretations](SOURCES.md#expanded-evaluation-cohort--december-15-2026)
+
+The evaluator now compares the production ranker with stable ordering, part popularity from distinct training events, and 500 randomly sampled valid lineups using seed 0. It reports random means, ranges, and fractions matching or exceeding the ranker. The cutoff dates below were chosen before examining the expanded evaluation results. Both splits end December 13 UTC.
+
+| First holdout date UTC | Training / holdout events | Ranked lineup matches out of 3 | Stable baseline | Part popularity | Random mean matches out of 3 |
+| --- | --- | --- | --- | --- | --- |
+| December 6 | 3 / 8 | 1 | 0 | 0 | 0.214 |
+| December 12 | 8 / 3 | 0 | 0 | 1 | 0.102 |
+
+For the December 6 split, 20.6% of random lineups matched or exceeded the ranker's one matched combo. For December 12, 100% matched or exceeded its zero. The holdout windows overlap. The mixed results and short, selected cohort leave generalization unresolved. All methods measure exact-combo recurrence in reports using the current catalog and owner's inventory.
+
+The full suite passed 124 tests with PostgreSQL and Chromium. New regressions cover future-report exclusion, duplicate-event handling, deterministic random draws, trial limits, multiple CLI cutoffs, and preservation of all database table counts during evaluation. Detailed results are in ignored `data/local/expanded-holdout-results.json`.
+
 # Chronological holdout — December 15, 2026
 
 The `evaluate-holdout` command calls the production ranker twice with the same local inventory and current WBO base rules. The evidence-ranked run uses reports from before the UTC cutoff. The baseline disables evidence and uses the stable tie order. The comparison checks each top lineup against exact three-part combos in later source-verified reports. Repeated observations within an event count once per combo-event pair.

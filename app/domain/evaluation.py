@@ -1,10 +1,12 @@
 """Compare the top lineup against later reports without using them to rank it."""
 
 from datetime import UTC, date, datetime
+from random import Random
+from statistics import mean
 
-from app.domain.models import RULESET, Evidence, Part
+from app.domain.models import RULESET, Combo, Evidence, Part, normalize
 from app.domain.ranking import recommend
-from app.domain.rules import supported_inventory
+from app.domain.rules import lineup_errors, supported_inventory
 
 
 def evaluate_holdout(
@@ -14,7 +16,11 @@ def evaluate_holdout(
     *,
     cutoff: date,
     through: date | None = None,
+    random_trials: int = 500,
+    seed: int = 0,
 ) -> dict:
+    if not 1 <= random_trials <= 10_000:
+        raise ValueError("Use between 1 and 10,000 random trials.")
     if through is not None and through < cutoff:
         raise ValueError("The holdout end date must be on or after the cutoff.")
 
@@ -42,11 +48,13 @@ def evaluate_holdout(
             elif event_id in holdout_ids:
                 holdout.setdefault(key, set()).add(event_id)
 
-    def measure(ranking_evidence: Evidence) -> dict:
+    def rank(ranking_evidence: Evidence) -> list[tuple[int, int, int]]:
         result = recommend(parts, quantities, ranking_evidence, RULESET, limit=1)
         if not result["lineups"]:
             raise ValueError(f"Cannot evaluate inventory: {result['status']}. {result['message']}")
-        keys = [tuple(combo["part_ids"]) for combo in result["lineups"][0]["combos"]]
+        return [tuple(combo["part_ids"]) for combo in result["lineups"][0]["combos"]]
+
+    def measure(keys: list[tuple[int, int, int]]) -> dict:
         training_support = [
             len({event["event_id"] for event in training.eligible.get(key, [])}) for key in keys
         ]
@@ -70,6 +78,68 @@ def evaluate_holdout(
 
     usable_parts, _ = supported_inventory(parts, quantities, RULESET)
     usable_ids = {part.id for part in usable_parts}
+    ranked_keys = rank(training)
+    stable_keys = rank(Evidence())
+    part_events: dict[int, set[int]] = {}
+    for key, rows in training.eligible.items():
+        for part_id in key:
+            part_events.setdefault(part_id, set()).update(event["event_id"] for event in rows)
+    groups = [
+        sorted(
+            [part for part in usable_parts if part.kind == kind],
+            key=lambda part: part.id,
+        )
+        for kind in ("blade", "ratchet", "bit")
+    ]
+    popular_groups = []
+    for group in groups:
+        selected = []
+        identities = set()
+        for part in sorted(
+            group,
+            key=lambda part: (-len(part_events.get(part.id, set())), normalize(part.name), part.id),
+        ):
+            if part.identity not in identities:
+                selected.append(part)
+                identities.add(part.identity)
+            if len(selected) == 3:
+                break
+        popular_groups.append(selected)
+    popular_combos = [Combo(*items) for items in zip(*popular_groups, strict=True)]
+    if lineup_errors(popular_combos, quantities, RULESET):
+        raise ValueError("Part-popularity baseline could not build a valid lineup.")
+
+    rng = Random(seed)
+    random_results = []
+    for _ in range(random_trials * 100):
+        sampled_groups = [rng.sample(group, 3) for group in groups]
+        combos = [Combo(*items) for items in zip(*sampled_groups, strict=True)]
+        if lineup_errors(combos, quantities, RULESET):
+            continue
+        random_results.append(measure([combo.key for combo in combos]))
+        if len(random_results) == random_trials:
+            break
+    if len(random_results) != random_trials:
+        raise ValueError("Random baseline could not sample enough valid lineups.")
+    ranked_metrics = measure(ranked_keys)
+    random_summary = {
+        "trials": random_trials,
+        "seed": seed,
+        "mean": {metric: mean(row[metric] for row in random_results) for metric in ranked_metrics},
+        "range": {
+            metric: [
+                min(row[metric] for row in random_results),
+                max(row[metric] for row in random_results),
+            ]
+            for metric in ranked_metrics
+            if metric.startswith("holdout_")
+        },
+        "fraction_matching_or_exceeding_ranker": {
+            metric: mean(row[metric] >= ranked_metrics[metric] for row in random_results)
+            for metric in ranked_metrics
+            if metric.startswith("holdout_")
+        },
+    }
     return {
         "ruleset": RULESET.id,
         "cutoff_utc": cutoff.isoformat(),
@@ -80,6 +150,8 @@ def evaluate_holdout(
         "holdout_combos_buildable_from_inventory": sum(
             usable_ids.issuperset(key) for key in holdout
         ),
-        "ranking": measure(training),
-        "no_evidence_baseline": measure(Evidence()),
+        "ranking": ranked_metrics,
+        "no_evidence_baseline": measure(stable_keys),
+        "part_popularity_baseline": measure([combo.key for combo in popular_combos]),
+        "random_baseline": random_summary,
     }

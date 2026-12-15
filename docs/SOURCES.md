@@ -50,3 +50,20 @@ Two more reports were captured by title. The live API returned the expected WBO 
 | 130419 | [Xtreme Dashwood #8](https://community.worldbeyblade.org/t/xtreme-dashwood-8/21649) | 3on3, four points, Swiss | 3on3, four points, best of three, single elimination |
 
 Each report added nine eligible observations. Both replays added zero source parts, events, or observations. The local demo now has 63 observations from seven available, eligible events spanning December 6–13, 2026. Four other event records remain pending. Both additions appear in the ranking evidence with their organizer source links. The cohort still reflects selected events and a short reporting window.
+
+## Expanded evaluation cohort — December 15, 2026
+
+The next batch selected older completed events from the previously captured tournament list by organizer stage information and matching source identity. Combo outcomes were inspected after selection. Four reports were imported, adding 40 observations and extending the cohort to December 5–13 UTC.
+
+| WBO event ID | Organizer announcement | First stage | Final stage | Observations |
+| --- | --- | --- | --- | --- |
+| 129572 | [Bethel Beyblade Battles #2](https://community.worldbeyblade.org/t/bethel-beyblade-battles-2/21267) | 3on3, four points, Swiss | 3on3, seven points, single elimination | 12 |
+| 130204 | [Robust X PoCo Breakpoint #03](https://community.worldbeyblade.org/t/robust-x-poco-breakpoint-03/21550) | 3on3, five points, Swiss | 3on3, seven points, single elimination | 9 |
+| 130277 | [Battle at the VFW #4](https://community.worldbeyblade.org/t/battle-at-the-vfw-4/21580) | Deck of three unique-part Beys, four points, best of three, Swiss | Same deck format, four points, best of three, single elimination | 10 |
+| 130376 | [Crimson Dawn](https://community.worldbeyblade.org/t/crimson-dawn/21623) | 3V3 deck battle, five points, Swiss | Same deck format, seven points, finals | 9 |
+
+VFW's deck of three unique-part Beys and Crimson Dawn's 3V3 deck battle are interpreted as 3on3 in the registry. Their verification methods record that interpretation. Crimson Dawn's announcement leaves the finals bracket structure unspecified. PoCo took place December 5 locally and December 6 UTC.
+
+All four imports replayed with zero extra source parts, events, or observations. The local demo now contains eleven eligible events and 103 observations. Four previously pending event records remain excluded from ranking. The cohort remains selected and covers nine calendar days. Captures and announcement snapshots are stored privately under ignored local storage.
+
+Rippers Riot II on November 29 was source-reviewed and captured but excluded from this batch because its API record supplies a legacy relative `MyBBLink`. The current importer requires an absolute event URL with an exact provenance match. All twelve November rows in the supplied list snapshot used legacy relative links. Supporting those links requires a tested URL normalization step before the cohort can extend through those rows.

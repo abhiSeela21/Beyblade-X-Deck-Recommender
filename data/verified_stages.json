@@ -75,5 +75,49 @@
     "finals_battle_type": 1,
     "first_stage_label": "3on3 · 4-point · Swiss",
     "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
+  },
+  "129572": {
+    "event_title": "Bethel Beyblade Battles #2",
+    "event_url": "https://worldbeyblade.org/tournaments/bethel-beyblade-battles-2/",
+    "source_url": "https://community.worldbeyblade.org/t/bethel-beyblade-battles-2/21267",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement. Explicit 3on3 for both stages.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130204": {
+    "event_title": "Robust X ‘PoCo Breakpoint #03’",
+    "event_url": "https://worldbeyblade.org/tournaments/robust-x-poco-breakpoint-03/",
+    "source_url": "https://community.worldbeyblade.org/t/robust-x-poco-breakpoint-03/21550",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement. The global 3on3 format applies to Swiss and Single Elimination with separate stage point targets.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 5-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Single Elim."
+  },
+  "130277": {
+    "event_title": "Battle at the VFW #4",
+    "event_url": "https://worldbeyblade.org/tournaments/battle-at-the-vfw-4/",
+    "source_url": "https://community.worldbeyblade.org/t/battle-at-the-vfw-4/21580",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement. Interpreted deck of 3 unique-part Beys, required for every stage, as 3on3. Both stages explicitly use 4-point best-of-three.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 4-point [Bo3] · Swiss",
+    "finals_stage_label": "3on3 · 4-point [Bo3] · Single Elim."
+  },
+  "130376": {
+    "event_title": "Crimson Dawn",
+    "event_url": "https://worldbeyblade.org/tournaments/crimson-dawn/",
+    "source_url": "https://community.worldbeyblade.org/t/crimson-dawn/21623",
+    "verified_on": "2026-12-15",
+    "method": "Read organizer announcement. Interpreted global 3V3 DECK BATTLE as 3on3 for Swiss and finals. Finals bracket structure unspecified.",
+    "first_battle_type": 1,
+    "finals_battle_type": 1,
+    "first_stage_label": "3on3 · 5-point · Swiss",
+    "finals_stage_label": "3on3 · 7-point · Finals"
   }
 }

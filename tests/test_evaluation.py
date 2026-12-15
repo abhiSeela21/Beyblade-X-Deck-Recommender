@@ -58,6 +58,43 @@ def test_holdout_uses_utc_dates_and_ranks_before_scoring_later_reports():
         "holdout_combo_event_support": 6,
         "holdout_events_with_a_hit": 2,
     }
+    assert result["part_popularity_baseline"] == result["no_evidence_baseline"]
+    assert result["random_baseline"]["trials"] == 500
+    assert 0 < result["random_baseline"]["mean"]["holdout_reported_combos"] < 3
+
+
+def test_baselines_deduplicate_events_and_ignore_future_popularity():
+    parts = [
+        Part(group * 4 + index, kind, f"{kind} {index}", catalog_available=True)
+        for group, kind in enumerate(("blade", "ratchet", "bit"))
+        for index in range(1, 5)
+    ]
+    early = {"event_id": 1, "wbo_event_id": 101, "date": "2026-12-01T00:00:00Z"}
+    later = {"event_id": 2, "wbo_event_id": 102, "date": "2026-12-12T00:00:00Z"}
+    evidence = Evidence(eligible={(4, 8, 12): [early, later], (1, 5, 9): [early]})
+    args = (parts, {part.id: 1 for part in parts}, evidence)
+    first = evaluate_holdout(*args, cutoff=date(2026, 12, 12), random_trials=80, seed=17)
+    evidence.eligible[(4, 8, 12)] = [early] * 10 + [later] * 10
+    repeated = evaluate_holdout(*args, cutoff=date(2026, 12, 12), random_trials=80, seed=17)
+    assert first == repeated
+    assert first["part_popularity_baseline"]["holdout_reported_combos"] == 1
+    evidence.eligible[(3, 7, 11)] = [later]
+    future = evaluate_holdout(*args, cutoff=date(2026, 12, 12), random_trials=80, seed=17)
+    for method in ("ranking", "part_popularity_baseline", "no_evidence_baseline"):
+        assert (
+            first[method]["training_combo_event_support"]
+            == future[method]["training_combo_event_support"]
+        )
+    assert (
+        first["random_baseline"]["mean"]["training_combo_event_support"]
+        == future["random_baseline"]["mean"]["training_combo_event_support"]
+    )
+
+
+@pytest.mark.parametrize("trials", [0, -1, 10001])
+def test_random_trial_budget_is_bounded(trials):
+    with pytest.raises(ValueError, match="random trials"):
+        evaluate_holdout([], {}, Evidence(), cutoff=date(2026, 12, 12), random_trials=trials)
 
 
 def test_holdout_requires_events_on_both_sides():

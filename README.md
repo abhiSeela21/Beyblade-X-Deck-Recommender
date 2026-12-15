@@ -2,7 +2,7 @@
 
 A local collection app that generates three-Bey lineups from owned parts and distinguishes tournament reporting from performance predictions.
 
-**Current status** — Evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Seven organizer-verified 3on3 events and 63 observations have been imported into the local demo database. The app can verify base WBO 3on3 deck composition for conventional parts backed by a local WBO catalog import. The sample alone supports draft previews. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score. [WBO deck composition profile](docs/WBO-RULES.md)
+**Current status** — Evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Eleven organizer-verified 3on3 events and 103 observations have been imported into the local demo database. The app can verify base WBO 3on3 deck composition for conventional parts backed by a local WBO catalog import. The sample alone supports draft previews. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score. [WBO deck composition profile](docs/WBO-RULES.md)
 
 No AWS resources, paid models, or scheduled imports are enabled. Generic sample inventory contains no tournament evidence. Your private inventory, API captures, credentials, and database contents stay outside Git.
 
@@ -86,11 +86,11 @@ uv run --env-file .env python -m app.cli import-wbo-capture data/local/wbo/CAPTU
 
 Capture and import are separate so the same source snapshot can be replayed without more network requests. Replaying a successfully imported real capture was verified to create **zero** additional source parts, tournaments, or observations. Captures and imported database records are not bundled with the repository. Public API access has been verified; redistribution terms have not.
 
-Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. The public `data/verified_stages.json` registry records seven reviewed events, keyed by **WBOEventID**. Each entry includes the exact event title and URL, verification source, review date/method, and a label for each verified stage. Import checks the title and canonical URL against the capture before assigning stage eligibility. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
+Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. The public `data/verified_stages.json` registry records eleven reviewed events, keyed by **WBOEventID**. Each entry includes the exact event title and URL, verification source, review date/method, and a label for each verified stage. Import checks the title and canonical URL against the capture before assigning stage eligibility. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
 
 You can supply a separately reviewed registry with `--stages data/local/stages.json`; it must follow the same provenance schema. A source URL alone is insufficient. Later API refreshes preserve independently verified stage metadata. The evidence browser displays the recorded labels and verification links.
 
-When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. The composition result applies the base rules to catalog-backed parts. Physical condition and any event-level optional rules are checked at the tournament. Zero-evidence ties are explicitly labeled. The seven-event dataset is a small selected sample.
+When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. The composition result applies the base rules to catalog-backed parts. Physical condition and any event-level optional rules are checked at the tournament. Zero-evidence ties are explicitly labeled. The eleven-event dataset is a small selected sample.
 
 To author a normalized, manually verified snapshot instead:
 
@@ -118,10 +118,19 @@ With imported evidence and a local inventory CSV, run a read-only evaluation aga
 
 ```sh
 uv run --env-file .env python -m app.cli evaluate-holdout /path/to/inventory.csv \
-  --cutoff 2026-12-12 --through 2026-12-13
+  --cutoff 2026-12-06 --cutoff 2026-12-12 --through 2026-12-13 \
+  --random-trials 500 --seed 0
 ```
 
-Dates are UTC. The ranker uses events strictly before `--cutoff`. Later events through the inclusive `--through` date are used to score the top lineup. Omitting `--through` includes all later imported events. Both windows need an eligible event with a conventional three-part report. The baseline uses the same inventory and base rules with evidence disabled and the usual stable tie order. The command uses the current catalog and inventory and makes no external requests or database writes.
+Dates are UTC. The ranker uses events strictly before each `--cutoff`. Later events through the inclusive `--through` date score the top lineup. Omitting `--through` includes all later imported events. Both windows need an eligible event with a conventional three-part report. Repeat `--cutoff` for multiple splits, which may have overlapping holdout windows. The command uses the current catalog and inventory and makes no external requests or database writes.
+
+All methods use the same inventory and base composition rules. Three baselines accompany the production ranker.
+
+- Stable ordering builds a lineup with evidence disabled.
+- Part popularity counts distinct training events containing each part. For each component category, it selects the three most popular owned parts with distinct rule identities, breaking ties by normalized name and ID. It pairs parts by their position in those lists.
+- Random sampling draws three distinct part IDs per category uniformly, pairs them in sampled order, and rejects lineups that fail the shared validator. Repeated valid draws are allowed. The fixed seed makes the requested number of accepted trials reproducible against the same database and inventory. Trial counts range from 1 to 10,000. Highly constrained inventories can exhaust the sampling budget and produce an explicit error.
+
+The random summary includes means, observed ranges, and the fraction of sampled lineups matching or exceeding the production ranker on each holdout metric. These fractions describe this sample of valid lineups. The current catalog and inventory are retrospective inputs, and the selected event cohort has limited coverage.
 
 The JSON result includes the event IDs in each window, the count of held-out combos buildable from the inventory, and the number of selected combos and combo-event pairs seen later. A match is a repeat report of an exact combo. It measures reporting recurrence. [First holdout results](docs/PROGRESS.md#chronological-holdout--december-15-2026)
 

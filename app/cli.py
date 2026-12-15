@@ -17,7 +17,15 @@ from app.wbo.mapping import snapshot_from_capture
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def evaluate_inventory(factory, path: Path, cutoff: date, through: date | None) -> dict:
+def evaluate_inventory(
+    factory,
+    path: Path,
+    cutoff: date,
+    through: date | None,
+    *,
+    random_trials: int = 500,
+    seed: int = 0,
+) -> dict:
     rows = read_inventory(path.read_text(encoding="utf-8-sig"))
     quantities: dict[int, int] = {}
     unmatched = 0
@@ -42,7 +50,15 @@ def evaluate_inventory(factory, path: Path, cutoff: date, through: date | None) 
         ]
         evidence = load_evidence(session)
     return {
-        **evaluate_holdout(parts, quantities, evidence, cutoff=cutoff, through=through),
+        **evaluate_holdout(
+            parts,
+            quantities,
+            evidence,
+            cutoff=cutoff,
+            through=through,
+            random_trials=random_trials,
+            seed=seed,
+        ),
         "unmatched_owned_parts": unmatched,
     }
 
@@ -58,11 +74,17 @@ def main():
     holdout = sub.add_parser("evaluate-holdout", help="Compare top lineups against later reports")
     holdout.add_argument("path", type=Path, help="Inventory CSV used by both rankings")
     holdout.add_argument(
-        "--cutoff", type=date.fromisoformat, required=True, help="First holdout UTC date"
+        "--cutoff",
+        type=date.fromisoformat,
+        required=True,
+        action="append",
+        help="First holdout UTC date. Repeat to evaluate multiple chronological splits.",
     )
     holdout.add_argument(
         "--through", type=date.fromisoformat, help="Last holdout UTC date, inclusive"
     )
+    holdout.add_argument("--random-trials", type=int, default=500)
+    holdout.add_argument("--seed", type=int, default=0)
     snapshot = sub.add_parser(
         "import-snapshot", help="Import an operator-verified real evidence snapshot"
     )
@@ -102,11 +124,18 @@ def main():
     factory = make_session_factory()
     try:
         if args.command == "evaluate-holdout":
-            print(
-                json.dumps(
-                    evaluate_inventory(factory, args.path, args.cutoff, args.through), indent=2
+            results = [
+                evaluate_inventory(
+                    factory,
+                    args.path,
+                    cutoff,
+                    args.through,
+                    random_trials=args.random_trials,
+                    seed=args.seed,
                 )
-            )
+                for cutoff in sorted(set(args.cutoff))
+            ]
+            print(json.dumps(results[0] if len(results) == 1 else {"splits": results}, indent=2))
             return
         if args.command == "import-wbo-capture":
             stages = json.loads(args.stages.read_text()) if args.stages else None
