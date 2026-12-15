@@ -154,6 +154,16 @@ The additional `organizer_generalization` result evaluates each account separate
 
 The reviewed mapping uses WBO event ID strings as keys and public announcement account ID strings as values. It covers nineteen of twenty imported eligible events. This account grouping follows the source-author audit documented in [source verification](docs/SOURCES.md#different-organizer-november-batch--december-15-2026). Announcement accounts can represent organizer teams. [Disjoint-window results](docs/PROGRESS.md#disjoint-windows-and-organizer-generalization--december-15-2026)
 
+## Compare scoring variants
+
+To compare experimental scores in the same chronological and organizer tests, add `--compare-variants` to the command above. A reviewed `--organizers` mapping is required. Settings are fixed for each run.
+
+- Recency keeps reported-combo coverage first, then sums event weights with a 14-day half-life measured from the cutoff UTC date. Each weight is rounded to millionths before optimization.
+- Organizer diversity keeps reported-combo coverage first, then sums the distinct known announcement-account count for each selected combo. Events with unknown accounts contribute to coverage and are listed in the output, with zero account support.
+- Part-level evidence maximizes the sum of each selected part's distinct training-event count, then exact-combo event support. With three parts per combo and three combos per lineup, this gives the same ordering as average part support. It can select unreported combinations. This optimizes pairing under the shared composition constraints, while the part-popularity baseline pairs its selected parts by position.
+
+All scores use the shared bounded optimizer, composition validator, and stable tie ordering. Output metrics retain raw distinct-event counts, and organizer exclusion is applied before calculating variant scores. [Variant comparison results](docs/PROGRESS.md#scoring-variant-comparison--december-15-2026)
+
 ## Verify changes
 
 ```sh

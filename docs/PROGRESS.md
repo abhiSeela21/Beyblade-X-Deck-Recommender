@@ -1,3 +1,22 @@
+# Scoring variant comparison — December 15, 2026
+
+Added opt-in `--compare-variants` evaluation using fixed settings selected before the run. Recency uses a 14-day half-life with weights rounded to millionths. Organizer diversity counts distinct known announcement accounts per combo. Both preserve reported-combo coverage as the first scoring priority. Part-level evidence maximizes the sum of per-part distinct training-event counts, with exact-combo support breaking ties. Each method uses the shared constrained optimizer. The app's default scoring remains the current ranker.
+
+The twenty-event cohort, inventory, disjoint windows, organizer exclusions, 500 random trials and seed 0 were retained. Each cell below gives matched combos out of three, followed by combo-event support in parentheses.
+
+| Test window UTC | Current | Recency | Organizer diversity | Part-level evidence |
+| --- | --- | --- | --- | --- |
+| November 29–December 4 | 0 (0) | 0 (0) | 0 (0) | 1 (2) |
+| December 5 | 1 (1) | 1 (1) | 1 (1) | 1 (1) |
+| December 6–11 | 2 (4) | 2 (4) | 2 (4) | 2 (4) |
+| December 12–13 | 1 (1) | 1 (1) | 1 (1) | 1 (1) |
+
+In the organizer-exclusion comparison, the current ranker, recency and diversity obtained equal-weight mean matched-combo fractions of 0%, 11.11%, 26.67%, and 16.67%. Part-level evidence achieved 16.67%, 11.11%, 26.67%, and 16.67%. Its earliest-window mean combo-event support per tested event rose from 0 to 0.5. Other windows tied on both metrics.
+
+The observed gain is confined to one window. The same cohort has already been inspected repeatedly, settings cover one choice per variant, and organizer account coverage is incomplete. These results support further testing of part-level evidence on new reports before a production scoring change. The original ranker and baseline metric outputs exactly matched the saved preceding run. Full variant outputs are in ignored `data/local/variant-results.json`.
+
+The full PostgreSQL and Chromium suite passed 142 tests. An additional exhaustive-search regression subsequently passed for optional experimental scores and raw evidence counts, alongside all 24 domain tests. The variant regression verifies recency and account weighting can change selections, duplicate reports preserve scores, and held-out account metadata has no effect on training scores. Ruff lint and formatting passed.
+
 # Disjoint windows and organizer generalization — December 15, 2026
 
 Added `--disjoint-windows` and `--organizers` to the existing read-only evaluator. Training expands chronologically. Each event contributes to one test window. The additional account comparison removes the tested organizer's earlier events, excludes events with unknown accounts, and averages results equally across tested accounts. The reviewed mapping in `data/verified_organizers.json` covers nineteen events and sixteen accounts. Sweaty Sundays #15 (134983) remains excluded from the account comparison because its announcement account is unconfirmed.

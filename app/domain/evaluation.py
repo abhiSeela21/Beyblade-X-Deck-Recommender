@@ -18,6 +18,7 @@ def evaluate_holdout(
     through: date | None = None,
     random_trials: int = 500,
     seed: int = 0,
+    variant_organizers: dict[str, str] | None = None,
 ) -> dict:
     if not 1 <= random_trials <= 10_000:
         raise ValueError("Use between 1 and 10,000 random trials.")
@@ -48,8 +49,10 @@ def evaluate_holdout(
             elif event_id in holdout_ids:
                 holdout.setdefault(key, set()).add(event_id)
 
-    def rank(ranking_evidence: Evidence) -> list[tuple[int, int, int]]:
-        result = recommend(parts, quantities, ranking_evidence, RULESET, limit=1)
+    def rank(ranking_evidence: Evidence, score_combo=None) -> list[tuple[int, int, int]]:
+        result = recommend(
+            parts, quantities, ranking_evidence, RULESET, limit=1, score_combo=score_combo
+        )
         if not result["lineups"]:
             raise ValueError(f"Cannot evaluate inventory: {result['status']}. {result['message']}")
         return [tuple(combo["part_ids"]) for combo in result["lineups"][0]["combos"]]
@@ -140,6 +143,53 @@ def evaluate_holdout(
             if metric.startswith("holdout_")
         },
     }
+    variants = {}
+    if variant_organizers is not None:
+        unique_training = {
+            key: {event["event_id"]: event for event in rows}
+            for key, rows in training.eligible.items()
+        }
+
+        def recency(combo):
+            rows = unique_training.get(combo.key, {})
+            weighted = sum(
+                round(1_000_000 * 2 ** (-(cutoff - dates[event_id]).days / 14)) for event_id in rows
+            )
+            return int(bool(rows)), weighted
+
+        def diversity(combo):
+            rows = unique_training.get(combo.key, {})
+            accounts = {
+                variant_organizers[str(event["wbo_event_id"])]
+                for event in rows.values()
+                if str(event["wbo_event_id"]) in variant_organizers
+            }
+            return int(bool(rows)), len(accounts)
+
+        def part_support(combo):
+            return sum(len(part_events.get(part.id, set())) for part in combo.parts), len(
+                unique_training.get(combo.key, {})
+            )
+
+        for name, scorer in (
+            ("recency_weighting", recency),
+            ("organizer_diversity_weighting", diversity),
+            ("part_level_evidence", part_support),
+        ):
+            variants[name] = measure(rank(training, scorer))
+        variants["variant_settings"] = {
+            "recency_half_life_days": 14,
+            "recency_weight_scale": 1_000_000,
+            "recency_reference_utc": cutoff.isoformat(),
+            "unknown_training_organizer_event_ids": sorted(
+                {
+                    event["wbo_event_id"]
+                    for rows in unique_training.values()
+                    for event in rows.values()
+                    if str(event["wbo_event_id"]) not in variant_organizers
+                }
+            ),
+        }
     return {
         "ruleset": RULESET.id,
         "cutoff_utc": cutoff.isoformat(),
@@ -154,11 +204,21 @@ def evaluate_holdout(
         "no_evidence_baseline": measure(stable_keys),
         "part_popularity_baseline": measure([combo.key for combo in popular_combos]),
         "random_baseline": random_summary,
+        **variants,
     }
 
 
 def evaluate_organizers(
-    parts, quantities, evidence, organizers, *, cutoff, through, random_trials=500, seed=0
+    parts,
+    quantities,
+    evidence,
+    organizers,
+    *,
+    cutoff,
+    through,
+    random_trials=500,
+    seed=0,
+    compare_variants=False,
 ):
     """Give each known announcement account one vote within a dated test window."""
     known = Evidence(
@@ -209,9 +269,12 @@ def evaluate_organizers(
             through=through,
             random_trials=random_trials,
             seed=seed,
+            variant_organizers=organizers if compare_variants else None,
         )
         results.append({"organizer": group, **result})
     methods = ("ranking", "no_evidence_baseline", "part_popularity_baseline", "random_baseline")
+    if compare_variants:
+        methods += ("recency_weighting", "organizer_diversity_weighting", "part_level_evidence")
     summary = {}
     if results:
         for method in methods:

@@ -26,8 +26,11 @@ def evaluate_inventory(
     random_trials: int = 500,
     seed: int = 0,
     organizers: dict[str, str] | None = None,
+    compare_variants: bool = False,
 ) -> dict:
     rows = read_inventory(path.read_text(encoding="utf-8-sig"))
+    if compare_variants and organizers is None:
+        raise ValueError("Variant comparison requires a reviewed organizer mapping.")
     quantities: dict[int, int] = {}
     unmatched = 0
     integrated = set()
@@ -59,6 +62,7 @@ def evaluate_inventory(
             through=through,
             random_trials=random_trials,
             seed=seed,
+            variant_organizers=organizers if compare_variants else None,
         ),
         "unmatched_owned_parts": unmatched,
     }
@@ -74,6 +78,7 @@ def evaluate_inventory(
             through=through,
             random_trials=random_trials,
             seed=seed,
+            compare_variants=compare_variants,
         )
     return result
 
@@ -100,6 +105,7 @@ def main():
     )
     holdout.add_argument("--random-trials", type=int, default=500)
     holdout.add_argument("--seed", type=int, default=0)
+    holdout.add_argument("--compare-variants", action="store_true")
     holdout.add_argument(
         "--disjoint-windows", action="store_true", help="End each holdout before the next cutoff."
     )
@@ -153,6 +159,10 @@ def main():
             if args.through is not None and args.through < cutoffs[-1]:
                 raise ValueError("The end date must be on or after every cutoff.")
             options = {}
+            if args.compare_variants:
+                if not args.organizers:
+                    raise ValueError("--compare-variants requires --organizers.")
+                options["compare_variants"] = True
             if args.organizers:
                 organizers = json.loads(args.organizers.read_text())
                 if not isinstance(organizers, dict) or not all(

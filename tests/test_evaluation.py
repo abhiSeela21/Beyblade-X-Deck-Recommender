@@ -136,6 +136,53 @@ def test_organizer_evaluation_removes_same_account_history_and_unknown_events():
     )
 
 
+def test_variants_use_only_training_dates_accounts_and_distinct_event_support():
+    parts = [
+        Part(group * 3 + i, kind, f"{kind} {i}", catalog_available=True)
+        for group, kind in enumerate(("blade", "ratchet", "bit"))
+        for i in range(1, 4)
+    ]
+    old = [{"event_id": i, "wbo_event_id": i, "date": "2026-11-01T00:00:00Z"} for i in range(1, 5)]
+    recent = [
+        {"event_id": i, "wbo_event_id": i, "date": "2026-12-11T00:00:00Z"} for i in range(5, 8)
+    ]
+    later = {"event_id": 8, "wbo_event_id": 8, "date": "2026-12-13T00:00:00Z"}
+    evidence = Evidence(
+        eligible={
+            (1, 4, 7): old[:],
+            (2, 5, 8): old[:],
+            (3, 6, 9): old[:],
+            (1, 5, 9): recent + [later],
+            (2, 6, 7): recent + [later],
+            (3, 4, 8): recent + [later],
+        }
+    )
+    accounts = {"1": "a", "2": "a", "3": "b", "4": "b", "5": "c", "6": "d", "7": "e", "8": "future"}
+    args = (parts, {part.id: 1 for part in parts}, evidence)
+    result = evaluate_holdout(
+        *args,
+        cutoff=date(2026, 12, 12),
+        through=date(2026, 12, 13),
+        random_trials=10,
+        variant_organizers=accounts,
+    )
+    assert result["ranking"]["holdout_reported_combos"] == 0
+    assert result["recency_weighting"]["holdout_reported_combos"] == 3
+    assert result["organizer_diversity_weighting"]["holdout_reported_combos"] == 3
+    assert result["part_level_evidence"]["holdout_reported_combos"] == 0
+    for rows in evidence.eligible.values():
+        rows.extend(rows[:])
+    accounts["8"] = "a"
+    repeated = evaluate_holdout(
+        *args,
+        cutoff=date(2026, 12, 12),
+        through=date(2026, 12, 13),
+        random_trials=10,
+        variant_organizers=accounts,
+    )
+    assert result == repeated
+
+
 def test_holdout_requires_events_on_both_sides():
     evidence = Evidence(
         eligible={

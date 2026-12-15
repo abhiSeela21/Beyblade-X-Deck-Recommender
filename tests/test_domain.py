@@ -116,6 +116,29 @@ def test_exact_optimizer_matches_independent_exhaustive_search(parts):
     assert actual == sorted(expected, reverse=True)[:3]
 
 
+def test_experimental_score_matches_exhaustive_search_and_preserves_raw_counts(parts):
+    quantities = {part.id: 1 for part in parts}
+    rules = Ruleset(verified=True)
+    candidates = [Combo(*items) for items in product(parts[:3], parts[3:6], parts[6:])]
+
+    def score(combo):
+        return (combo.blade.id * combo.ratchet.id + combo.bit.id) % 7, combo.bit.id
+
+    expected = max(
+        tuple(sum(score(combo)[index] for combo in lineup) for index in (0, 1))
+        for lineup in combinations(candidates, 3)
+        if not lineup_errors(list(lineup), quantities, rules)
+    )
+    result = recommend(parts, quantities, Evidence(), rules, score_combo=score, limit=1)
+    keys = {tuple(combo["part_ids"]) for combo in result["lineups"][0]["combos"]}
+    actual = tuple(
+        sum(score(combo)[index] for combo in candidates if combo.key in keys) for index in (0, 1)
+    )
+    assert actual == expected
+    assert result["lineups"][0]["reported_combos"] == 0
+    assert result["lineups"][0]["event_support"] == 0
+
+
 def test_duplicate_event_rows_do_not_inflate_support(parts):
     evidence = Evidence(eligible={(1, 4, 7): [{"event_id": 1}, {"event_id": 1}]})
     result = recommend(parts, {p.id: 1 for p in parts}, evidence, Ruleset(), preview=True)

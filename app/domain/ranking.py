@@ -1,5 +1,6 @@
 """Exact top-k backtracking; evidence coverage precedes event support."""
 
+from collections.abc import Callable
 from itertools import product
 
 from app.domain.models import Combo, Evidence, Part, Ruleset
@@ -15,6 +16,7 @@ def recommend(
     preview: bool = False,
     limit: int = 3,
     max_nodes: int = 200_000,
+    score_combo: Callable[[Combo], tuple[int, int]] | None = None,
 ) -> dict:
     base = {"ruleset": rules.id, "rules_verified": rules.verified, "lineups": []}
     if not rules.verified and not preview:
@@ -45,8 +47,14 @@ def recommend(
     def support(combo: Combo) -> int:
         return len({row["event_id"] for row in evidence.eligible.get(combo.key, [])})
 
-    candidates.sort(key=lambda c: (-bool(support(c)), -support(c), c.sort_key))
-    scores = [(int(bool(support(c))), support(c)) for c in candidates]
+    candidate_scores = {
+        combo.key: score_combo(combo)
+        if score_combo
+        else (int(bool(support(combo))), support(combo))
+        for combo in candidates
+    }
+    candidates.sort(key=lambda c: (*(-value for value in candidate_scores[c.key]), c.sort_key))
+    scores = [candidate_scores[combo.key] for combo in candidates]
     masks = [frozenset(p.identity for p in c.parts) for c in candidates]
     winners: list[tuple[tuple[int, int], int, list[Combo]]] = []
     visits = 0
@@ -95,11 +103,11 @@ def recommend(
             "warnings": warnings,
         }
     decks = []
-    for score, _, combos in winners:
+    for _score, _, combos in winners:
         decks.append(
             {
-                "reported_combos": score[0],
-                "event_support": score[1],
+                "reported_combos": sum(bool(support(combo)) for combo in combos),
+                "event_support": sum(support(combo) for combo in combos),
                 "combos": [
                     {
                         "label": combo.label,
