@@ -23,7 +23,12 @@ if LOCAL_BROWSERS.exists():
 
 
 @pytest.fixture
-def browser_app(tmp_path, snapshot):
+def browser_app(tmp_path, snapshot, request):
+    broad = getattr(request, "param", "") in {"broad", "broad_sparse"}
+    if broad:
+        snapshot = request.getfixturevalue("broad_snapshot")
+        if request.param == "broad_sparse":
+            snapshot["events"][0]["observations"].pop()
     engine = create_engine(
         f"sqlite:///{tmp_path / 'browser.sqlite'}", connect_args={"check_same_thread": False}
     )
@@ -40,7 +45,7 @@ def browser_app(tmp_path, snapshot):
             "source_row_id": str(number),
             "parts": {kind: number for kind in ("blade", "ratchet", "bit")},
         }
-        for number in range(1, 4)
+        for number in range(1, (len(snapshot["events"][0]["observations"]) if broad else 3) + 1)
     ]
     import_snapshot(factory, snapshot, allow_synthetic=True)
     server = uvicorn.Server(uvicorn.Config(create_app(factory), log_level="error"))

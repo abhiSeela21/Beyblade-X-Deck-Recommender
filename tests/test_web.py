@@ -222,3 +222,49 @@ def test_verified_profile_ranks_and_validates_catalog_backed_lineups(client, fac
     unknown = client.post("/validate", json=request).json()
     assert unknown["status"] == "unsupported_configuration"
     assert unknown["legal"] is None
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_broad_inventory_import_rank_save_explain_and_validate(
+    client, factory, broad_snapshot, complete
+):
+    if not complete:
+        broad_snapshot["events"][0]["observations"].pop()
+    import_snapshot(factory, broad_snapshot, allow_synthetic=True)
+    csv_text = "Item,Type,Qty\n" + "\n".join(
+        f"{part['name']},{part['kind'].title()},1" for part in broad_snapshot["parts"]
+    )
+    imported = client.post("/inventory/import", json={"csv_text": csv_text})
+    assert imported.status_code == 200
+    inventory = imported.json()["inventory"]
+    assert len(inventory) == 54
+    response = client.post("/recommendations", json={"inventory": inventory})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["scoring_version"] == "reported-coverage-then-distinct-events-v1"
+    assert client.get(f"/recommendations/{result['recommendation_id']}").json() == result
+    explanation = client.post(
+        "/recommendations/explain", json={"recommendation_id": result["recommendation_id"]}
+    ).json()
+    if not complete:
+        assert result["status"] == "search_limit"
+        assert result["lineups"] == []
+        assert "search_space" not in result
+        assert explanation["text"] == result["message"]
+        assert explanation["citations"] == []
+        return
+    assert result["status"] == "ok"
+    assert result["candidate_count"] == 5832
+    assert result["search_space"]["searched_candidates"] == 4
+    assert len(result["lineups"]) == 3
+    assert "3 total combo-event supports" in explanation["text"]
+    assert len(explanation["citations"]) == 1
+    for deck in result["lineups"]:
+        assert deck["reported_combos"] == 3
+        assert deck["event_support"] == 3
+        validated = client.post(
+            "/validate",
+            json={"inventory": inventory, "combos": [c["part_ids"] for c in deck["combos"]]},
+        )
+        assert validated.status_code == 200
+        assert validated.json()["legal"] is True

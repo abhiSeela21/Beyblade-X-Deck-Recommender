@@ -52,6 +52,31 @@ def factory(request):
 
 
 @pytest.fixture
+def broad_snapshot(snapshot):
+    """Synthetic broad inventory with four mutually compatible reported builds."""
+    snapshot["parts"] = [
+        {
+            "kind": kind,
+            "external_id": number,
+            "name": f"Test {kind} {number}",
+            "raw": {"Name": f"Test {kind} {number}", "Lifecycle": "available"},
+        }
+        for kind in ("blade", "ratchet", "bit")
+        for number in range(1, 19)
+    ]
+    template = snapshot["events"][0]["observations"][0]
+    snapshot["events"][0]["observations"] = [
+        {
+            **template,
+            "source_row_id": str(number),
+            "parts": {kind: number for kind in ("blade", "ratchet", "bit")},
+        }
+        for number in range(1, 5)
+    ]
+    return snapshot
+
+
+@pytest.fixture
 def snapshot():
     # Deliberately fabricated test-only data, never installed into the application.
     return {

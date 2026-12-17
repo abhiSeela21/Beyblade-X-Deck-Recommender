@@ -1,3 +1,29 @@
+# December 17: recommendation endpoint capacity integration
+
+Connected the certified capacity path to `POST /recommendations`, preserving
+exact-combo scoring and the original optimizer for frozen offline evaluations.
+API tests cover broad CSV inventory import, three results, persisted metadata,
+explanations and direct validation; Chromium verifies the full browser flow and
+the sparse-evidence search-limit fallback. All 179 tests passed with PostgreSQL
+and Chromium enabled, no skips and two dependency warnings. The existing local
+PostgreSQL server was reachable outside the sandbox; initial sandboxed checks
+had hidden it. Ruff lint and formatting passed. No private inventory, frozen data
+or holdout results were changed.
+[Current behavior and limitations](SEARCH-CAPACITY.md).
+
+# December 17: initial opt-in broad-inventory capacity
+
+Added a separate exact-combo capacity path with a full-top-k certificate: reported
+candidate restriction is accepted only when every requested result is a fully
+reported legal deck. The synthetic public-catalog check succeeds over 183,612
+possible builds by searching 99 reported candidates, returning three decks with
+supports 26/23/23. Production retains its candidate cap and frozen implementation;
+no scorer changes, imports or holdout evaluations were performed. Independent
+exhaustive checks verify ordered results and fallback cases.
+Available regression checks passed 134 tests, with 39 PostgreSQL/browser checks
+skipped and one dependency warning; new-file Ruff lint and formatting passed.
+[Proof, limitations and repeatable check](SEARCH-CAPACITY.md).
+
 # December 16: non-WBO normalization and import
 
 Imported five Ai no Athlete Cup editions: fifteen winner-build observations,

@@ -14,9 +14,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import Event, ImportRun, RecommendationRecord, make_session_factory
+from app.domain.capacity import recommend_capacity
 from app.domain.inventory import read_inventory
 from app.domain.models import DRAFT_RULESET, RULESET, Combo, RecommendationRequest
-from app.domain.ranking import recommend
 from app.domain.rules import lineup_errors, unsupported_part
 from app.repository import (
     event_dict,
@@ -148,7 +148,7 @@ def create_app(factory=None) -> FastAPI:
                 "message": "That ruleset is not supported.",
                 "warnings": [],
             }
-        result = recommend(
+        result = recommend_capacity(
             all_parts, quantities, evidence, rules, preview=payload.allow_provisional
         )
         result["rules_profile"] = asdict(rules)

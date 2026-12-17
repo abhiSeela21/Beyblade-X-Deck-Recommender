@@ -65,3 +65,45 @@ def test_invalid_csv_preserves_inventory_and_allows_retry(page, browser_app, inv
     import_csv(page, inventory_csv)
     page.get_by_role("button", name="Rank my lineups").click()
     expect(page.locator(".result-card").first).to_contain_text("3/3 REPORTED")
+
+
+@pytest.mark.parametrize("browser_app", ["broad", "broad_sparse"], indirect=True)
+def test_broad_inventory_to_results_and_search_limit(page, browser_app, request):
+    page.goto(browser_app)
+    csv_text = "Item,Type,Qty\n" + "\n".join(
+        f"Test {kind} {number},{kind.title()},1"
+        for kind in ("blade", "ratchet", "bit")
+        for number in range(1, 19)
+    )
+    import_csv(page, csv_text)
+    expect(page.locator("#inventory-count")).to_have_text("54 parts")
+    page.reload()
+    expect(page.get_by_role("spinbutton", name="Test blade 18 quantity", exact=True)).to_have_value(
+        "1"
+    )
+    with page.expect_response(
+        lambda response: (
+            response.url.endswith("/recommendations") and response.request.method == "POST"
+        )
+    ) as response:
+        page.get_by_role("button", name="Rank my lineups").click()
+    result = response.value.json()
+    expected_status = (
+        "ok" if request.node.callspec.params["browser_app"] == "broad" else "search_limit"
+    )
+    assert result["status"] == expected_status
+    if result["status"] == "search_limit":
+        assert result["lineups"] == []
+        expect(page.locator(".result-card")).to_have_count(0)
+        expect(page.locator("#result-message")).to_contain_text("5,000")
+    else:
+        assert result["status"] == "ok"
+        assert result["candidate_count"] == 5832
+        assert result["search_space"]["searched_candidates"] == 4
+        expect(page.locator(".result-card")).to_have_count(3)
+        for card in page.locator(".result-card").all():
+            expect(card).to_contain_text("3/3 REPORTED")
+            expect(card).to_contain_text("Deck composition passed WBO base 3on3 checks")
+        top = page.locator(".result-card").first
+        top.get_by_text("Eligible event evidence (1)", exact=True).first.click()
+        expect(top.get_by_role("link", name=re.compile("Synthetic event")).first).to_be_visible()
