@@ -58,8 +58,17 @@ All three methods use conventional Blade + Ratchet + Bit builds. **None can
 recommend integrated or CX modular builds.** Preserve those observations without
 fabricated ratchets; do not flatten them into conventional builds.
 
+The application now has separate assembly profiles, not part of those three
+frozen methods: `wbo-x-3on3-assemblies-2026-12-17` and preview
+`wbo-x-assembly-draft-1`. These support complete integrated, CX and CX Expand
+builds with unchanged exact coverage/event-support scoring. Basic lock chips may
+repeat within owned quantities; metal chips may appear once each. Missing
+metadata and Simple-ratchet builds remain unsupported. The original rule IDs,
+frozen domain models and optimizer are unchanged. See `docs/ASSEMBLY-SUPPORT.md`.
+
 The frozen optimizer retains caps of 5,000 candidates and 200,000 nodes. The
-application endpoint now calls `recommend_capacity`: above the candidate cap it
+application uses `recommend_assemblies`, retaining `recommend_capacity` for
+conventional-only inventories: above the candidate cap it
 searches reported candidates only when enough fully reported legal decks certify
 the entire requested result set. Otherwise `large_search.search_large` searches
 all supported builds, up to 250,000 candidates and 200,000 work units counting
@@ -131,7 +140,10 @@ Without a clear consistent gain, retain current scoring. The next product
 improvement is **broad-inventory search capacity**, separately evaluated from
 evidence-scoring changes. The certified endpoint path is implemented; sparse
 evidence and ambiguous name ties now use the full exact search when needed.
-Larger inventories and difficult conflicts can still hit explicit limits.
+Integrated/CX support is also implemented in the application, with a successful
+live owner-inventory acceptance check. Larger inventories and difficult conflicts
+can still hit explicit limits. Further physical compatibility extensions (such
+as Simple ratchets) require their own source verification and tests.
 
 ## Runtime and verification
 
@@ -140,14 +152,17 @@ Larger inventories and difficult conflicts can still hit explicit limits.
   test schemas. Verify PostgreSQL is running; do not assume old sessions survive.
 - Use `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
 - App was served at `http://127.0.0.1:8000/`; check before asserting availability.
-- Last full regression result: 201 project tests plus 201 untracked local oracle
-  checks passed (402 total), no skips, two dependency warnings,
+- Last full regression result: 227 project tests plus 201 untracked local oracle
+  checks passed (428 total), no skips, two dependency warnings,
   with PostgreSQL and Chromium enabled on December 17, 2026. Ruff lint/format passed.
 - The existing PostgreSQL server was confirmed accepting connections on 55432.
   Sandboxed connection/process checks can hide a running server; inspect status
   outside the sandbox before trying to start a second instance or changing locks.
 - Before committing, run appropriate checks and
   `rtk proxy .venv/bin/python scripts/check_secrets.py --staged`.
+- Integrated/CX research: `data/local/INTEGRATED-CX-RESEARCH.md`. Live owner
+  acceptance: new `data/local/owner-assembly-check-*.json` reports; do not overwrite
+  frozen inventories or historical evaluation artifacts.
 
 ## References and private artifacts
 

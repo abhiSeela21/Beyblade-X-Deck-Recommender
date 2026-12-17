@@ -54,11 +54,11 @@ Dran Sword,Blade,1
 Flat,Bit,1
 ```
 
-UTF-8 BOMs, CRLF line endings, and additional columns are supported. Editorial `Status` and `Notes` columns are ignored; they never become evidence or scoring inputs. Use `Blade (built-in ratchet)` to identify an integrated blade. The verified profile covers conventional configurations with a separate blade, ratchet, and bit.
+UTF-8 BOMs, CRLF line endings, and additional columns are supported. Editorial `Status` and `Notes` columns are ignored; they never become evidence or scoring inputs. Use `Blade (built-in ratchet)` for an integrated blade or `Bit (combined)` for a combined ratchet/bit. CX inventory accepts separate `Lock Chip`, `Main Blade`, `Metal Blade`, `Assist Blade` and `Over Blade` rows with catalog names. Complete CX names are not automatically split into presumed owned parts. [Assembly support and limits](docs/ASSEMBLY-SUPPORT.md).
 
 Quantities persist in browser storage. CSV import stores catalog names and configuration markers in the local database. It does not store the original file or editorial notes. Browser quantities are matched by typed names so a database rebuild cannot accidentally assign them to unrelated part IDs.
 
-The imported catalog can be searched or filtered to owned parts. Both profiles require three distinct blades, ratchets, and bits. The verified profile applies WBO part equivalences and excludes the Metal Needle bit.
+The imported catalog can be searched or filtered to owned parts. The application builds three complete Beys and checks component identities and owned quantities. Basic lock chips may repeat when you own enough copies; metal chips may appear once each. Integrated parts omit the separate ratchet. The verified profile applies WBO part equivalences and excludes Metal Needle. Simple-ratchet builds remain unsupported.
 
 ## Capture and import WBO data manually
 

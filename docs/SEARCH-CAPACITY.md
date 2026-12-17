@@ -1,7 +1,9 @@
 # Exact search capacity — December 17, 2026
 
-The application's `POST /recommendations` endpoint uses
-`app.domain.capacity.recommend_capacity` for the current exact-combo objective.
+The application's `POST /recommendations` endpoint uses an assembly-aware wrapper
+which retains `app.domain.capacity.recommend_capacity` for conventional inventories.
+Mixed inventories use the same exact search with component quantity accounting.
+[Integrated/CX behavior and limits](ASSEMBLY-SUPPORT.md).
 The frozen `recommend` function remains unchanged and is still used by offline
 evaluations. Frozen evaluation settings, training, inventories and scoring are
 unchanged; this work does not run or assess any holdouts.
@@ -59,6 +61,9 @@ and expose full candidate count and work consumed.
 
 ## Repeatable public-catalog check
 
+This benchmark covers conventional capacity only, not the new mixed-assembly
+endpoint's full candidate space. See [assembly support](ASSEMBLY-SUPPORT.md).
+
 Run from the repository root:
 
 ```sh
@@ -68,7 +73,7 @@ rtk proxy .venv/bin/python -m scripts.check_search_capacity
 The script reads the committed frozen training and catalog, assigns synthetic
 quantity one to every catalog part, and prints results without reading private
 inventory, accessing the database or writing files. On December 17, the frozen
-reference returned `search_limit`; the application path returned three fully
+reference returned `search_limit`; the conventional capacity path returned three fully
 reported decks with event supports 26, 23 and 23. The full supported space contained 183,612 builds;
 the certified search used 99 reported candidates. This is a capacity result on
 training evidence, not a claim of improved recommendation quality.

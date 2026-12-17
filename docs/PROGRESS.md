@@ -1,3 +1,20 @@
+# December 17: integrated and CX application support
+
+Added separate verified and preview assembly profiles, complete 2–6-component
+builds, integrated ratchet handling, CX/CX Expand component ownership, basic-chip
+quantity accounting, metal-chip uniqueness and the Gravity/Eclipse restriction.
+Inventory import, evidence loading, exact search, validation, saved results and
+browser component displays now handle mixed decks. Scoring priorities are unchanged;
+frozen models, rules, evaluation and training remain conventional and unchanged.
+
+All 227 project checks plus 201 untracked oracle checks passed (428 total), with
+PostgreSQL and Chromium enabled and two dependency warnings. Ruff lint/format and
+JavaScript syntax passed. The owner's original December inventory passed a live
+three-deck ownership/validation check, including integrated builds without invented
+ratchets. Private acceptance reports and Antigravity research remain under ignored
+local storage. Simple-ratchet compatibility remains out of scope.
+[Profile, sources, API and limitations](ASSEMBLY-SUPPORT.md).
+
 # December 17: full exact search with sparse evidence
 
 Extended application capacity search to the complete supported Cartesian space

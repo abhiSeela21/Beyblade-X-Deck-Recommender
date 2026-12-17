@@ -1,5 +1,9 @@
 # WBO Beyblade X 3on3 deck composition
 
+The application now defaults to a separate December 17 assembly profile supporting
+integrated parts and CX/CX Expand components. [Current assembly support](ASSEMBLY-SUPPORT.md).
+The conventional profile below remains the historical frozen-evaluation profile.
+
 The project profile `wbo-x-3on3-standard-2026-12-14` covers base World Beyblade Organization (WBO) 3on3 deck composition for conventional Beyblade X parts in the WBO catalog. The rules were reviewed on December 14, 2026. The date identifies this project's review snapshot. The WBO rulebook page gives no publisher version for that snapshot. [WBO Beyblade X rulebook](https://worldbeyblade.org/rules/beyblade-x-rules/)
 
 ## Base rules covered
