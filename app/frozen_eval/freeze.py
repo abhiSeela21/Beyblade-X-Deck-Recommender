@@ -101,9 +101,12 @@ def verify_freeze(root: Path) -> dict:
 
 
 def runner_hashes():
-    return {
+    hashes = {
         path.name: sha256(path.read_bytes()) for path in sorted(Path(__file__).parent.glob("*.py"))
     }
+    wrapper = Path(__file__).resolve().parents[2] / "scripts/evaluate_frozen.py"
+    hashes["scripts/evaluate_frozen.py"] = sha256(wrapper.read_bytes())
+    return hashes
 
 
 def frozen_identity(provenance):

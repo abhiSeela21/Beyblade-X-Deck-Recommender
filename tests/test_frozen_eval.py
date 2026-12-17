@@ -259,6 +259,32 @@ def test_extension_is_complete_and_necessary():
     assert checked["counts"]["eligible_build_observations"] == 30
 
 
+def test_incomplete_modular_build_is_not_a_complete_report():
+    frozen = sample_snapshot()
+    frozen["catalog"] += [
+        [13, "blade", "Synthetic CX", "modular", "", None, True],
+        [14, "lockChip", "Synthetic chip", "modular", "", None, True],
+        [15, "assistBlade", "Synthetic assist", "modular", "", None, True],
+    ]
+    raw = sample_batch(frozen)
+    build = raw["events"][0]["decks"][0]["builds"][0]
+    build["configuration"] = "cx"
+    build["components"] = [
+        {"role": role, "source_name": name, "normalized_name": name, "frozen_part_id": pid}
+        for pid, role, name in [
+            (13, "blade", "Synthetic CX"),
+            (14, "lockChip", "Synthetic chip"),
+            (15, "assistBlade", "Synthetic assist"),
+            (7, "bit", "Synthetic bit 0"),
+        ]
+    ]
+    with pytest.raises(ValueError, match="mapped combined bit"):
+        validate_batch(parse(raw), frozen, now=NOW)
+    build["configuration"] = "unknown"
+    checked = validate_batch(parse(raw), frozen, now=NOW)
+    assert checked["counts"]["unsupported_build_observations"] == 1
+
+
 @pytest.fixture(scope="module")
 def original_blobs():
     snapshot = json.loads((ROOT / freeze.SNAPSHOT).read_bytes())

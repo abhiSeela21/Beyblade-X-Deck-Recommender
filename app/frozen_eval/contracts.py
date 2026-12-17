@@ -271,6 +271,17 @@ def validate_batch(batch: Batch, frozen: dict, *, now: datetime) -> dict:
                         raise ValueError(
                             "Declared construction conflicts with a mapped frozen part."
                         )
+                if build.configuration != "unknown":
+                    roles = {component.role for component in build.components}
+                    known_bit = next((row for row in known if row[1] == "bit"), None)
+                    if known_bit and known_bit[3] == "combined" and "ratchet" in roles:
+                        raise ValueError("Combined bits cannot include a separate ratchet.")
+                    if build.configuration in {"cx", "cxe"} and "ratchet" not in roles:
+                        if known_bit is None or known_bit[3] != "combined":
+                            raise ValueError(
+                                "A modular build without a ratchet needs a mapped combined bit; "
+                                "preserve uncertain construction as unknown."
+                            )
                 key = None
                 reason = None
                 if not qualifying:
