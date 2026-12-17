@@ -114,7 +114,8 @@ function renderCatalog() {
       const amount = quantities.get(part.id) || 0;
       const row = element("div", `part-row${amount > 0 ? " owned" : ""}`);
       const name = element("div", "part-name", part.name);
-      if (part.configuration !== "conventional") name.append(element("small", "", `${part.configuration}${part.assembly_supported ? "" : " · unsupported"}`));
+      const configurationLabel = { simple: "Simple ratchet", simple_only: "Requires Simple ratchet" }[part.configuration] || part.configuration;
+      if (part.configuration !== "conventional") name.append(element("small", "", `${configurationLabel}${part.assembly_supported ? "" : " · unsupported"}`));
       const stepper = element("div", "quantity");
       const minus = element("button", "", "−");
       const plus = element("button", "", "+");

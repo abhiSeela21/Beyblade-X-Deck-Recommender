@@ -10,7 +10,7 @@ ROLES = ("blade", "lockChip", "overBlade", "assistBlade", "ratchet", "bit")
 ASSEMBLY_RULESET = replace(
     RULESET,
     id="wbo-x-3on3-assemblies-2026-12-17",
-    name="WBO X 3on3 base rules · conventional, integrated and CX parts",
+    name="WBO X 3on3 base rules · conventional, integrated, CX and Simple parts",
     reviewed_on="2026-12-17",
     note="Checks catalog-backed assembly and base deck composition. Physical condition, "
     "authenticity and optional event rules still require the event judge.",
@@ -30,6 +30,8 @@ class AssemblyPart(Part):
     lock_chip_class: str = ""
     ratchet_integrated: bool | None = None
     combined: bool | None = None
+    simple: bool | None = None
+    simple_ratchets_only: bool | None = None
 
 
 def part_issue(part: Part, rules: Ruleset) -> str | None:
@@ -40,6 +42,15 @@ def part_issue(part: Part, rules: Ruleset) -> str | None:
         return f"{part.name}: an available WBO catalog match is required."
     supported = part.configuration == "conventional" and part.kind in {"blade", "ratchet", "bit"}
     if isinstance(part, AssemblyPart):
+        supported |= (
+            part.kind == "ratchet" and part.configuration == "simple" and part.simple is True
+        )
+        supported |= (
+            part.kind == "blade"
+            and part.configuration == "simple_only"
+            and part.simple_ratchets_only is True
+            and part.ratchet_integrated is False
+        )
         supported |= part.kind == "blade" and (
             part.configuration == "integrated"
             and part.ratchet_integrated is True
@@ -116,6 +127,13 @@ def build_errors(build: Build, rules: Ruleset) -> list[str]:
             expected.add("overBlade")
     integrated_blade = blade.configuration == "integrated"
     integrated_bit = bit.configuration == "combined"
+    if getattr(blade, "simple_ratchets_only", None) is True:
+        ratchet = by_role.get("ratchet")
+        if integrated_bit or ratchet is None or getattr(ratchet, "simple", None) is not True:
+            errors.append(
+                "This blade requires a separate, catalog-confirmed Simple ratchet "
+                "and an ordinary bit; standard ratchets and combined bits do not fit."
+            )
     if integrated_blade and integrated_bit:
         errors.append("A ratchet-integrated blade cannot use a combined ratchet/bit.")
     if not integrated_blade and not integrated_bit:

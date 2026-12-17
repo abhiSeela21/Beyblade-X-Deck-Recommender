@@ -101,6 +101,26 @@ def test_broad_inventory_to_results_with_sparse_evidence(page, browser_app, requ
     expect(top.get_by_role("link", name=re.compile("Synthetic event")).first).to_be_visible()
 
 
+@pytest.mark.parametrize("browser_app", ["simple"], indirect=True)
+def test_simple_ratchet_inventory_to_results(page, browser_app, simple_snapshot):
+    page.goto(browser_app)
+    csv = "Item,Type,Qty\n" + "\n".join(
+        f"{p['name']},{p['kind']},1" for p in simple_snapshot["parts"]
+    )
+    import_csv(page, csv)
+    expect(page.locator("#inventory-warning")).to_be_hidden()
+    expect(page.get_by_text("Requires Simple ratchet", exact=True)).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("spinbutton", name="9-65 quantity", exact=True)).to_have_value("1")
+    page.get_by_role("button", name="Rank my lineups").click()
+    expect(page.locator(".result-card")).to_have_count(3)
+    top = page.locator(".result-card").first
+    expect(top).to_contain_text("3/3 REPORTED")
+    expect(top).to_contain_text("Blade: ClockMirage")
+    expect(top).to_contain_text("Ratchet: 9-65")
+    expect(top).to_contain_text("Deck composition passed WBO base 3on3 checks")
+
+
 @pytest.mark.parametrize("browser_app", ["assemblies"], indirect=True)
 def test_mixed_assemblies_import_rank_components_and_persistence(
     page, browser_app, assembly_snapshot

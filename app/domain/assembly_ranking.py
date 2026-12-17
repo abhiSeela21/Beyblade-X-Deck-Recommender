@@ -18,7 +18,12 @@ def recommend_assemblies(
             parts, quantities, evidence, rules, preview=preview, limit=limit, max_nodes=max_nodes
         )
     owned = [p for p in parts if quantities.get(p.id, 0) > 0]
-    if all(p.configuration == "conventional" for p in owned):
+    if all(
+        p.configuration == "conventional"
+        and not getattr(p, "simple", False)
+        and not getattr(p, "simple_ratchets_only", False)
+        for p in owned
+    ):
         return recommend_capacity(
             parts, quantities, evidence, rules, preview=preview, limit=limit, max_nodes=max_nodes
         )

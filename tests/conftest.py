@@ -53,6 +53,62 @@ def factory(request):
 
 
 @pytest.fixture
+def simple_snapshot(snapshot):
+    """Synthetic Simple-only assembly; stored classifications intentionally stay unknown."""
+    for p in snapshot["parts"]:
+        p["raw"] = {"Name": p["name"], "Lifecycle": "available"}
+        if p["kind"] == "blade":
+            p["raw"].update(System="BX", RatchetIntegrated=False, SimpleRatchetsOnly=False)
+        elif p["kind"] == "ratchet":
+            p["raw"]["Simple"] = False
+        else:
+            p["raw"]["Combined"] = False
+    snapshot["parts"] += [
+        {
+            "kind": "blade",
+            "external_id": 4,
+            "name": "ClockMirage",
+            "aliases": ["Mirage Clock"],
+            "configuration": "unknown",
+            "raw": {
+                "Name": "ClockMirage",
+                "Lifecycle": "available",
+                "System": "UX",
+                "RatchetIntegrated": False,
+                "SimpleRatchetsOnly": True,
+            },
+        },
+        {
+            "kind": "ratchet",
+            "external_id": 4,
+            "name": "9-65",
+            "configuration": "unknown",
+            "raw": {"Name": "9-65", "Lifecycle": "available", "Simple": True},
+        },
+        {
+            "kind": "bit",
+            "external_id": 4,
+            "name": "Operate",
+            "configuration": "combined",
+            "raw": {"Name": "Operate", "Lifecycle": "available", "Combined": True},
+        },
+    ]
+    template = snapshot["events"][0]["observations"][0]
+    snapshot["events"][0]["observations"] = [
+        {**template, "source_row_id": str(i), "parts": layout}
+        for i, layout in enumerate(
+            [
+                {"blade": 4, "ratchet": 4, "bit": 1},
+                {"blade": 2, "ratchet": 2, "bit": 2},
+                {"blade": 3, "ratchet": 3, "bit": 3},
+            ],
+            1,
+        )
+    ]
+    return snapshot
+
+
+@pytest.fixture
 def assembly_snapshot(snapshot):
     """Synthetic mixed constructions with metadata matching WBO field semantics."""
 

@@ -157,6 +157,15 @@ def application_parts(session: Session) -> list[AssemblyPart]:
             fields["configuration"] = configuration(part.kind, raw)
         if part.kind in {"lockChip", "overBlade", "assistBlade"}:
             fields["configuration"] = "modular"
+        # Keep the stored/frozen classification untouched; the app can now verify these.
+        if part.kind == "ratchet" and raw.get("Simple") is True:
+            fields["configuration"] = "simple"
+        if (
+            part.kind == "blade"
+            and raw.get("SimpleRatchetsOnly") is True
+            and raw.get("RatchetIntegrated") is False
+        ):
+            fields["configuration"] = "simple_only"
         result.append(
             AssemblyPart(
                 **fields,
@@ -164,6 +173,8 @@ def application_parts(session: Session) -> list[AssemblyPart]:
                 lock_chip_class=raw.get("LockChipClass", ""),
                 ratchet_integrated=raw.get("RatchetIntegrated"),
                 combined=raw.get("Combined"),
+                simple=raw.get("Simple"),
+                simple_ratchets_only=raw.get("SimpleRatchetsOnly"),
             )
         )
     return result

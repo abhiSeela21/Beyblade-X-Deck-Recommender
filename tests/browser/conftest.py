@@ -24,9 +24,11 @@ if LOCAL_BROWSERS.exists():
 
 @pytest.fixture
 def browser_app(tmp_path, snapshot, request):
-    assemblies = getattr(request, "param", "") == "assemblies"
+    assemblies = getattr(request, "param", "") in {"assemblies", "simple"}
     if assemblies:
-        snapshot = request.getfixturevalue("assembly_snapshot")
+        snapshot = request.getfixturevalue(
+            "simple_snapshot" if request.param == "simple" else "assembly_snapshot"
+        )
     broad = getattr(request, "param", "") in {"broad", "broad_sparse"}
     if broad:
         snapshot = request.getfixturevalue("broad_snapshot")
