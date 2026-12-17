@@ -27,6 +27,8 @@ def evaluate_inventory(
     seed: int = 0,
     organizers: dict[str, str] | None = None,
     compare_variants: bool = False,
+    compare_alternatives: bool = False,
+    compare_core: bool = False,
 ) -> dict:
     rows = read_inventory(path.read_text(encoding="utf-8-sig"))
     if compare_variants and organizers is None:
@@ -63,6 +65,8 @@ def evaluate_inventory(
             random_trials=random_trials,
             seed=seed,
             variant_organizers=organizers if compare_variants else None,
+            compare_alternatives=compare_alternatives,
+            compare_core=compare_core,
         ),
         "unmatched_owned_parts": unmatched,
     }
@@ -106,6 +110,8 @@ def main():
     holdout.add_argument("--random-trials", type=int, default=500)
     holdout.add_argument("--seed", type=int, default=0)
     holdout.add_argument("--compare-variants", action="store_true")
+    holdout.add_argument("--compare-alternatives", action="store_true")
+    holdout.add_argument("--compare-core", action="store_true")
     holdout.add_argument(
         "--disjoint-windows", action="store_true", help="End each holdout before the next cutoff."
     )
@@ -159,6 +165,10 @@ def main():
             if args.through is not None and args.through < cutoffs[-1]:
                 raise ValueError("The end date must be on or after every cutoff.")
             options = {}
+            if args.compare_core:
+                options["compare_core"] = True
+            if args.compare_alternatives:
+                options["compare_alternatives"] = True
             if args.compare_variants:
                 if not args.organizers:
                     raise ValueError("--compare-variants requires --organizers.")

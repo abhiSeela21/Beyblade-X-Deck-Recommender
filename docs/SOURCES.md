@@ -1,5 +1,109 @@
 # Source verification
 
+## Non-WBO organizer reports — December 16, 2026
+
+Five Ai no Athlete Cup editions were normalized from the organizer's register,
+using a separate source namespace, date-only Japanese event dates, winner-only
+placement and documented series-rule limitations. Fifteen observations imported;
+four integrated builds remain outside conventional scoring. No physical catalog
+parts or metadata changed; replay added zero records. [Source links,
+normalization and comparison](NON-WBO-IMPORT-COMPARISON.md).
+
+## Fixed blend test reports — December 16, 2026
+
+Five previously uncaptured December 13–15 UTC reports were verified in the browser
+before combo capture: [InBEYsion](https://worldbeyblade.org/tournaments/inbeysion-weekly-december-14th/),
+[Brayan's Domain](https://worldbeyblade.org/tournaments/brayans-domain-2/),
+[EXL](https://worldbeyblade.org/tournaments/exl-i-solstice-week-7/),
+[Liga BBX S2](https://worldbeyblade.org/tournaments/ranked-s2-expand-13-12-2026/),
+and [Portland 47](https://worldbeyblade.org/tournaments/portland-trail-bladers-tournament-47/).
+Canonical primary organizer handles match public profile IDs 363377, 389787,
+404821, 410552 and 372236 respectively. Both stage controls explicitly identify
+3on3. Forty-five observations imported; replay added zero. Local totals: 45
+eligible events, 432 stored observations; organizer mapping 37 events/32 accounts.
+[Protocol, exposure caveats, optional rules and results](FACTORED-FRESH-HOLDOUT.md).
+
+## Placement audit and additional test reports — December 16, 2026
+
+The [official winning-combo form](https://wc.worldbeyblade.org/) associates stage-use checkboxes with combos under placed players. [WBO's January2026 reporting clarification](https://community.worldbeyblade.org/t/the-future-of-wbo-ranked-seasons-masters-more/18517) establishes that a reported combo can have lost; participation in a battle is sufficient. Field mapping is inferred from the source interface, not a formally verified API schema. Treat placement as eventual finisher association, not a combo win rate or stage-specific finish.
+
+Four previously uncaptured reports were browser-verified using explicit first/final3on3 controls: [Deck the Halls,130326](https://worldbeyblade.org/tournaments/3on3-deck-the-halls-bey-bash/), [Top Cut Toy Drive,130279](https://worldbeyblade.org/tournaments/top-cut-toy-drive/), [Shark Adventures11,130563](https://worldbeyblade.org/tournaments/shark-adventures-11/), and [Semmes,130359](https://worldbeyblade.org/tournaments/beyblade-semmes-12-13-26/). First-post snapshots already reviewed during earlier format research establish accounts8397,100489,377926,405584 respectively; browser organizer names match BlazeWheeler,LiteralGrill,Lost_L4,strwpup. API titles and canonical URLs matched reviewed identities. Halls' failed initial tab click exposed its default Results panel incidentally; candidacy and scorer settings were fixed beforehand and all selections were retained.
+
+Thirty-seven observations were imported across four eligible events; three event records were new and one was previously pending. Replay created zero records. Dataset totals are40 events with verified eligible evidence and387 stored observations. Numeric organizer coverage is32 events across28 accounts; six recent-training accounts, PSA and Sweaty15 remain unmapped. [Audit, fixed scorer, comparison results and limitations](PLACEMENT-EXPERIMENT.md).
+
+## Recent training expansion — December 16, 2026
+
+Browser stage controls and Event Info verified six December 5–6 events before their combo capture. Selection used dates and listed organizer identities; no previous-year material was added.
+
+| WBO event ID | Primary canonical source | Listed organizer | Eligible stage coverage |
+| --- | --- | --- | --- |
+| 130414 | [Buzz Bowl 21](https://worldbeyblade.org/tournaments/buzz-bowl-21/) | Temak | Both 3on3 |
+| 129856 | [Impulse Awaken Saga](https://worldbeyblade.org/tournaments/impulse-events-awaken-saga/) | Latte | 3on3 first only; Counter finals excluded |
+| 130613 | [Out-the-Top Week 0](https://worldbeyblade.org/tournaments/out-the-top-%e2%9c%a6-week-0/) | RAW | Both 3on3 |
+| 130020 | [Dark Phoenix Cup](https://worldbeyblade.org/tournaments/dark-phoenix-cup-banana-games-x-wbo/) | Dan | Both 3on3 |
+| 130418 | [Off-Grounds Showdown 1](https://worldbeyblade.org/tournaments/off-grounds-showdown-1/) | UVA_Beyblade | Both 3on3 |
+| 130235 | [Looty's Lair Christmas Miracle](https://worldbeyblade.org/tournaments/a-christmas-miracle-lootys-lair-erie-2026/) | Chris0621 | Both 3on3 |
+
+Exact API titles and source URLs matched the review registry. Sixty-three observations were imported; Impulse's seven finals-only Counter observations are stored but excluded from scoring. Eleven first-stage observations remain eligible there. Replay added zero records; no catalog parts were created. Numeric account IDs for these six listed organizers remain unknown and are not inserted into the account map. Coverage now comprises thirty-six events with verified eligible evidence and 350 stored observations; confirmed numeric account mapping remains twenty-eight events across twenty-four accounts. Captures and research remain private. [Freshness bounds, fixed-profile comparison, and limitations](RECENT-TRAINING.md).
+
+## Browser-verified additional reports — December 16, 2026
+
+The in-app browser loaded the two previously blocked canonical pages after automatic security verification. No CAPTCHA interaction was required. Stage controls and Event Info established both stages before API capture.
+
+| WBO event ID | UTC date | Canonical primary source | Listed organizer | First / final stage |
+| --- | --- | --- | --- | --- |
+| 135036 | December 15 | [PSA Weekly 12/15](https://worldbeyblade.org/tournaments/psa-weekly-12-15-ranked/) | ikale, co-organizer Fishscvle | 3on3 four-point Swiss / four-point best-of-three single elimination |
+| 135089 | December 15 | [Sundown Showdown #7](https://worldbeyblade.org/tournaments/sundown-showdown-7/) | MF-BOOM; body credits Kaboom!!! and Bleck3v3 | 3on3 five-point Swiss / four-point best-of-three single elimination |
+
+Both IDs were absent from prior combo captures and the stage registry. PSA is a new listed organizer, while Sundown's series/account is already in training. Its existing MF-BOOM mapping is retained; PSA's numeric account ID remains unknown. Organizer coverage is twenty-eight of thirty events across twenty-four confirmed numeric accounts. PSA and Sweaty Sundays #15 are unmapped.
+
+PSA's default Results panel incidentally displayed podium combos on initial navigation. No candidates were filtered on those results and scoring settings were fixed earlier, but this limits claims of blinded selection. Sundown was inspected on Event Info. Browser review notes are private. Imported eighteen observations and two events; replay added zero records. Eligible totals are thirty events and 287 observations. [Coverage results and limitations](DIVERSE-ALTERNATIVES.md#browser-recovery-and-second-batch-results).
+
+## Diverse-alternatives test sources — December 16, 2026
+
+Three new reports were selected using exact API identities, UTC dates, and first organizer posts before outcome capture. Selected event IDs were absent from previous capture manifests and stage registries. All three authors are new distinct reviewed accounts.
+
+| WBO event ID | API UTC date | Organizer source | Account ID | First stage / finals |
+| --- | --- | --- | --- | --- |
+| 129391 | December 12 | [Iowa December Duelfest](https://community.worldbeyblade.org/t/21184) | 378813 | Explicit 3on3, four points / four points best of three |
+| 130390 | December 12 | [Friday Night #107L](https://community.worldbeyblade.org/t/21632) | 353612 | Explicit 3on3, Swiss four points / top cut seven points |
+| 129897 | December 13 | [RMBA X-Treme #22](https://community.worldbeyblade.org/t/21411) | 348677 | Explicit 3on3, five points / seven points |
+
+Bracket structures are left unspecified where the source does not establish them. Exact API titles and event URLs matched the reviewed registry. Thirty observations were added, without new catalog parts; replay created zero records. Eligible totals are twenty-eight events and 269 observations. Organizer mapping covers twenty-seven events and twenty-four distinct accounts; Sweaty Sundays #15 remains unknown.
+
+New PSA and Sundown entries lacked located matching announcements. Mischief and Candy title searches did not locate exact events. Prior exclusions and already captured reports were omitted before selection. No outcome topics were opened during format verification. Primary snapshots and captures remain private. [Fixed method and results](DIVERSE-ALTERNATIVES.md)
+
+## Additional fresh organizers — December 15, 2026
+
+Two more events were selected before combo capture, with new announcement accounts distinct from each other and the existing reviewed mapping.
+
+| WBO event ID | UTC date | Primary organizer announcement | Author ID | Verified format |
+| --- | --- | --- | --- | --- |
+| 130433 | December 12 | [Neophoenix’s Dragoons Domain](https://community.worldbeyblade.org/t/neophoenixs-dragoons-domain/21653) | 363559 | Tournament-wide 3v3 deck matches, Swiss five points, single elimination finals seven points |
+| 130524 | December 13 | [Spin for Initiative #3](https://community.worldbeyblade.org/t/spin-for-initiative-blades-bits-swords-spoons-3/21692) | 367556 | Both stages best-of-three four-point sets under the linked guide's 3on3 format; bracket structures unspecified |
+
+Spin's announcement links the [MD BBX Regulations Guide](https://docs.google.com/document/d/15BCqB2hsdQN6FamqagtLYQGGqnE_GGq5KH5-5WzgxOc/edit), reviewed via its public text export. The guide explicitly defines a three-Bey 3on3 deck, ordered sequential use, cycling after the third Bey, and best-of-three four-point sets. This additional primary evidence resolves its earlier exclusion. The registry records the combined announcement and linked-guide basis. Neophoenix's global 3v3 deck wording is interpreted as 3on3 consistently with prior verified entries.
+
+PTL VOL14 was excluded because both stages explicitly use Counter Battle. Curio and SuperStar require three Beys but do not establish 3on3; their linked guide export returned HTTP 410. Shark and Semmes lack sufficient format details. Exact announcements were not located for Nook56, Liga BBX Expand13/12 and Beaches6. Previously captured Liga Vale outcomes were excluded from fresh selection. No outcome reports were opened during this selection.
+
+Imports added 23 observations and one event record; the second event record was already pending and previously excluded. Replay created zero records. Local eligible coverage is now 25 events and 239 observations. Reviewed organizer metadata covers 24 events and 21 accounts. Source snapshots and captures remain private. [Separate and cumulative results](FRESH-HOLDOUT.md#second-batch-results).
+
+## Fresh-report holdout — December 15, 2026
+
+Three events were selected using dates and organizer stage descriptions before fetching their winning-combo reports. All were absent from the original twenty-event cohort. Their announcement authors are distinct and absent from the earlier reviewed account mapping.
+
+| WBO event ID | UTC date | Organizer announcement | Author ID | First stage | Finals |
+| --- | --- | --- | --- | --- | --- |
+| 130608 | December 14 | [One Up TCG #3](https://community.worldbeyblade.org/t/beyblade-x-one-up-tcg-3/21733) | 400564 | 3on3, four points, Swiss | 3on3, four points, single elimination |
+| 130551 | December 12 | [Droolers Unlimited #1](https://community.worldbeyblade.org/t/droolers-unlimited-1-brooklyn-game-knight-dec-12-12/21698) | 400347 | 3on3, five points, Swiss | 3on3, seven points, single elimination |
+| 130415 | December 12 | [Battle of the Sage’s #13](https://community.worldbeyblade.org/t/battle-of-the-sages-13/21645) | 322778 | 3on3, five points, group round robin | 3on3, seven points, single elimination |
+
+The first two announcements explicitly name both stages' 3on3 formats. Sage's tournament-wide 3on3 statement applies to its explicitly described first and final stages. Exact API titles and canonical event URLs matched the registry. Each report added nine observations, and replay added zero records. The local cohort now contains 23 eligible events and 216 observations. Reviewed organizer accounts cover 22 events and nineteen distinct accounts; Sweaty Sundays #15 remains unknown.
+
+InBEYsion Weekly December 14th and Portland #47 lacked a located matching announcement. Deck the Halls lacked stage definitions. Spin for Initiative referenced external rules and a deck case without establishing both stages' deck format. Top Cut Toy Drive lacked explicit deck size. EXL Solstice lacked explicit first-stage format. A Semmes search received HTTP 429. These candidates were excluded before outcome capture. No winning-combinations topic was opened during selection.
+
+The fixed seventeen-event training cohort excludes the original three December 12–13 test reports. The new reports are held out together and individually, with unchanged scoring settings. [Protocol and results](FRESH-HOLDOUT.md). Raw reports, announcement snapshots, and private inventory remain excluded from Git.
+
 ## Live API checks
 
 On December 13, 2026, the project virtual environment successfully fetched:

@@ -2,7 +2,7 @@
 
 A local collection app that generates three-Bey lineups from owned parts and distinguishes tournament reporting from performance predictions.
 
-**Current status** — Evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Twenty organizer-verified 3on3 events and 189 observations have been imported into the local demo database. The app can verify base WBO 3on3 deck composition for conventional parts backed by a local WBO catalog import. The sample alone supports draft previews. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score. [WBO deck composition profile](docs/WBO-RULES.md)
+**Current status** — Evidence-ranked inventory lineups, a live WBO capture client, and transactional PostgreSQL imports. Forty events with verified 3on3 evidence and 387 stored observations (including excluded stage reports) have been imported into the local demo database. Five fresh-event comparisons gave part-level evidence four ties and one loss against the current ranker, which remains the default. [Fresh-event methodology and results](docs/FRESH-HOLDOUT.md). The app can verify base WBO 3on3 deck composition for conventional parts backed by a local WBO catalog import. The sample alone supports draft previews. A report without confirmed 3on3 stage metadata is shown only as broader X evidence and contributes no ranking score. [WBO deck composition profile](docs/WBO-RULES.md)
 
 No AWS resources, paid models, or scheduled imports are enabled. Generic sample inventory contains no tournament evidence. Your private inventory, API captures, credentials, and database contents stay outside Git.
 
@@ -62,6 +62,8 @@ The imported catalog can be searched or filtered to owned parts. Both profiles r
 
 ## Capture and import WBO data manually
 
+An experimental varied-alternative selector is available in holdout evaluations with `--compare-alternatives`. It preserves the current first lineup and exact-combo reporting coverage while limiting overlap between later alternatives. Its five test reports showed extra variety but no additional held-out matches. [Method and results](docs/DIVERSE-ALTERNATIVES.md). The application's default ranking is unchanged.
+
 These commands make external requests only when explicitly run. Startup and browser visits make no WBO requests.
 
 ```sh
@@ -86,13 +88,13 @@ uv run --env-file .env python -m app.cli import-wbo-capture data/local/wbo/CAPTU
 
 Capture and import are separate so the same source snapshot can be replayed without more network requests. Replaying a successfully imported real capture was verified to create **zero** additional source parts, tournaments, or observations. Captures and imported database records are not bundled with the repository. Public API access has been verified; redistribution terms have not.
 
-Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. The public `data/verified_stages.json` registry records twenty reviewed events, keyed by **WBOEventID**. Each entry includes the exact event title and URL, verification source, review date/method, and a label for each verified stage. Import checks the title and canonical URL against the capture before assigning stage eligibility. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
+Battle configuration is not present in the observed list response. Do not infer 3on3 from `Format = 10`. The public `data/verified_stages.json` registry records forty reviewed events, keyed by **WBOEventID**. Each entry includes the exact event title and URL, verification source, review date/method, and a label for each verified stage. Import checks the title and canonical URL against the capture before assigning stage eligibility. Code `1` means 3on3. Only matching observation flags and confirmed stages qualify for the primary score.
 
 You can supply a separately reviewed registry with `--stages data/local/stages.json`; it must follow the same provenance schema. A source URL alone is insufficient. Later API refreshes preserve independently verified stage metadata. The evidence browser displays the recorded labels and verification links.
 
 Legacy API links such as `Thread-Rippers-Riot-II--130208` resolve against `https://worldbeyblade.org/`. Their embedded event ID must match `WBOEventID`. A reviewed registry supplies the matching absolute URL and the organizer's stage-verification source. The original API link remains in the stored raw metadata. This normalization also works when replaying existing captures.
 
-When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. The composition result applies the base rules to catalog-backed parts. Physical condition and any event-level optional rules are checked at the tournament. Zero-evidence ties are explicitly labeled. The twenty-event dataset is a small selected sample.
+When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. The composition result applies the base rules to catalog-backed parts. Physical condition and any event-level optional rules are checked at the tournament. Zero-evidence ties are explicitly labeled. The forty-event dataset is a small selected sample.
 
 To author a normalized, manually verified snapshot instead:
 
@@ -152,7 +154,7 @@ Each test window ends the day before the next cutoff, with the last ending at `-
 
 The additional `organizer_generalization` result evaluates each account separately against its later events, removing all that account's earlier reports from training. Macro averages give each tested account equal weight and report matched-combo fractions and combo-event support per test event. Random results use the same 500 valid draws and seed within each account evaluation. Accounts without earlier evidence from other known accounts are reported as skipped. Events missing a reviewed account are excluded from both training and testing in this comparison and listed by ID. The ordinary chronological result includes them.
 
-The reviewed mapping uses WBO event ID strings as keys and public announcement account ID strings as values. It covers nineteen of twenty imported eligible events. This account grouping follows the source-author audit documented in [source verification](docs/SOURCES.md#different-organizer-november-batch--december-15-2026). Announcement accounts can represent organizer teams. [Disjoint-window results](docs/PROGRESS.md#disjoint-windows-and-organizer-generalization--december-15-2026)
+The reviewed mapping uses WBO event ID strings as keys and public announcement account ID strings as values. It covers thirty-two of forty imported eligible events across twenty-eight distinct accounts. This account grouping follows the source-author audits documented in [source verification](docs/SOURCES.md). Announcement accounts can represent organizer teams. [Disjoint-window results](docs/PROGRESS.md#disjoint-windows-and-organizer-generalization--december-15-2026)
 
 ## Compare scoring variants
 

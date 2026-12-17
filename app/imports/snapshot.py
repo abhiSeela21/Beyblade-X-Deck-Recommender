@@ -23,11 +23,12 @@ def source_url(value: str) -> str:
             "community.worldbeyblade.org",
             "leagues.worldbeyblade.org",
             "www.worldbeyblade.org",
+            "bblovea.netlify.app",
         }
         or url.username
         or url.password
     ):
-        raise ValueError("Use an HTTPS source URL on an official WBO host.")
+        raise ValueError("Use an HTTPS source URL on a reviewed tournament source host.")
     return value
 
 
@@ -113,7 +114,7 @@ class SnapshotEvent(StrictModel):
 
 class Snapshot(StrictModel):
     schema_version: Literal[1] = 1
-    source: Literal["wbo"] = "wbo"
+    source: Literal["wbo", "ai-athlete-cup"] = "wbo"
     captured_at: datetime
     verification_note: str = Field(min_length=10, max_length=2000)
     reuse_basis: str = Field(min_length=10, max_length=2000)
@@ -130,6 +131,14 @@ class Snapshot(StrictModel):
 
     @model_validator(mode="after")
     def unique_keys(self):
+        for event in self.events:
+            for url in (event.source_url, event.configuration_source_url):
+                if url and (urlsplit(url).hostname == "bblovea.netlify.app") != (
+                    self.source == "ai-athlete-cup"
+                ):
+                    raise ValueError("Event URL must match its reviewed source namespace.")
+            if self.source != "wbo" and event.wbo_event_id is not None:
+                raise ValueError("Non-WBO events cannot claim a WBO event ID.")
         keys = [(p.kind, p.external_id) for p in self.parts]
         if len(keys) != len(set(keys)):
             raise ValueError("Duplicate typed source part IDs.")
@@ -160,7 +169,7 @@ def write_snapshot(session: Session, snapshot: Snapshot) -> dict:
             external_id=str(entry.external_id),
             abbreviation=entry.abbreviation,
             aliases=entry.aliases,
-            raw=entry.raw,
+            raw=entry.raw if snapshot.source == "wbo" else None,
         )
         counts["parts_created"] += existing is None
     mapping = {

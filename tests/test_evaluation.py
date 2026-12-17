@@ -6,6 +6,35 @@ from app.domain.evaluation import evaluate_holdout, evaluate_organizers
 from app.domain.models import Evidence, Part
 
 
+def test_alternative_comparison_scores_union_once_and_preserves_first_choice():
+    from itertools import product
+
+    parts = [
+        Part(g * 3 + n, kind, f"{kind} {n}", catalog_available=True)
+        for g, kind in enumerate(("blade", "ratchet", "bit"))
+        for n in range(1, 4)
+    ]
+    groups = [[p.id for p in parts if p.kind == kind] for kind in ("blade", "ratchet", "bit")]
+    early = {"event_id": 1, "wbo_event_id": 101, "date": "2026-12-01T00:00:00Z"}
+    later = {"event_id": 2, "wbo_event_id": 102, "date": "2026-12-13T00:00:00Z"}
+    evidence = Evidence(eligible={key: [early, later, later] for key in product(*groups)})
+    result = evaluate_holdout(
+        parts,
+        {p.id: 1 for p in parts},
+        evidence,
+        cutoff=date(2026, 12, 12),
+        compare_alternatives=True,
+        random_trials=2,
+    )
+    comparison = result["alternative_comparison"]
+    for method in comparison.values():
+        assert method["lineup_count"] == 3
+        assert method["per_lineup"][0] == result["ranking"]
+        assert method["union"]["holdout_reported_combos"] == method["distinct_combos_offered"]
+        assert method["union"]["holdout_combo_event_support"] == method["distinct_combos_offered"]
+    assert comparison["diverse"]["distinct_combos_offered"] >= 6
+
+
 def test_holdout_uses_utc_dates_and_ranks_before_scoring_later_reports():
     parts = [
         Part(group * 3 + index, kind, f"{kind} {index}", catalog_available=True)

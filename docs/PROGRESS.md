@@ -1,3 +1,79 @@
+# December 16: non-WBO normalization and import
+
+Imported five Ai no Athlete Cup editions: fifteen winner-build observations,
+including four integrated builds retained outside conventional scoring. Eleven
+conventional observations extend frozen training to27 represented events. Replay
+adds zero records and physical catalog metadata is unchanged. Exact and fixed
+blend retain their prior deck sets across all five profiles and tie at1/3 combos,
+1/5 events, one support. Broad current remains an offline exact-objective
+comparison. [Normalization, protocol and artifacts](NON-WBO-IMPORT-COMPARISON.md).
+
+# December 16: fixed blend on five additional organizers
+
+Completed the frozen 23-training-event comparison on five previously uncaptured
+reports, with 45 new observations. Exact and fixed factored blend select the same
+deck sets across all five inventory profiles: both match 1/3 combos and hit 1/5
+events. Larger inventories have an eight-support hindsight trio made entirely of
+previously reported builds, versus one support for either ranker. Broad current
+uses an exhaustively verified offline exact objective; its production candidate
+limit persists. Production scorer unchanged. [Full report](FACTORED-FRESH-HOLDOUT.md).
+
+# Placement/stage audit and fixed-score test — December 16, 2026
+
+Audited all350 pre-experiment observations: complete podium placements and stage flags, but these represent overall finisher association and combo usage, not combo wins. Added an experimental3/2/1 podium tally capped by combo/event, using verified finals rows. Mixed-format Impulse is excluded from both paired22-event training sets. [Semantics, reliability limits, protocol, and results](PLACEMENT-EXPERIMENT.md).
+
+On four newly verified reports, current and placement-aware scoring selected identical combo sets across all five frozen profiles. Owner matched1/3; other profiles2/3, with equal combo-event supports and per-event hits. Current23 context also tied. No weight tuning or default promotion followed. Halls' default Results panel was exposed incidentally after an initial tab-click timeout, limiting blinded-validation claims.
+
+Imported37 observations across four events, three newly created and one previously pending; replay created zero records. Evidence coverage is40 events and387 stored observations. The full suite initially exposed an old registry-test assumption that every event verifies both stages; the test now checks evidence only for stages actually established, preserving unverified Counter-finals exclusion.
+
+After that correction, all152 PostgreSQL/Chromium tests passed. Ruff and diff checks passed. Placement tally checks cover duplicate invariance, stage exclusions, invalid-placement rejection and event caps. Experiment outputs also independently reproduced ordered optimizer selections on every tractable profile for both objectives.
+
+# Recent training expansion across fixed profiles — December 16, 2026
+
+Added six browser-verified December5–6 events from six distinct listed organizers, respecting a November12–December11 training window. Counter finals at Impulse remain excluded. Training grew from seventeen to twenty-three eligible events. Synthetic inventory part IDs, catalog, scoring and ten-event holdout were frozen.
+
+All five profiles retained their previous matched-combo, combo-event-support and event-hit counts. Broader training coverage did not change the selected three-combo sets. Broad catalog remains an offline exact-objective calculation because production exceeds the candidate cap. [Before/after results, provenance, freshness bounds, limitations and private artifacts](RECENT-TRAINING.md).
+
+Imported six events and 63 observations, with seven Counter-finals-only observations excluded from evidence. Local totals are thirty-six events with eligible evidence and 350 stored observations. Replay created zero records and no catalog parts were added. Ranking/evaluation checks passed35 cases; stage/WBO/import checks passed43 cases. Production algorithm is unchanged.
+
+# Multi-inventory audit — December 16, 2026
+
+Audited owner inventory, training-top4/8/12 category profiles and the broad supported catalog using seventeen frozen training events and ten previously inspected test reports. Larger profiles increased buildable coverage but selected the same lineup and matched two of three combos. The broad production call hit its 5,000-candidate limit; a separately labeled exhaustive offline exact-objective calculation completed and reproduced production results on all four smaller profiles. Shared composition validation passed.
+
+Buildable misses expose a generalization gap: a lower-count training-reported combo recurred in five test events but was ranked below a combo absent from all ten. Hindsight can increase larger-profile combo-event supports from nine to fourteen using only previously reported combos. This is diagnostic, not new quality validation. [Protocol, results, limitations, and private artifact paths](INVENTORY-PROFILES.md). No scoring or application code changes were made for this audit.
+
+# Browser recovery and varied-alternative rerun — December 16, 2026
+
+Browser stage controls and Event Info verified PSA Weekly 12/15 and Sundown #7 after direct access/search failures. They have different organizers, but Sundown's series is in training. PSA's default Results panel exposed podium combos incidentally; selection was not based on outcomes and the fixed method was retained. [Verification limitations and results](DIVERSE-ALTERNATIVES.md#browser-recovery-and-second-batch-results)
+
+Current and varied portfolios tied at one matched combo for PSA and zero for Sundown. Cumulatively all five varied-alternative test events tie, with one distinct matched combo and two combo-event supports for both methods. Varied offers seven distinct combos versus five, without additional held-out coverage. Production ranking is unchanged.
+
+Added two events and eighteen observations; eligible coverage is thirty events and 287 observations. Replay added zero records and no catalog parts were created. Existing evaluation/selection tests passed 35 cases. Detailed results and browser-review notes remain private.
+
+# Varied alternatives and fresh comparison — December 16, 2026
+
+Added `recommend_diverse` and opt-in `evaluate-holdout --compare-alternatives`. First choice remains identical, later choices retain reported-combo coverage and share at most one exact combo with each earlier choice. Each constrained selection uses the existing support objective. No app-default change was made.
+
+On three untouched reports from new organizer accounts, current and diverse portfolios tied at one matched combo and one combo-event pair. Diverse offered seven distinct reported combos versus five; later training support fell from 13/13 to 12/11. Added variety did not improve fresh coverage in this batch. [Protocol, results, limitations and repeatability](DIVERSE-ALTERNATIVES.md)
+
+Imported three events and thirty observations, bringing eligible coverage to twenty-eight events and 269 observations. Replay created zero records. Full PostgreSQL and Chromium suite passed 146 tests. Ruff checks and formatting passed.
+
+# Missed-combination audit — December 16, 2026
+
+Completed a read-only inventory and miss audit on the frozen seventeen-event/five-event split. Reproduced saved ranker metrics and exhaustively validated the hindsight lineup ceiling. Inventory matching succeeded; coverage gaps largely reflect unowned parts. Most buildable misses already had training evidence, and part conflicts explain several exclusions. Current top-three alternatives repeat the same core and add no fresh match beyond the first lineup. The proposed next experiment is more varied alternatives retaining exact-combo evidence, evaluated on another untouched cohort and multiple inventories. [Audit conclusions](RECOMMENDATION-AUDIT.md). Detailed inventory-derived findings remain private under ignored local storage. Production scoring is unchanged.
+
+# Additional fresh organizer comparison — December 15, 2026
+
+Tested two additional newly verified events from distinct new announcement accounts using the unchanged seventeen-event training set. Current versus part-level matches were 2 versus 1 at Dragoons Domain and 1 versus 1 at Spin for Initiative. Across all five fresh events, part-level has zero wins, four ties and one loss. Cumulative distinct matched combos are 2 versus 1; combo-event supports are 5 versus 4. This small sample supports retaining current production scoring. [Protocol, counts, limitations, and private artifact paths](FRESH-HOLDOUT.md)
+
+Added 23 observations, taking eligible coverage to 25 events and 239 observations. One event was newly created and one previously pending event became verified; three pending records remain excluded. Replay added zero records, and no new catalog parts were created. Existing evaluation and optimizer tests passed 32 cases.
+
+# Fresh-report comparison — December 15, 2026
+
+Compared the unchanged current and part-level rankers against three newly verified reports selected before outcome capture. Trained only on the original seventeen pre-December-12 events and excluded the original test reports. Both methods matched one combo at Sage's, zero at Droolers, and one at One Up. Combined, both matched one distinct combo across two events. The batch provides no additional support for promoting part-level scoring. The production algorithm remains unchanged. [Fixed protocol, results, baselines, and limitations](FRESH-HOLDOUT.md)
+
+Imported three events and 27 observations with no new catalog parts; replay created zero records. Cohort totals are 23 eligible events and 216 observations. Existing optimizer and evaluation tests passed 32 cases. Source registry and organizer mapping include the new reviews. Captures and private run artifacts remain ignored.
+
 # Scoring variant comparison — December 15, 2026
 
 Added opt-in `--compare-variants` evaluation using fixed settings selected before the run. Recency uses a 14-day half-life with weights rounded to millionths. Organizer diversity counts distinct known announcement accounts per combo. Both preserve reported-combo coverage as the first scoring priority. Part-level evidence maximizes the sum of per-part distinct training-event counts, with exact-combo support breaking ties. Each method uses the shared constrained optimizer. The app's default scoring remains the current ranker.

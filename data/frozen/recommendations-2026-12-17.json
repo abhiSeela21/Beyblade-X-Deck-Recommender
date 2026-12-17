@@ -1,0 +1,4038 @@
+{
+  "frozen_at_utc": "2026-12-17T00:07:23.006479+00:00",
+  "production_default": "current_exact",
+  "ruleset": "wbo-x-3on3-standard-2026-12-14",
+  "training_cutoff_utc": "2026-12-12T00:00:00Z",
+  "training_events_stored": 28,
+  "training_events_with_conventional_evidence": 27,
+  "rankers": {
+    "current_exact": {
+      "objective": [
+        "reported_combo_count",
+        "distinct_event_support"
+      ],
+      "candidates": "all supported conventional builds"
+    },
+    "blade_bit": {
+      "objective": "sum of blade/bit shares over distinct exact-combo/event entries",
+      "candidates": "all supported conventional builds"
+    },
+    "fixed_blend": {
+      "k": 3,
+      "weight": "n_exact / (n_exact + 3)",
+      "prior": "blade_bit_share * global_ratchet_share",
+      "objective": "sum of weight*exact_share + (1-weight)*prior",
+      "candidates": "training-reported supported conventional builds only"
+    }
+  },
+  "search": {
+    "candidate_cap": 5000,
+    "max_nodes": 200000,
+    "deck_size": 3,
+    "limit": 1,
+    "ties": "stable normalized part names",
+    "top_k_pruning": false
+  },
+  "integrated_builds_recommendable": false,
+  "profiles": [
+    "owner",
+    "training_top_4",
+    "training_top_8",
+    "training_top_12",
+    "broad_catalog"
+  ],
+  "code_and_registry_sha256": {
+    "app/domain/core_scoring.py": "9fa302d3e531949bff9c05a7d92e9e778d582afbc5a5f67c7e1768449d77f533",
+    "app/domain/ranking.py": "4a364d5e4c0853edf4a836d2ccc91c73aa072771b66eddfc72598a4c3b234405",
+    "app/domain/rules.py": "5e021258fb518845dde5a0a6abb1892e5e74109dc833c6abf8ad5758ed4753e9",
+    "app/domain/models.py": "5d7fe617ca7e915e16e303de9181e0de4e69d468cc5bac568acfacb499ddf50c",
+    "app/domain/evaluation.py": "3ae0fc68b39f9d39804ca97090a15033d18101e6cc5d959100c8b56f01363352",
+    "app/imports/snapshot.py": "ccb480b06f27e1cc3f395d85330e737c10abd9367fc08c32d40508d2e8c3c77f",
+    "data/verified_stages.json": "c6e8f0028c8020fac11455c6f899355b009f0b56cb0f5da2ab8192b61c5f258d",
+    "data/verified_organizers.json": "c115feb17a0181271b5dabc650b483e2f64f9eec3da94fbbf9e43842bafbbc8a"
+  },
+  "local_private_artifact_sha256": {
+    "data/local/frozen-inventory-profiles.json": "ac3fd54608fa35c6c6f46ea7783ec67b8fb09d4ae9c3ffff96b8774443d2629a",
+    "data/local/ai-athlete-normalized.json": "2e33b88097e76c5f40862d48f73911d23f1a457719740cd9bacbf1cdc4dd2375",
+    "data/local/ai-athlete-profile-results.json": "fec07a8ed58fdd4505092065d77cef23b6ad7fb775036d1338fbbbdde243e9ac",
+    "data/local/factored-fresh-predictions.json": "3d0bf4a83ca4d7d9e708bfcdb2a93b56574ea7e4a7a7f426a7fb4222b6f3eed2"
+  },
+  "catalog": [
+    [
+      271,
+      "assistBlade",
+      "Assault",
+      "modular",
+      "",
+      "Assault",
+      true
+    ],
+    [
+      272,
+      "assistBlade",
+      "Bumper",
+      "modular",
+      "",
+      "Bumper",
+      true
+    ],
+    [
+      273,
+      "assistBlade",
+      "Charge",
+      "modular",
+      "",
+      "Charge",
+      true
+    ],
+    [
+      274,
+      "assistBlade",
+      "Dual",
+      "modular",
+      "",
+      "Dual",
+      true
+    ],
+    [
+      275,
+      "assistBlade",
+      "Erase",
+      "modular",
+      "",
+      "Erase",
+      true
+    ],
+    [
+      276,
+      "assistBlade",
+      "Free",
+      "modular",
+      "",
+      "Free",
+      true
+    ],
+    [
+      277,
+      "assistBlade",
+      "Gravity",
+      "modular",
+      "",
+      "Gravity",
+      true
+    ],
+    [
+      278,
+      "assistBlade",
+      "Heavy",
+      "modular",
+      "",
+      "Heavy",
+      true
+    ],
+    [
+      279,
+      "assistBlade",
+      "Jaggy",
+      "modular",
+      "",
+      "Jaggy",
+      true
+    ],
+    [
+      280,
+      "assistBlade",
+      "Knuckle",
+      "modular",
+      "",
+      "Knuckle",
+      true
+    ],
+    [
+      281,
+      "assistBlade",
+      "Massive",
+      "modular",
+      "",
+      "Massive",
+      true
+    ],
+    [
+      282,
+      "assistBlade",
+      "Odd",
+      "modular",
+      "",
+      "Odd",
+      true
+    ],
+    [
+      283,
+      "assistBlade",
+      "Quell",
+      "modular",
+      "",
+      "Quell",
+      true
+    ],
+    [
+      284,
+      "assistBlade",
+      "Round",
+      "modular",
+      "",
+      "Round",
+      true
+    ],
+    [
+      285,
+      "assistBlade",
+      "Slash",
+      "modular",
+      "",
+      "Slash",
+      true
+    ],
+    [
+      286,
+      "assistBlade",
+      "Turn",
+      "modular",
+      "",
+      "Turn",
+      true
+    ],
+    [
+      287,
+      "assistBlade",
+      "Vertical",
+      "modular",
+      "",
+      "Vertical",
+      true
+    ],
+    [
+      288,
+      "assistBlade",
+      "Wheel",
+      "modular",
+      "",
+      "Wheel",
+      true
+    ],
+    [
+      289,
+      "assistBlade",
+      "Zillion",
+      "modular",
+      "",
+      "Zillion",
+      true
+    ],
+    [
+      186,
+      "bit",
+      "Accel",
+      "conventional",
+      "",
+      "Accel",
+      true
+    ],
+    [
+      8,
+      "bit",
+      "Ball",
+      "conventional",
+      "",
+      "Ball",
+      true
+    ],
+    [
+      187,
+      "bit",
+      "Bound Spike",
+      "conventional",
+      "",
+      "Bound Spike",
+      true
+    ],
+    [
+      188,
+      "bit",
+      "Cyclone",
+      "conventional",
+      "",
+      "Cyclone",
+      true
+    ],
+    [
+      189,
+      "bit",
+      "Disk Ball",
+      "conventional",
+      "",
+      "Disk Ball",
+      true
+    ],
+    [
+      190,
+      "bit",
+      "Disk Spike",
+      "conventional",
+      "",
+      "Disk Spike",
+      true
+    ],
+    [
+      191,
+      "bit",
+      "Dot",
+      "conventional",
+      "",
+      "Dot",
+      true
+    ],
+    [
+      192,
+      "bit",
+      "Elevate",
+      "conventional",
+      "",
+      "Elevate",
+      true
+    ],
+    [
+      7,
+      "bit",
+      "Flat",
+      "conventional",
+      "",
+      "Flat",
+      true
+    ],
+    [
+      22,
+      "bit",
+      "Free Ball",
+      "conventional",
+      "",
+      "Free Ball",
+      true
+    ],
+    [
+      193,
+      "bit",
+      "Free Flat",
+      "conventional",
+      "",
+      "Free Flat",
+      true
+    ],
+    [
+      194,
+      "bit",
+      "Gear Ball",
+      "conventional",
+      "",
+      "Gear Ball",
+      true
+    ],
+    [
+      195,
+      "bit",
+      "Gear Flat",
+      "conventional",
+      "",
+      "Gear Flat",
+      true
+    ],
+    [
+      196,
+      "bit",
+      "Gear Needle",
+      "conventional",
+      "",
+      "Gear Needle",
+      true
+    ],
+    [
+      197,
+      "bit",
+      "Gear Point",
+      "conventional",
+      "",
+      "Gear Point",
+      true
+    ],
+    [
+      198,
+      "bit",
+      "Gear Rush",
+      "conventional",
+      "",
+      "Gear Rush",
+      true
+    ],
+    [
+      199,
+      "bit",
+      "Gear Unite",
+      "conventional",
+      "",
+      "Gear Unite",
+      true
+    ],
+    [
+      200,
+      "bit",
+      "Glide",
+      "conventional",
+      "",
+      "Glide",
+      true
+    ],
+    [
+      20,
+      "bit",
+      "Hexa",
+      "conventional",
+      "",
+      "Hexa",
+      true
+    ],
+    [
+      201,
+      "bit",
+      "High Needle",
+      "conventional",
+      "",
+      "High Needle",
+      true
+    ],
+    [
+      202,
+      "bit",
+      "High Taper",
+      "conventional",
+      "",
+      "High Taper",
+      true
+    ],
+    [
+      203,
+      "bit",
+      "Ignition",
+      "conventional",
+      "",
+      "Ignition",
+      true
+    ],
+    [
+      204,
+      "bit",
+      "Jolt",
+      "conventional",
+      "",
+      "Jolt",
+      true
+    ],
+    [
+      24,
+      "bit",
+      "Kick",
+      "conventional",
+      "",
+      "Kick",
+      true
+    ],
+    [
+      205,
+      "bit",
+      "Level",
+      "conventional",
+      "",
+      "Level",
+      true
+    ],
+    [
+      206,
+      "bit",
+      "Low Cyclone",
+      "conventional",
+      "",
+      "Low Cyclone",
+      true
+    ],
+    [
+      207,
+      "bit",
+      "Low Flat",
+      "conventional",
+      "",
+      "Low Flat",
+      true
+    ],
+    [
+      208,
+      "bit",
+      "Low Orb",
+      "conventional",
+      "",
+      "Low Orb",
+      true
+    ],
+    [
+      209,
+      "bit",
+      "Low Point",
+      "conventional",
+      "",
+      "Low Point",
+      true
+    ],
+    [
+      23,
+      "bit",
+      "Low Rush",
+      "conventional",
+      "",
+      "Low Rush",
+      true
+    ],
+    [
+      210,
+      "bit",
+      "Merge",
+      "conventional",
+      "",
+      "Merge",
+      true
+    ],
+    [
+      211,
+      "bit",
+      "Metal Needle",
+      "conventional",
+      "",
+      "Metal Needle",
+      true
+    ],
+    [
+      212,
+      "bit",
+      "Metal Taper",
+      "conventional",
+      "",
+      "Metal Taper",
+      true
+    ],
+    [
+      213,
+      "bit",
+      "Narrow",
+      "conventional",
+      "",
+      "Narrow",
+      true
+    ],
+    [
+      9,
+      "bit",
+      "Needle",
+      "conventional",
+      "",
+      "Needle",
+      true
+    ],
+    [
+      214,
+      "bit",
+      "Operate",
+      "combined",
+      "",
+      "Operate",
+      true
+    ],
+    [
+      215,
+      "bit",
+      "Orb",
+      "conventional",
+      "",
+      "Orb",
+      true
+    ],
+    [
+      216,
+      "bit",
+      "Point",
+      "conventional",
+      "",
+      "Point",
+      true
+    ],
+    [
+      217,
+      "bit",
+      "Quake",
+      "conventional",
+      "",
+      "Quake",
+      true
+    ],
+    [
+      218,
+      "bit",
+      "Rubber Accel",
+      "conventional",
+      "",
+      "Rubber Accel",
+      true
+    ],
+    [
+      21,
+      "bit",
+      "Rush",
+      "conventional",
+      "",
+      "Rush",
+      true
+    ],
+    [
+      219,
+      "bit",
+      "Spike",
+      "conventional",
+      "",
+      "Spike",
+      true
+    ],
+    [
+      220,
+      "bit",
+      "Taper",
+      "conventional",
+      "",
+      "Taper",
+      true
+    ],
+    [
+      221,
+      "bit",
+      "Trans Kick",
+      "conventional",
+      "",
+      "Trans Kick",
+      true
+    ],
+    [
+      222,
+      "bit",
+      "Trans Point",
+      "conventional",
+      "",
+      "Trans Point",
+      true
+    ],
+    [
+      223,
+      "bit",
+      "Turbo",
+      "combined",
+      "",
+      "Turbo",
+      true
+    ],
+    [
+      224,
+      "bit",
+      "Under Flat",
+      "conventional",
+      "",
+      "Under Flat",
+      true
+    ],
+    [
+      225,
+      "bit",
+      "Under Needle",
+      "conventional",
+      "",
+      "Under Needle",
+      true
+    ],
+    [
+      226,
+      "bit",
+      "Unite",
+      "conventional",
+      "",
+      "Unite",
+      true
+    ],
+    [
+      227,
+      "bit",
+      "Vortex",
+      "conventional",
+      "",
+      "Vortex",
+      true
+    ],
+    [
+      228,
+      "bit",
+      "Wall Ball",
+      "conventional",
+      "",
+      "Wall Ball",
+      true
+    ],
+    [
+      229,
+      "bit",
+      "Wall Wedge",
+      "conventional",
+      "",
+      "Wall Wedge",
+      true
+    ],
+    [
+      230,
+      "bit",
+      "Wedge",
+      "conventional",
+      "",
+      "Wedge",
+      true
+    ],
+    [
+      231,
+      "bit",
+      "Yielding",
+      "conventional",
+      "",
+      "Yielding",
+      true
+    ],
+    [
+      232,
+      "bit",
+      "Zap",
+      "conventional",
+      "",
+      "Zap",
+      true
+    ],
+    [
+      25,
+      "blade",
+      "AegisRampart",
+      "integrated",
+      "",
+      "AegisRampart",
+      true
+    ],
+    [
+      12,
+      "blade",
+      "Aero Pegasus",
+      "conventional",
+      "",
+      "AeroPegasus",
+      true
+    ],
+    [
+      26,
+      "blade",
+      "Antler",
+      "modular",
+      "",
+      "Antler",
+      true
+    ],
+    [
+      27,
+      "blade",
+      "Arc",
+      "modular",
+      "",
+      "Arc",
+      true
+    ],
+    [
+      28,
+      "blade",
+      "BatGust",
+      "conventional",
+      "",
+      "BatGust",
+      true
+    ],
+    [
+      29,
+      "blade",
+      "BearScratch",
+      "conventional",
+      "",
+      "BearScratch",
+      true
+    ],
+    [
+      30,
+      "blade",
+      "BisonValor",
+      "integrated",
+      "",
+      "BisonValor",
+      true
+    ],
+    [
+      31,
+      "blade",
+      "BlackShell",
+      "conventional",
+      "",
+      "BlackShell",
+      true
+    ],
+    [
+      32,
+      "blade",
+      "Blast",
+      "modular",
+      "",
+      "Blast",
+      true
+    ],
+    [
+      33,
+      "blade",
+      "Blitz",
+      "modular",
+      "",
+      "Blitz",
+      true
+    ],
+    [
+      34,
+      "blade",
+      "Brave",
+      "modular",
+      "",
+      "Brave",
+      true
+    ],
+    [
+      35,
+      "blade",
+      "Brush",
+      "modular",
+      "",
+      "Brush",
+      true
+    ],
+    [
+      36,
+      "blade",
+      "BulletGriffon",
+      "integrated",
+      "",
+      "BulletGriffon",
+      true
+    ],
+    [
+      37,
+      "blade",
+      "Bumblebee",
+      "conventional",
+      "",
+      "Bumblebee",
+      true
+    ],
+    [
+      38,
+      "blade",
+      "Captain America",
+      "conventional",
+      "",
+      "Captain America",
+      true
+    ],
+    [
+      39,
+      "blade",
+      "Chewbacca",
+      "conventional",
+      "",
+      "Chewbacca",
+      true
+    ],
+    [
+      40,
+      "blade",
+      "ClockMirage",
+      "unknown",
+      "",
+      "ClockMirage",
+      true
+    ],
+    [
+      14,
+      "blade",
+      "Cobalt Dragoon",
+      "conventional",
+      "",
+      "CobaltDragoon",
+      true
+    ],
+    [
+      41,
+      "blade",
+      "CobaltDrake",
+      "conventional",
+      "",
+      "CobaltDrake",
+      true
+    ],
+    [
+      42,
+      "blade",
+      "CrabClamp",
+      "conventional",
+      "",
+      "CrabClamp",
+      true
+    ],
+    [
+      43,
+      "blade",
+      "CrimsonGaruda",
+      "conventional",
+      "",
+      "CrimsonGaruda",
+      true
+    ],
+    [
+      44,
+      "blade",
+      "CrocoCrunch",
+      "conventional",
+      "",
+      "CrocoCrunch",
+      true
+    ],
+    [
+      45,
+      "blade",
+      "CyclopsEye",
+      "conventional",
+      "",
+      "CyclopsEye",
+      true
+    ],
+    [
+      46,
+      "blade",
+      "Dark",
+      "modular",
+      "",
+      "Dark",
+      true
+    ],
+    [
+      47,
+      "blade",
+      "Darth Vader",
+      "conventional",
+      "",
+      "Darth Vader",
+      true
+    ],
+    [
+      48,
+      "blade",
+      "Delta",
+      "modular",
+      "",
+      "Delta",
+      true
+    ],
+    [
+      49,
+      "blade",
+      "Doctor Doom",
+      "conventional",
+      "",
+      "Doctor Doom",
+      true
+    ],
+    [
+      50,
+      "blade",
+      "DracielShield",
+      "conventional",
+      "",
+      "DracielShield",
+      true
+    ],
+    [
+      51,
+      "blade",
+      "DragoonStorm",
+      "conventional",
+      "",
+      "DragoonStorm",
+      true
+    ],
+    [
+      1,
+      "blade",
+      "Dran Sword",
+      "conventional",
+      "",
+      "DranSword",
+      true
+    ],
+    [
+      52,
+      "blade",
+      "DranBuster",
+      "conventional",
+      "",
+      "DranBuster",
+      true
+    ],
+    [
+      53,
+      "blade",
+      "DranDagger",
+      "conventional",
+      "",
+      "DranDagger",
+      true
+    ],
+    [
+      54,
+      "blade",
+      "DranStrike",
+      "conventional",
+      "",
+      "DranStrike",
+      true
+    ],
+    [
+      55,
+      "blade",
+      "DranSword (Version 2.0)",
+      "conventional",
+      "",
+      "DranSword (Version 2.0)",
+      true
+    ],
+    [
+      56,
+      "blade",
+      "DranzerSpiral",
+      "conventional",
+      "",
+      "DranzerSpiral",
+      true
+    ],
+    [
+      57,
+      "blade",
+      "DrigerSlash",
+      "conventional",
+      "",
+      "DrigerSlash",
+      true
+    ],
+    [
+      58,
+      "blade",
+      "Eclipse",
+      "modular",
+      "",
+      "Eclipse",
+      true
+    ],
+    [
+      59,
+      "blade",
+      "Fang",
+      "modular",
+      "",
+      "Fang",
+      true
+    ],
+    [
+      60,
+      "blade",
+      "Flame",
+      "modular",
+      "",
+      "Flame",
+      true
+    ],
+    [
+      61,
+      "blade",
+      "Flare",
+      "modular",
+      "",
+      "Flare",
+      true
+    ],
+    [
+      62,
+      "blade",
+      "Force",
+      "modular",
+      "",
+      "Force",
+      true
+    ],
+    [
+      63,
+      "blade",
+      "Fort",
+      "modular",
+      "",
+      "Fort",
+      true
+    ],
+    [
+      64,
+      "blade",
+      "Fortress",
+      "modular",
+      "",
+      "Fortress",
+      true
+    ],
+    [
+      65,
+      "blade",
+      "General Greivous",
+      "conventional",
+      "",
+      "General Greivous",
+      true
+    ],
+    [
+      66,
+      "blade",
+      "GhostCircle",
+      "conventional",
+      "",
+      "GhostCircle",
+      true
+    ],
+    [
+      11,
+      "blade",
+      "Glory Valkyrie",
+      "integrated",
+      "",
+      "GloryValkyrie",
+      true
+    ],
+    [
+      67,
+      "blade",
+      "GoatTackle",
+      "conventional",
+      "",
+      "GoatTackle",
+      true
+    ],
+    [
+      68,
+      "blade",
+      "GolemRock",
+      "conventional",
+      "",
+      "GolemRock",
+      true
+    ],
+    [
+      69,
+      "blade",
+      "Green Goblin",
+      "conventional",
+      "",
+      "Green Goblin",
+      true
+    ],
+    [
+      70,
+      "blade",
+      "Grogu",
+      "conventional",
+      "",
+      "Grogu",
+      true
+    ],
+    [
+      71,
+      "blade",
+      "HeavensRing",
+      "conventional",
+      "",
+      "HeavensRing",
+      true
+    ],
+    [
+      72,
+      "blade",
+      "HellsChain",
+      "conventional",
+      "",
+      "HellsChain",
+      true
+    ],
+    [
+      73,
+      "blade",
+      "HellsHammer",
+      "conventional",
+      "",
+      "HellsHammer",
+      true
+    ],
+    [
+      74,
+      "blade",
+      "HellsNether",
+      "integrated",
+      "",
+      "HellsNether",
+      true
+    ],
+    [
+      75,
+      "blade",
+      "HellsScythe",
+      "conventional",
+      "",
+      "HellsScythe",
+      true
+    ],
+    [
+      76,
+      "blade",
+      "HellsScythe (Version 2.0)",
+      "conventional",
+      "",
+      "HellsScythe (Version 2.0)",
+      true
+    ],
+    [
+      77,
+      "blade",
+      "HorusShatter",
+      "conventional",
+      "",
+      "HorusShatter",
+      true
+    ],
+    [
+      78,
+      "blade",
+      "Hulk",
+      "conventional",
+      "",
+      "Hulk",
+      true
+    ],
+    [
+      79,
+      "blade",
+      "Hunt",
+      "modular",
+      "",
+      "Hunt",
+      true
+    ],
+    [
+      80,
+      "blade",
+      "Hurricane",
+      "modular",
+      "",
+      "Hurricane",
+      true
+    ],
+    [
+      81,
+      "blade",
+      "ImpactDrake",
+      "conventional",
+      "",
+      "ImpactDrake",
+      true
+    ],
+    [
+      82,
+      "blade",
+      "Iron Man",
+      "conventional",
+      "",
+      "Iron Man",
+      true
+    ],
+    [
+      83,
+      "blade",
+      "KnightLance",
+      "conventional",
+      "",
+      "KnightLance",
+      true
+    ],
+    [
+      84,
+      "blade",
+      "KnightMail",
+      "conventional",
+      "",
+      "KnightMail",
+      true
+    ],
+    [
+      85,
+      "blade",
+      "KnightShield",
+      "conventional",
+      "",
+      "KnightShield",
+      true
+    ],
+    [
+      86,
+      "blade",
+      "KnightShield (Version 2.0)",
+      "conventional",
+      "",
+      "KnightShield (Version 2.0)",
+      true
+    ],
+    [
+      87,
+      "blade",
+      "LeonClaw",
+      "conventional",
+      "",
+      "LeonClaw",
+      true
+    ],
+    [
+      88,
+      "blade",
+      "LeonCrest",
+      "conventional",
+      "",
+      "LeonCrest",
+      true
+    ],
+    [
+      89,
+      "blade",
+      "Lightning L-Drago (Rapid-Hit Type)",
+      "conventional",
+      "",
+      "Lightning L-Drago (Rapid-Hit Type)",
+      true
+    ],
+    [
+      90,
+      "blade",
+      "Lightning L-Drago (Upper Type)",
+      "conventional",
+      "",
+      "Lightning L-Drago (Upper Type)",
+      true
+    ],
+    [
+      91,
+      "blade",
+      "Luke Skywalker",
+      "conventional",
+      "",
+      "Luke Skywalker",
+      true
+    ],
+    [
+      92,
+      "blade",
+      "LusterDragoon",
+      "conventional",
+      "",
+      "LusterDragoon",
+      true
+    ],
+    [
+      93,
+      "blade",
+      "MammothTusk",
+      "conventional",
+      "",
+      "MammothTusk",
+      true
+    ],
+    [
+      94,
+      "blade",
+      "MedusaStun",
+      "conventional",
+      "",
+      "MedusaStun",
+      true
+    ],
+    [
+      95,
+      "blade",
+      "Megatron",
+      "conventional",
+      "",
+      "Megatron",
+      true
+    ],
+    [
+      15,
+      "blade",
+      "Meteor Dragoon",
+      "conventional",
+      "",
+      "MeteorDragoon",
+      true
+    ],
+    [
+      96,
+      "blade",
+      "Might",
+      "modular",
+      "",
+      "Might",
+      true
+    ],
+    [
+      97,
+      "blade",
+      "Miles Morales",
+      "conventional",
+      "",
+      "Miles Morales",
+      true
+    ],
+    [
+      98,
+      "blade",
+      "Mister Fantastic",
+      "conventional",
+      "",
+      "Mister Fantastic",
+      true
+    ],
+    [
+      99,
+      "blade",
+      "Moff Gideon",
+      "conventional",
+      "",
+      "Moff Gideon",
+      true
+    ],
+    [
+      100,
+      "blade",
+      "MummyCurse",
+      "conventional",
+      "",
+      "MummyCurse",
+      true
+    ],
+    [
+      101,
+      "blade",
+      "Obi-Wan Kenobi",
+      "conventional",
+      "",
+      "Obi-Wan Kenobi",
+      true
+    ],
+    [
+      102,
+      "blade",
+      "Optimus Primal",
+      "conventional",
+      "",
+      "Optimus Primal",
+      true
+    ],
+    [
+      103,
+      "blade",
+      "Optimus Prime",
+      "conventional",
+      "",
+      "Optimus Prime",
+      true
+    ],
+    [
+      104,
+      "blade",
+      "OrochiCluster",
+      "conventional",
+      "",
+      "OrochiCluster",
+      true
+    ],
+    [
+      105,
+      "blade",
+      "PhoenixFeather",
+      "conventional",
+      "",
+      "PhoenixFeather",
+      true
+    ],
+    [
+      106,
+      "blade",
+      "PhoenixRudder",
+      "conventional",
+      "",
+      "PhoenixRudder",
+      true
+    ],
+    [
+      107,
+      "blade",
+      "PhoenixWing",
+      "conventional",
+      "",
+      "PhoenixWing",
+      true
+    ],
+    [
+      108,
+      "blade",
+      "PteraSwing",
+      "conventional",
+      "",
+      "PteraSwing",
+      true
+    ],
+    [
+      109,
+      "blade",
+      "Rage",
+      "modular",
+      "",
+      "Rage",
+      true
+    ],
+    [
+      110,
+      "blade",
+      "Reaper",
+      "modular",
+      "",
+      "Reaper",
+      true
+    ],
+    [
+      111,
+      "blade",
+      "Red Hulk",
+      "conventional",
+      "",
+      "Red Hulk",
+      true
+    ],
+    [
+      112,
+      "blade",
+      "RhinoHorn",
+      "conventional",
+      "",
+      "RhinoHorn",
+      true
+    ],
+    [
+      113,
+      "blade",
+      "Rock Leone",
+      "conventional",
+      "",
+      "Rock Leone",
+      true
+    ],
+    [
+      114,
+      "blade",
+      "SamuraiCalibur",
+      "conventional",
+      "",
+      "SamuraiCalibur",
+      true
+    ],
+    [
+      115,
+      "blade",
+      "SamuraiSaber",
+      "conventional",
+      "",
+      "SamuraiSaber",
+      true
+    ],
+    [
+      116,
+      "blade",
+      "SamuraiSteel",
+      "conventional",
+      "",
+      "SamuraiSteel",
+      true
+    ],
+    [
+      117,
+      "blade",
+      "ScorpioSpear",
+      "conventional",
+      "",
+      "ScorpioSpear",
+      true
+    ],
+    [
+      118,
+      "blade",
+      "Seize Jaguar",
+      "integrated",
+      "",
+      "Seize Jaguar",
+      true
+    ],
+    [
+      3,
+      "blade",
+      "Shark Edge",
+      "conventional",
+      "",
+      "SharkEdge",
+      true
+    ],
+    [
+      10,
+      "blade",
+      "Shark Scale",
+      "conventional",
+      "",
+      "SharkScale",
+      true
+    ],
+    [
+      119,
+      "blade",
+      "SharkGill",
+      "conventional",
+      "",
+      "SharkGill",
+      true
+    ],
+    [
+      120,
+      "blade",
+      "ShelterDrake",
+      "conventional",
+      "",
+      "ShelterDrake",
+      true
+    ],
+    [
+      121,
+      "blade",
+      "ShinobiKnife",
+      "conventional",
+      "",
+      "ShinobiKnife",
+      true
+    ],
+    [
+      122,
+      "blade",
+      "ShinobiShadow",
+      "conventional",
+      "",
+      "ShinobiShadow",
+      true
+    ],
+    [
+      123,
+      "blade",
+      "ShinobiShuriken",
+      "integrated",
+      "",
+      "ShinobiShuriken",
+      true
+    ],
+    [
+      124,
+      "blade",
+      "Shockwave",
+      "conventional",
+      "",
+      "Shockwave",
+      true
+    ],
+    [
+      13,
+      "blade",
+      "Sieg Superion",
+      "conventional",
+      "",
+      "SiegSuperion",
+      true
+    ],
+    [
+      16,
+      "blade",
+      "Silver Wolf",
+      "conventional",
+      "",
+      "SilverWolf",
+      true
+    ],
+    [
+      125,
+      "blade",
+      "SphinxCowl",
+      "conventional",
+      "",
+      "SphinxCowl",
+      true
+    ],
+    [
+      126,
+      "blade",
+      "Spider-Man",
+      "conventional",
+      "",
+      "Spider-Man",
+      true
+    ],
+    [
+      127,
+      "blade",
+      "Starscream",
+      "conventional",
+      "",
+      "Starscream",
+      true
+    ],
+    [
+      128,
+      "blade",
+      "StormPegasis",
+      "conventional",
+      "",
+      "StormPegasis",
+      true
+    ],
+    [
+      129,
+      "blade",
+      "StormSpriggan",
+      "conventional",
+      "",
+      "StormSpriggan",
+      true
+    ],
+    [
+      130,
+      "blade",
+      "Stormtrooper",
+      "conventional",
+      "",
+      "Stormtrooper",
+      true
+    ],
+    [
+      131,
+      "blade",
+      "Thanos",
+      "conventional",
+      "",
+      "Thanos",
+      true
+    ],
+    [
+      132,
+      "blade",
+      "The Mandalorian",
+      "conventional",
+      "",
+      "The Mandalorian",
+      true
+    ],
+    [
+      133,
+      "blade",
+      "Tread",
+      "modular",
+      "",
+      "Tread",
+      true
+    ],
+    [
+      134,
+      "blade",
+      "TriceraPress",
+      "conventional",
+      "",
+      "TriceraPress",
+      true
+    ],
+    [
+      135,
+      "blade",
+      "TriceraSpiky",
+      "conventional",
+      "",
+      "TriceraSpiky",
+      true
+    ],
+    [
+      136,
+      "blade",
+      "TyrannoBeat",
+      "conventional",
+      "",
+      "TyrannoBeat",
+      true
+    ],
+    [
+      137,
+      "blade",
+      "TyrannoRoar",
+      "conventional",
+      "",
+      "TyrannoRoar",
+      true
+    ],
+    [
+      138,
+      "blade",
+      "UnicornSting",
+      "conventional",
+      "",
+      "UnicornSting",
+      true
+    ],
+    [
+      139,
+      "blade",
+      "Venom",
+      "conventional",
+      "",
+      "Venom",
+      true
+    ],
+    [
+      140,
+      "blade",
+      "VictoryValkyrie",
+      "conventional",
+      "",
+      "VictoryValkyrie",
+      true
+    ],
+    [
+      141,
+      "blade",
+      "VikingHack",
+      "conventional",
+      "",
+      "VikingHack",
+      true
+    ],
+    [
+      142,
+      "blade",
+      "ViperTail",
+      "conventional",
+      "",
+      "ViperTail",
+      true
+    ],
+    [
+      143,
+      "blade",
+      "Volt",
+      "modular",
+      "",
+      "Volt",
+      true
+    ],
+    [
+      144,
+      "blade",
+      "WeissTiger",
+      "conventional",
+      "",
+      "WeissTiger",
+      true
+    ],
+    [
+      145,
+      "blade",
+      "WhaleWave",
+      "conventional",
+      "",
+      "WhaleWave",
+      true
+    ],
+    [
+      146,
+      "blade",
+      "Whip",
+      "modular",
+      "",
+      "Whip",
+      true
+    ],
+    [
+      2,
+      "blade",
+      "Wizard Rod",
+      "conventional",
+      "",
+      "WizardRod",
+      true
+    ],
+    [
+      147,
+      "blade",
+      "WizardArrow",
+      "conventional",
+      "",
+      "WizardArrow",
+      true
+    ],
+    [
+      148,
+      "blade",
+      "WizardArrow (Version 2.0)",
+      "conventional",
+      "",
+      "WizardArrow (Version 2.0)",
+      true
+    ],
+    [
+      149,
+      "blade",
+      "Wriggle",
+      "modular",
+      "",
+      "Wriggle",
+      true
+    ],
+    [
+      150,
+      "blade",
+      "WyvernGale",
+      "conventional",
+      "",
+      "WyvernGale",
+      true
+    ],
+    [
+      151,
+      "blade",
+      "WyvernHover",
+      "conventional",
+      "",
+      "WyvernHover",
+      true
+    ],
+    [
+      152,
+      "blade",
+      "XenoXcalibur",
+      "conventional",
+      "",
+      "XenoXcalibur",
+      true
+    ],
+    [
+      153,
+      "blade",
+      "Yell Kong",
+      "conventional",
+      "",
+      "Yell Kong",
+      true
+    ],
+    [
+      233,
+      "lockChip",
+      "AFC",
+      "modular",
+      "",
+      "AFC",
+      true
+    ],
+    [
+      234,
+      "lockChip",
+      "Bahamut",
+      "modular",
+      "",
+      "Bahamut",
+      true
+    ],
+    [
+      235,
+      "lockChip",
+      "Brachio",
+      "modular",
+      "",
+      "Brachio",
+      true
+    ],
+    [
+      236,
+      "lockChip",
+      "Bucks",
+      "modular",
+      "",
+      "Bucks",
+      true
+    ],
+    [
+      237,
+      "lockChip",
+      "Cerberus",
+      "modular",
+      "",
+      "Cerberus",
+      true
+    ],
+    [
+      238,
+      "lockChip",
+      "Croco",
+      "modular",
+      "",
+      "Croco",
+      true
+    ],
+    [
+      239,
+      "lockChip",
+      "Drake",
+      "modular",
+      "",
+      "Drake",
+      true
+    ],
+    [
+      240,
+      "lockChip",
+      "Dran",
+      "modular",
+      "",
+      "Dran",
+      true
+    ],
+    [
+      241,
+      "lockChip",
+      "Emperor",
+      "modular",
+      "",
+      "Emperor",
+      true
+    ],
+    [
+      242,
+      "lockChip",
+      "Enlil",
+      "modular",
+      "",
+      "Enlil",
+      true
+    ],
+    [
+      243,
+      "lockChip",
+      "Eva",
+      "modular",
+      "",
+      "Eva",
+      true
+    ],
+    [
+      244,
+      "lockChip",
+      "Fox",
+      "modular",
+      "",
+      "Fox",
+      true
+    ],
+    [
+      245,
+      "lockChip",
+      "Hells",
+      "modular",
+      "",
+      "Hells",
+      true
+    ],
+    [
+      246,
+      "lockChip",
+      "Hornet",
+      "modular",
+      "",
+      "Hornet",
+      true
+    ],
+    [
+      247,
+      "lockChip",
+      "Knight",
+      "modular",
+      "",
+      "Knight",
+      true
+    ],
+    [
+      248,
+      "lockChip",
+      "Kraken",
+      "modular",
+      "",
+      "Kraken",
+      true
+    ],
+    [
+      249,
+      "lockChip",
+      "Leon",
+      "modular",
+      "",
+      "Leon",
+      true
+    ],
+    [
+      250,
+      "lockChip",
+      "NFC",
+      "modular",
+      "",
+      "NFC",
+      true
+    ],
+    [
+      251,
+      "lockChip",
+      "Pegasus",
+      "modular",
+      "",
+      "Pegasus",
+      true
+    ],
+    [
+      252,
+      "lockChip",
+      "Perseus",
+      "modular",
+      "",
+      "Perseus",
+      true
+    ],
+    [
+      253,
+      "lockChip",
+      "Phoenix",
+      "modular",
+      "",
+      "Phoenix",
+      true
+    ],
+    [
+      254,
+      "lockChip",
+      "Ragna",
+      "modular",
+      "",
+      "Ragna",
+      true
+    ],
+    [
+      255,
+      "lockChip",
+      "Rhino",
+      "modular",
+      "",
+      "Rhino",
+      true
+    ],
+    [
+      256,
+      "lockChip",
+      "Sol",
+      "modular",
+      "",
+      "Sol",
+      true
+    ],
+    [
+      257,
+      "lockChip",
+      "Tiga",
+      "modular",
+      "",
+      "Tiga",
+      true
+    ],
+    [
+      258,
+      "lockChip",
+      "Unicorn",
+      "modular",
+      "",
+      "Unicorn",
+      true
+    ],
+    [
+      259,
+      "lockChip",
+      "Valkyrie",
+      "modular",
+      "",
+      "Valkyrie",
+      true
+    ],
+    [
+      260,
+      "lockChip",
+      "Whale",
+      "modular",
+      "",
+      "Whale",
+      true
+    ],
+    [
+      261,
+      "lockChip",
+      "Wizard",
+      "modular",
+      "",
+      "Wizard",
+      true
+    ],
+    [
+      262,
+      "lockChip",
+      "Wolf",
+      "modular",
+      "",
+      "Wolf",
+      true
+    ],
+    [
+      263,
+      "overBlade",
+      "Break",
+      "modular",
+      "",
+      "Break",
+      true
+    ],
+    [
+      264,
+      "overBlade",
+      "Flow",
+      "modular",
+      "",
+      "Flow",
+      true
+    ],
+    [
+      265,
+      "overBlade",
+      "Guard",
+      "modular",
+      "",
+      "Guard",
+      true
+    ],
+    [
+      266,
+      "overBlade",
+      "I",
+      "modular",
+      "",
+      "I",
+      true
+    ],
+    [
+      267,
+      "overBlade",
+      "Outer",
+      "modular",
+      "",
+      "Outer",
+      true
+    ],
+    [
+      268,
+      "overBlade",
+      "Peak",
+      "modular",
+      "",
+      "Peak",
+      true
+    ],
+    [
+      269,
+      "overBlade",
+      "Tough",
+      "modular",
+      "",
+      "Tough",
+      true
+    ],
+    [
+      270,
+      "overBlade",
+      "Weight",
+      "modular",
+      "",
+      "Weight",
+      true
+    ],
+    [
+      154,
+      "ratchet",
+      "0-60",
+      "conventional",
+      "",
+      "0-60",
+      true
+    ],
+    [
+      155,
+      "ratchet",
+      "0-70",
+      "conventional",
+      "",
+      "0-70",
+      true
+    ],
+    [
+      156,
+      "ratchet",
+      "0-80",
+      "conventional",
+      "",
+      "0-80",
+      true
+    ],
+    [
+      157,
+      "ratchet",
+      "1-50",
+      "conventional",
+      "",
+      "1-50",
+      true
+    ],
+    [
+      17,
+      "ratchet",
+      "1-60",
+      "conventional",
+      "",
+      "1-60",
+      true
+    ],
+    [
+      158,
+      "ratchet",
+      "1-70",
+      "conventional",
+      "",
+      "1-70",
+      true
+    ],
+    [
+      159,
+      "ratchet",
+      "1-80",
+      "conventional",
+      "",
+      "1-80",
+      true
+    ],
+    [
+      160,
+      "ratchet",
+      "2-60",
+      "conventional",
+      "",
+      "2-60",
+      true
+    ],
+    [
+      161,
+      "ratchet",
+      "2-70",
+      "conventional",
+      "",
+      "2-70",
+      true
+    ],
+    [
+      162,
+      "ratchet",
+      "2-80",
+      "conventional",
+      "",
+      "2-80",
+      true
+    ],
+    [
+      4,
+      "ratchet",
+      "3-60",
+      "conventional",
+      "",
+      "3-60",
+      true
+    ],
+    [
+      163,
+      "ratchet",
+      "3-70",
+      "conventional",
+      "",
+      "3-70",
+      true
+    ],
+    [
+      164,
+      "ratchet",
+      "3-80",
+      "conventional",
+      "",
+      "3-80",
+      true
+    ],
+    [
+      165,
+      "ratchet",
+      "3-85",
+      "unknown",
+      "",
+      "3-85",
+      true
+    ],
+    [
+      166,
+      "ratchet",
+      "4-50",
+      "conventional",
+      "",
+      "4-50",
+      true
+    ],
+    [
+      167,
+      "ratchet",
+      "4-55",
+      "unknown",
+      "",
+      "4-55",
+      true
+    ],
+    [
+      5,
+      "ratchet",
+      "4-60",
+      "conventional",
+      "",
+      "4-60",
+      true
+    ],
+    [
+      168,
+      "ratchet",
+      "4-70",
+      "conventional",
+      "",
+      "4-70",
+      true
+    ],
+    [
+      19,
+      "ratchet",
+      "4-80",
+      "conventional",
+      "",
+      "4-80",
+      true
+    ],
+    [
+      169,
+      "ratchet",
+      "5-50",
+      "conventional",
+      "",
+      "5-50",
+      true
+    ],
+    [
+      170,
+      "ratchet",
+      "5-60",
+      "conventional",
+      "",
+      "5-60",
+      true
+    ],
+    [
+      171,
+      "ratchet",
+      "5-70",
+      "conventional",
+      "",
+      "5-70",
+      true
+    ],
+    [
+      172,
+      "ratchet",
+      "5-80",
+      "conventional",
+      "",
+      "5-80",
+      true
+    ],
+    [
+      173,
+      "ratchet",
+      "6-60",
+      "conventional",
+      "",
+      "6-60",
+      true
+    ],
+    [
+      174,
+      "ratchet",
+      "6-70",
+      "conventional",
+      "",
+      "6-70",
+      true
+    ],
+    [
+      175,
+      "ratchet",
+      "6-80",
+      "conventional",
+      "",
+      "6-80",
+      true
+    ],
+    [
+      176,
+      "ratchet",
+      "7-55",
+      "unknown",
+      "",
+      "7-55",
+      true
+    ],
+    [
+      18,
+      "ratchet",
+      "7-60",
+      "conventional",
+      "",
+      "7-60",
+      true
+    ],
+    [
+      177,
+      "ratchet",
+      "7-70",
+      "conventional",
+      "",
+      "7-70",
+      true
+    ],
+    [
+      178,
+      "ratchet",
+      "7-80",
+      "conventional",
+      "",
+      "7-80",
+      true
+    ],
+    [
+      179,
+      "ratchet",
+      "8-70",
+      "conventional",
+      "",
+      "8-70",
+      true
+    ],
+    [
+      180,
+      "ratchet",
+      "8-80",
+      "conventional",
+      "",
+      "8-80",
+      true
+    ],
+    [
+      6,
+      "ratchet",
+      "9-60",
+      "conventional",
+      "",
+      "9-60",
+      true
+    ],
+    [
+      181,
+      "ratchet",
+      "9-65",
+      "unknown",
+      "",
+      "9-65",
+      true
+    ],
+    [
+      182,
+      "ratchet",
+      "9-70",
+      "conventional",
+      "",
+      "9-70",
+      true
+    ],
+    [
+      183,
+      "ratchet",
+      "9-80",
+      "conventional",
+      "",
+      "9-80",
+      true
+    ],
+    [
+      184,
+      "ratchet",
+      "M-65",
+      "conventional",
+      "",
+      "M-65",
+      true
+    ],
+    [
+      185,
+      "ratchet",
+      "M-85",
+      "unknown",
+      "",
+      "M-85",
+      true
+    ]
+  ],
+  "events": [
+    {
+      "identity": "wbo:130606",
+      "date": "2026-12-06T15:30:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/beyblade-x-sweaty-sundays-901-games-14/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130323",
+      "date": "2026-12-06T13:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/vortex-locals-8-12-06-26/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:129635",
+      "date": "2026-12-06T11:30:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/beyblade-dojo-series10/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130582",
+      "date": "2026-12-06T12:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/boba-beys-trifecta-1/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:129572",
+      "date": "2026-12-05T13:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/bethel-beyblade-battles-2/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130204",
+      "date": "2026-12-05T19:30:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/robust-x-poco-breakpoint-03/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130277",
+      "date": "2026-12-05T13:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/battle-at-the-vfw-4/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130376",
+      "date": "2026-12-05T12:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/crimson-dawn/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130208",
+      "date": "2026-11-29T14:00:00-06:00",
+      "url": "https://worldbeyblade.org/Thread-Rippers-Riot-II--130208",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130394",
+      "date": "2026-11-29T13:30:00-06:00",
+      "url": "https://worldbeyblade.org/Thread-Portland-Trail-Bladers-Tournament-45--130394",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130434",
+      "date": "2026-11-29T15:30:00-06:00",
+      "url": "https://worldbeyblade.org/Thread-Beyblade-X-Sweaty-Sundays-901-Games-13--130434",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130313",
+      "date": "2026-11-22T15:30:00-06:00",
+      "url": "https://worldbeyblade.org/Thread-Beyblade-X-Sweaty-Sundays-901-Games-12--130313",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130352",
+      "date": "2026-11-24T17:30:00-06:00",
+      "url": "https://worldbeyblade.org/Thread-Portland-Trail-Bladers-Tournament-44--130352",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130328",
+      "date": "2026-11-28T09:30:00-06:00",
+      "url": "https://worldbeyblade.org/Thread-LLT-Open-Locals-3v3--130328",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130056",
+      "date": "2026-11-24T17:00:00-06:00",
+      "url": "https://worldbeyblade.org/Thread-Sundown-Showdown-4--130056",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130552",
+      "date": "2026-12-04T16:30:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/drans-den-5/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130288",
+      "date": "2026-11-28T15:00:00-06:00",
+      "url": "https://worldbeyblade.org/Thread-Battle-City-Clash-BCG-2--130288",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130414",
+      "date": "2026-12-06T12:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/buzz-bowl-21/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:129856",
+      "date": "2026-12-06T11:30:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/impulse-events-awaken-saga/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130613",
+      "date": "2026-12-06T08:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/out-the-top-%e2%9c%a6-week-0/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130020",
+      "date": "2026-12-05T12:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/dark-phoenix-cup-banana-games-x-wbo/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130418",
+      "date": "2026-12-05T12:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/off-grounds-showdown-1/",
+      "raw": {}
+    },
+    {
+      "identity": "wbo:130235",
+      "date": "2026-12-05T12:00:00-06:00",
+      "url": "https://worldbeyblade.org/tournaments/a-christmas-miracle-lootys-lair-erie-2026/",
+      "raw": {}
+    },
+    {
+      "identity": "ai-athlete-cup:night-3-1",
+      "date": "2026-12-07T21:00:00-06:00",
+      "url": "https://bblovea.netlify.app/record/",
+      "raw": {
+        "source_event_date": "2026-12-08",
+        "date_precision": "day",
+        "time_placeholder": "12:00 JST for date-only source; actual start time unknown",
+        "organizer_key": "ai-athlete-cup",
+        "report_scope": "winner-only",
+        "historical_rules_caveat": "Current series rules support 3on3; historical bracket/stadium unconfirmed.",
+        "usage_basis": "fixed deck series rules",
+        "normalized_deck": [
+          [
+            "SharkScale",
+            "7-60",
+            "Rush"
+          ],
+          [
+            "Wizard Rod",
+            "9-60",
+            "Free Ball"
+          ],
+          [
+            "Glory Valkyrie",
+            null,
+            "Metal Taper"
+          ]
+        ],
+        "native_part_ids": "locally assigned reviewed mapping, not upstream catalog IDs"
+      }
+    },
+    {
+      "identity": "ai-athlete-cup:night-3-2",
+      "date": "2026-12-07T21:00:00-06:00",
+      "url": "https://bblovea.netlify.app/record/",
+      "raw": {
+        "source_event_date": "2026-12-08",
+        "date_precision": "day",
+        "time_placeholder": "12:00 JST for date-only source; actual start time unknown",
+        "organizer_key": "ai-athlete-cup",
+        "report_scope": "winner-only",
+        "historical_rules_caveat": "Current series rules support 3on3; historical bracket/stadium unconfirmed.",
+        "usage_basis": "fixed deck series rules",
+        "normalized_deck": [
+          [
+            "BulletGriffon",
+            null,
+            "Point"
+          ],
+          [
+            "Glory Valkyrie",
+            null,
+            "Metal Taper"
+          ],
+          [
+            "HellsNether",
+            null,
+            "Bound Spike"
+          ]
+        ],
+        "native_part_ids": "locally assigned reviewed mapping, not upstream catalog IDs"
+      }
+    },
+    {
+      "identity": "ai-athlete-cup:55",
+      "date": "2026-12-04T21:00:00-06:00",
+      "url": "https://bblovea.netlify.app/record/",
+      "raw": {
+        "source_event_date": "2026-12-05",
+        "date_precision": "day",
+        "time_placeholder": "12:00 JST for date-only source; actual start time unknown",
+        "organizer_key": "ai-athlete-cup",
+        "report_scope": "winner-only",
+        "historical_rules_caveat": "Current series rules support 3on3; historical bracket/stadium unconfirmed.",
+        "usage_basis": "register explicitly labels finals deck",
+        "normalized_deck": [
+          [
+            "Wizard Rod",
+            "1-60",
+            "Metal Taper"
+          ],
+          [
+            "HellsScythe (Version 2.0)",
+            "3-60",
+            "Narrow"
+          ],
+          [
+            "Sieg Superion",
+            "7-60",
+            "Kick"
+          ]
+        ],
+        "native_part_ids": "locally assigned reviewed mapping, not upstream catalog IDs"
+      }
+    },
+    {
+      "identity": "ai-athlete-cup:54-1",
+      "date": "2026-11-28T21:00:00-06:00",
+      "url": "https://bblovea.netlify.app/record/",
+      "raw": {
+        "source_event_date": "2026-11-29",
+        "date_precision": "day",
+        "time_placeholder": "12:00 JST for date-only source; actual start time unknown",
+        "organizer_key": "ai-athlete-cup",
+        "report_scope": "winner-only",
+        "historical_rules_caveat": "Current series rules support 3on3; historical bracket/stadium unconfirmed.",
+        "usage_basis": "register explicitly labels finals deck",
+        "normalized_deck": [
+          [
+            "SharkScale",
+            "1-60",
+            "Rush"
+          ],
+          [
+            "MeteorDragoon",
+            "9-60",
+            "Elevate"
+          ],
+          [
+            "Wizard Rod",
+            "3-60",
+            "Ball"
+          ]
+        ],
+        "native_part_ids": "locally assigned reviewed mapping, not upstream catalog IDs"
+      }
+    },
+    {
+      "identity": "ai-athlete-cup:54-2",
+      "date": "2026-11-28T21:00:00-06:00",
+      "url": "https://bblovea.netlify.app/record/",
+      "raw": {
+        "source_event_date": "2026-11-29",
+        "date_precision": "day",
+        "time_placeholder": "12:00 JST for date-only source; actual start time unknown",
+        "organizer_key": "ai-athlete-cup",
+        "report_scope": "winner-only",
+        "historical_rules_caveat": "Current series rules support 3on3; historical bracket/stadium unconfirmed.",
+        "usage_basis": "register explicitly labels finals deck",
+        "normalized_deck": [
+          [
+            "SharkScale",
+            "1-60",
+            "Rush"
+          ],
+          [
+            "Sieg Superion",
+            "9-60",
+            "Narrow"
+          ],
+          [
+            "Wizard Rod",
+            "1-70",
+            "Hexa"
+          ]
+        ],
+        "native_part_ids": "locally assigned reviewed mapping, not upstream catalog IDs"
+      }
+    }
+  ],
+  "eligible_training_entries": [
+    {
+      "parts": [
+        1,
+        6,
+        21
+      ],
+      "events": [
+        "wbo:130376"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        4,
+        8
+      ],
+      "events": [
+        "ai-athlete-cup:54-1"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        4,
+        20
+      ],
+      "events": [
+        "wbo:130552"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        6,
+        8
+      ],
+      "events": [
+        "wbo:129572",
+        "wbo:130414"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        6,
+        20
+      ],
+      "events": [
+        "wbo:130235",
+        "wbo:130313"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        6,
+        22
+      ],
+      "events": [
+        "ai-athlete-cup:night-3-1",
+        "wbo:130208",
+        "wbo:130277",
+        "wbo:130328",
+        "wbo:130394",
+        "wbo:130418"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        6,
+        213
+      ],
+      "events": [
+        "wbo:130204"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        17,
+        8
+      ],
+      "events": [
+        "wbo:130376"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        17,
+        20
+      ],
+      "events": [
+        "wbo:129572",
+        "wbo:129635",
+        "wbo:129856",
+        "wbo:130020",
+        "wbo:130204",
+        "wbo:130208",
+        "wbo:130235",
+        "wbo:130313",
+        "wbo:130394",
+        "wbo:130434",
+        "wbo:130552",
+        "wbo:130582"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        17,
+        21
+      ],
+      "events": [
+        "wbo:130323"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        17,
+        22
+      ],
+      "events": [
+        "wbo:129635",
+        "wbo:130020",
+        "wbo:130056",
+        "wbo:130277",
+        "wbo:130323",
+        "wbo:130352",
+        "wbo:130418",
+        "wbo:130582",
+        "wbo:130613"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        17,
+        212
+      ],
+      "events": [
+        "ai-athlete-cup:55"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        158,
+        20
+      ],
+      "events": [
+        "ai-athlete-cup:54-2"
+      ]
+    },
+    {
+      "parts": [
+        2,
+        170,
+        22
+      ],
+      "events": [
+        "wbo:130352"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        4,
+        21
+      ],
+      "events": [
+        "wbo:130020",
+        "wbo:130208"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        4,
+        22
+      ],
+      "events": [
+        "wbo:130323",
+        "wbo:130394",
+        "wbo:130434"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        4,
+        23
+      ],
+      "events": [
+        "wbo:130235",
+        "wbo:130352"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        4,
+        204
+      ],
+      "events": [
+        "wbo:130394"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        4,
+        213
+      ],
+      "events": [
+        "wbo:129572",
+        "wbo:130204",
+        "wbo:130277",
+        "wbo:130323",
+        "wbo:130376",
+        "wbo:130418",
+        "wbo:130434"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        4,
+        224
+      ],
+      "events": [
+        "wbo:130582"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        6,
+        23
+      ],
+      "events": [
+        "wbo:130376"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        6,
+        213
+      ],
+      "events": [
+        "wbo:130582"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        17,
+        21
+      ],
+      "events": [
+        "ai-athlete-cup:54-1",
+        "ai-athlete-cup:54-2",
+        "wbo:130204",
+        "wbo:130313",
+        "wbo:130414",
+        "wbo:130613"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        17,
+        22
+      ],
+      "events": [
+        "wbo:129572",
+        "wbo:130313"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        17,
+        213
+      ],
+      "events": [
+        "wbo:130277",
+        "wbo:130288",
+        "wbo:130328"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        18,
+        20
+      ],
+      "events": [
+        "wbo:129856"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        18,
+        21
+      ],
+      "events": [
+        "ai-athlete-cup:night-3-1"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        18,
+        23
+      ],
+      "events": [
+        "wbo:130020",
+        "wbo:130582"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        157,
+        22
+      ],
+      "events": [
+        "wbo:130414"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        157,
+        23
+      ],
+      "events": [
+        "wbo:130056"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        157,
+        213
+      ],
+      "events": [
+        "wbo:130056"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        158,
+        23
+      ],
+      "events": [
+        "wbo:129635",
+        "wbo:129856",
+        "wbo:130606"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        158,
+        213
+      ],
+      "events": [
+        "wbo:130208"
+      ]
+    },
+    {
+      "parts": [
+        10,
+        182,
+        22
+      ],
+      "events": [
+        "wbo:129856"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        4,
+        21
+      ],
+      "events": [
+        "wbo:129635"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        4,
+        23
+      ],
+      "events": [
+        "wbo:130582"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        17,
+        21
+      ],
+      "events": [
+        "wbo:130056",
+        "wbo:130418"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        17,
+        24
+      ],
+      "events": [
+        "wbo:130613"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        18,
+        21
+      ],
+      "events": [
+        "wbo:130204"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        157,
+        21
+      ],
+      "events": [
+        "wbo:129572",
+        "wbo:130277",
+        "wbo:130313",
+        "wbo:130418",
+        "wbo:130434",
+        "wbo:130606",
+        "wbo:130613"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        158,
+        23
+      ],
+      "events": [
+        "wbo:130020"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        159,
+        21
+      ],
+      "events": [
+        "wbo:130376"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        159,
+        23
+      ],
+      "events": [
+        "wbo:130208"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        163,
+        21
+      ],
+      "events": [
+        "wbo:130394"
+      ]
+    },
+    {
+      "parts": [
+        12,
+        177,
+        21
+      ],
+      "events": [
+        "wbo:129635"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        4,
+        21
+      ],
+      "events": [
+        "wbo:130418"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        6,
+        24
+      ],
+      "events": [
+        "wbo:130056",
+        "wbo:130313",
+        "wbo:130434"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        6,
+        213
+      ],
+      "events": [
+        "ai-athlete-cup:54-2"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        17,
+        20
+      ],
+      "events": [
+        "wbo:130056",
+        "wbo:130235",
+        "wbo:130288",
+        "wbo:130313"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        17,
+        21
+      ],
+      "events": [
+        "wbo:130352",
+        "wbo:130394"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        17,
+        24
+      ],
+      "events": [
+        "wbo:130434"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        18,
+        24
+      ],
+      "events": [
+        "ai-athlete-cup:55",
+        "wbo:129856"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        18,
+        204
+      ],
+      "events": [
+        "wbo:130613"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        18,
+        205
+      ],
+      "events": [
+        "wbo:130235"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        158,
+        24
+      ],
+      "events": [
+        "wbo:130020"
+      ]
+    },
+    {
+      "parts": [
+        13,
+        182,
+        23
+      ],
+      "events": [
+        "wbo:130552"
+      ]
+    },
+    {
+      "parts": [
+        14,
+        6,
+        192
+      ],
+      "events": [
+        "wbo:129572",
+        "wbo:130020",
+        "wbo:130323"
+      ]
+    },
+    {
+      "parts": [
+        14,
+        170,
+        192
+      ],
+      "events": [
+        "wbo:129856",
+        "wbo:130328",
+        "wbo:130376",
+        "wbo:130434"
+      ]
+    },
+    {
+      "parts": [
+        14,
+        173,
+        192
+      ],
+      "events": [
+        "wbo:130328"
+      ]
+    },
+    {
+      "parts": [
+        15,
+        6,
+        192
+      ],
+      "events": [
+        "ai-athlete-cup:54-1",
+        "wbo:129856",
+        "wbo:130414"
+      ]
+    },
+    {
+      "parts": [
+        15,
+        18,
+        192
+      ],
+      "events": [
+        "wbo:130288"
+      ]
+    },
+    {
+      "parts": [
+        15,
+        18,
+        205
+      ],
+      "events": [
+        "wbo:130020"
+      ]
+    },
+    {
+      "parts": [
+        15,
+        155,
+        205
+      ],
+      "events": [
+        "wbo:130352"
+      ]
+    },
+    {
+      "parts": [
+        15,
+        170,
+        205
+      ],
+      "events": [
+        "wbo:130352"
+      ]
+    },
+    {
+      "parts": [
+        15,
+        171,
+        205
+      ],
+      "events": [
+        "wbo:130394"
+      ]
+    },
+    {
+      "parts": [
+        15,
+        177,
+        205
+      ],
+      "events": [
+        "wbo:130328",
+        "wbo:130582"
+      ]
+    },
+    {
+      "parts": [
+        16,
+        6,
+        22
+      ],
+      "events": [
+        "wbo:130288",
+        "wbo:130376"
+      ]
+    },
+    {
+      "parts": [
+        16,
+        17,
+        22
+      ],
+      "events": [
+        "wbo:130606"
+      ]
+    },
+    {
+      "parts": [
+        16,
+        18,
+        20
+      ],
+      "events": [
+        "wbo:130313"
+      ]
+    },
+    {
+      "parts": [
+        16,
+        182,
+        230
+      ],
+      "events": [
+        "wbo:130208",
+        "wbo:130414"
+      ]
+    },
+    {
+      "parts": [
+        40,
+        176,
+        208
+      ],
+      "events": [
+        "wbo:130552"
+      ]
+    },
+    {
+      "parts": [
+        41,
+        6,
+        21
+      ],
+      "events": [
+        "wbo:129572"
+      ]
+    },
+    {
+      "parts": [
+        41,
+        6,
+        24
+      ],
+      "events": [
+        "wbo:129572"
+      ]
+    },
+    {
+      "parts": [
+        54,
+        6,
+        23
+      ],
+      "events": [
+        "wbo:130328"
+      ]
+    },
+    {
+      "parts": [
+        54,
+        157,
+        23
+      ],
+      "events": [
+        "wbo:130434"
+      ]
+    },
+    {
+      "parts": [
+        68,
+        6,
+        20
+      ],
+      "events": [
+        "wbo:130606"
+      ]
+    },
+    {
+      "parts": [
+        68,
+        6,
+        22
+      ],
+      "events": [
+        "wbo:130606"
+      ]
+    },
+    {
+      "parts": [
+        68,
+        6,
+        208
+      ],
+      "events": [
+        "wbo:130434"
+      ]
+    },
+    {
+      "parts": [
+        71,
+        6,
+        24
+      ],
+      "events": [
+        "wbo:130552"
+      ]
+    },
+    {
+      "parts": [
+        76,
+        4,
+        213
+      ],
+      "events": [
+        "ai-athlete-cup:55"
+      ]
+    },
+    {
+      "parts": [
+        84,
+        4,
+        21
+      ],
+      "events": [
+        "wbo:130277"
+      ]
+    },
+    {
+      "parts": [
+        84,
+        17,
+        21
+      ],
+      "events": [
+        "wbo:130552"
+      ]
+    },
+    {
+      "parts": [
+        84,
+        177,
+        225
+      ],
+      "events": [
+        "wbo:130376"
+      ]
+    },
+    {
+      "parts": [
+        86,
+        6,
+        22
+      ],
+      "events": [
+        "wbo:129856",
+        "wbo:130613"
+      ]
+    },
+    {
+      "parts": [
+        86,
+        17,
+        213
+      ],
+      "events": [
+        "wbo:130606"
+      ]
+    },
+    {
+      "parts": [
+        92,
+        6,
+        23
+      ],
+      "events": [
+        "wbo:130418"
+      ]
+    },
+    {
+      "parts": [
+        92,
+        170,
+        205
+      ],
+      "events": [
+        "wbo:130235"
+      ]
+    },
+    {
+      "parts": [
+        92,
+        170,
+        226
+      ],
+      "events": [
+        "wbo:130056"
+      ]
+    },
+    {
+      "parts": [
+        92,
+        183,
+        23
+      ],
+      "events": [
+        "wbo:130376"
+      ]
+    },
+    {
+      "parts": [
+        100,
+        158,
+        213
+      ],
+      "events": [
+        "wbo:130323"
+      ]
+    },
+    {
+      "parts": [
+        107,
+        4,
+        24
+      ],
+      "events": [
+        "wbo:130414"
+      ]
+    },
+    {
+      "parts": [
+        107,
+        6,
+        21
+      ],
+      "events": [
+        "wbo:130277"
+      ]
+    },
+    {
+      "parts": [
+        107,
+        18,
+        205
+      ],
+      "events": [
+        "wbo:129635"
+      ]
+    },
+    {
+      "parts": [
+        136,
+        173,
+        23
+      ],
+      "events": [
+        "wbo:130606"
+      ]
+    },
+    {
+      "parts": [
+        145,
+        17,
+        23
+      ],
+      "events": [
+        "wbo:130235"
+      ]
+    },
+    {
+      "parts": [
+        151,
+        6,
+        21
+      ],
+      "events": [
+        "wbo:130552"
+      ]
+    },
+    {
+      "parts": [
+        151,
+        6,
+        24
+      ],
+      "events": [
+        "wbo:130582"
+      ]
+    },
+    {
+      "parts": [
+        151,
+        17,
+        21
+      ],
+      "events": [
+        "wbo:130208",
+        "wbo:130414"
+      ]
+    },
+    {
+      "parts": [
+        151,
+        17,
+        213
+      ],
+      "events": [
+        "wbo:130328"
+      ]
+    },
+    {
+      "parts": [
+        151,
+        158,
+        23
+      ],
+      "events": [
+        "wbo:130208"
+      ]
+    }
+  ]
+}

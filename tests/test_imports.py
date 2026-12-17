@@ -145,3 +145,31 @@ def test_local_inventory_retains_quantities_and_unsupported_marker(factory):
         assert first[0]["quantity"] == 2
         assert count(session, PartRecord) == 2
         assert resolve_part(session, "blade", "Integrated").configuration == "integrated"
+
+
+def test_non_wbo_import_is_namespaced_idempotent_and_preserves_catalog(factory, snapshot):
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+    with factory.begin() as session:
+        part = resolve_part(session, "blade", "Test blade 1")
+        part.metadata_json = {"Name": "Test blade 1", "Lifecycle": "available"}
+    snapshot["source"] = "ai-athlete-cup"
+    event = snapshot["events"][0]
+    event["wbo_event_id"] = None
+    event["source_url"] = "https://bblovea.netlify.app/record/"
+    event["configuration_source_url"] = "https://bblovea.netlify.app/"
+    first = import_snapshot(factory, snapshot, allow_synthetic=True)
+    replay = import_snapshot(factory, snapshot, allow_synthetic=True)
+    assert first["events_created"] == 1
+    assert replay["events_created"] == replay["observations_created"] == 0
+    with factory() as session:
+        assert count(session, Event) == 2
+        assert count(session, PartRecord) == 9
+        metadata = resolve_part(session, "blade", "Test blade 1").metadata_json
+        assert metadata["Lifecycle"] == "available"
+        assert load_evidence(session).eligible_events == 2
+
+
+def test_source_namespace_cannot_relabel_non_wbo_as_wbo(factory, snapshot):
+    snapshot["events"][0]["source_url"] = "https://bblovea.netlify.app/record/"
+    with pytest.raises(ValueError, match="namespace"):
+        import_snapshot(factory, snapshot, allow_synthetic=True)

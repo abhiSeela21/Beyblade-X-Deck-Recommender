@@ -24,7 +24,14 @@ def test_reviewed_registry_has_explicit_evidence_for_each_stage():
     path = Path(__file__).resolve().parents[1] / "data" / "verified_stages.json"
     verifications = parse_verifications(json.loads(path.read_text()))
     assert len(verifications) >= 5
-    assert all(v.first_stage_label and v.finals_stage_label for v in verifications.values())
+    for verification in verifications.values():
+        for battle_type, label in (
+            (verification.first_battle_type, verification.first_stage_label),
+            (verification.finals_battle_type, verification.finals_stage_label),
+        ):
+            # A reviewed event may establish only one eligible stage.
+            # Unknown Counter finals must not be invented as verified 3on3.
+            assert bool(label) == (battle_type is not None)
 
 
 @pytest.mark.parametrize("field", ["first_stage_label", "source_url", "event_url", "method"])

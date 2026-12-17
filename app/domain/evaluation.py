@@ -4,8 +4,9 @@ from datetime import UTC, date, datetime
 from random import Random
 from statistics import mean
 
+from app.domain.core_scoring import core_scorers
 from app.domain.models import RULESET, Combo, Evidence, Part, normalize
-from app.domain.ranking import recommend
+from app.domain.ranking import recommend, recommend_diverse
 from app.domain.rules import lineup_errors, supported_inventory
 
 
@@ -19,6 +20,8 @@ def evaluate_holdout(
     random_trials: int = 500,
     seed: int = 0,
     variant_organizers: dict[str, str] | None = None,
+    compare_alternatives: bool = False,
+    compare_core: bool = False,
 ) -> dict:
     if not 1 <= random_trials <= 10_000:
         raise ValueError("Use between 1 and 10,000 random trials.")
@@ -53,7 +56,7 @@ def evaluate_holdout(
         result = recommend(
             parts, quantities, ranking_evidence, RULESET, limit=1, score_combo=score_combo
         )
-        if not result["lineups"]:
+        if result["status"] == "search_limit" or not result["lineups"]:
             raise ValueError(f"Cannot evaluate inventory: {result['status']}. {result['message']}")
         return [tuple(combo["part_ids"]) for combo in result["lineups"][0]["combos"]]
 
@@ -190,6 +193,58 @@ def evaluate_holdout(
                 }
             ),
         }
+    alternatives = {}
+    core_comparison = {}
+    if compare_core:
+        methods = {"current_exact": {"metrics": ranked_metrics, "part_ids": ranked_keys}}
+        reported_keys = {key for key, rows in training.eligible.items() if rows}
+        scorers = core_scorers(training, k=3)
+        for name, scorer in (*scorers.items(), ("exact_reported_control", None)):
+            restricted = name != "blade_bit"
+            result = recommend(
+                parts, quantities, training, RULESET, limit=1, score_combo=scorer,
+                allowed_keys=reported_keys if restricted else None,
+            )
+            keys = [
+                tuple(combo["part_ids"])
+                for deck in result["lineups"] for combo in deck["combos"]
+            ]
+            methods[name] = {
+                "status": result["status"],
+                "metrics": measure(keys) if keys else None,
+                "part_ids": keys,
+                "reported_candidates_only": restricted,
+            }
+        core_comparison = {
+            "core_comparison": {
+                "settings": {
+                    "k": 3,
+                    "counting_unit": "distinct eligible exact-combo/event entry",
+                    "score_denominator": sum(
+                        len({row["event_id"] for row in rows})
+                        for rows in training.eligible.values()
+                    ),
+                    "prior": "blade_bit_share * global_ratchet_share",
+                    "objective": "sum of combo scores; stable ties; shared legal deck search",
+                },
+                "methods": methods,
+            }
+        }
+    if compare_alternatives:
+        for name, builder in (("current", recommend), ("diverse", recommend_diverse)):
+            result = builder(parts, quantities, training, RULESET, limit=3)
+            if result["status"] == "search_limit":
+                raise ValueError("Alternative comparison exceeded its search budget.")
+            keys = [
+                [tuple(combo["part_ids"]) for combo in deck["combos"]] for deck in result["lineups"]
+            ]
+            alternatives[name] = {
+                "lineup_count": len(keys),
+                "per_lineup": [measure(deck) for deck in keys],
+                "union": measure(sorted({key for deck in keys for key in deck})),
+                "distinct_combos_offered": len({key for deck in keys for key in deck}),
+            }
+        alternatives = {"alternative_comparison": alternatives}
     return {
         "ruleset": RULESET.id,
         "cutoff_utc": cutoff.isoformat(),
@@ -205,6 +260,8 @@ def evaluate_holdout(
         "part_popularity_baseline": measure([combo.key for combo in popular_combos]),
         "random_baseline": random_summary,
         **variants,
+        **alternatives,
+        **core_comparison,
     }
 
 

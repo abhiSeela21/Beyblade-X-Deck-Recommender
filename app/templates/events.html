@@ -17,7 +17,7 @@
       <article class="panel event-card">
         <p class="step-label">{{ event.date }} · {{ event.combo_status | replace('_', ' ') | upper }}</p>
         <h2>{{ event.title }}</h2>
-        <a class="source-link" href="{{ event.url }}" target="_blank" rel="noopener noreferrer">Open WBO event source ↗</a>
+        <a class="source-link" href="{{ event.url }}" target="_blank" rel="noopener noreferrer">Open event source ↗</a>
         {% if event.stage_verification %}
           <div class="notice stage-verification">
             <strong>Stage formats verified {{ event.stage_verification.verified_on }}</strong>

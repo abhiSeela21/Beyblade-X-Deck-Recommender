@@ -5,7 +5,7 @@ import pytest
 
 from app.domain.inventory import read_inventory
 from app.domain.models import RULESET, Combo, Evidence, Part, Ruleset
-from app.domain.ranking import recommend
+from app.domain.ranking import recommend, recommend_diverse
 from app.domain.rules import lineup_errors
 
 
@@ -49,6 +49,53 @@ def parts():
         for index, kind in enumerate(("blade", "ratchet", "bit"))
         for offset in range(3)
     ]
+
+
+def test_diverse_alternatives_match_constrained_exhaustive_search(parts):
+    parts = [replace(p, catalog_available=True) for p in parts]
+    quantities = {p.id: 1 for p in parts}
+    groups = [[p for p in parts if p.kind == kind] for kind in ("blade", "ratchet", "bit")]
+    candidates = [Combo(*items) for items in product(*groups)]
+    evidence = Evidence(
+        eligible={
+            c.key: [{"event_id": n} for n in range(1 + i % 7)] for i, c in enumerate(candidates)
+        }
+    )
+    result = recommend_diverse(parts, quantities, evidence, RULESET)
+    assert (
+        result["lineups"][0]
+        == recommend(parts, quantities, evidence, RULESET, limit=1)["lineups"][0]
+    )
+    assert len(result["lineups"]) == 3
+    prior = []
+    valid = [
+        deck
+        for deck in combinations(candidates, 3)
+        if not lineup_errors(list(deck), quantities, RULESET)
+    ]
+    for deck in result["lineups"]:
+        keys = {tuple(c["part_ids"]) for c in deck["combos"]}
+        feasible = [
+            option
+            for option in valid
+            if all(len({c.key for c in option} & previous) <= 1 for previous in prior)
+        ]
+        assert deck["reported_combos"] == 3
+        assert deck["event_support"] == max(
+            sum(len(evidence.eligible[c.key]) for c in option) for option in feasible
+        )
+        prior.append(keys)
+    assert result == recommend_diverse(parts, quantities, evidence, RULESET)
+
+
+def test_diverse_alternatives_do_not_fill_with_unreported_combos(parts):
+    parts = [replace(p, catalog_available=True) for p in parts]
+    quantities = {p.id: 1 for p in parts}
+    evidence = Evidence(
+        eligible={tuple(parts[i * 3 + j].id for i in range(3)): [{"event_id": 1}] for j in range(3)}
+    )
+    assert len(recommend_diverse(parts, quantities, evidence, RULESET)["lineups"]) == 1
+    assert len(recommend_diverse(parts, quantities, Evidence(), RULESET)["lineups"]) == 1
 
 
 def test_inventory_bom_quantities_and_editorial_notes_are_not_evidence():
