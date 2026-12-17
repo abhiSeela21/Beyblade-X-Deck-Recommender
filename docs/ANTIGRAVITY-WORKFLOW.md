@@ -13,7 +13,7 @@ After that slice, investigate reusable sprite sources and record URLs, licenses,
 ## Isolation and file ownership
 
 - Work only in this worktree. Do not switch or reset the main checkout or run `git stash` there.
-- The main checkout has ongoing uncommitted work in `app/domain/assemblies.py`, `app/domain/assembly_ranking.py`, `app/repository.py`, `app/static/app.js`, `tests/browser/`, `tests/conftest.py`, `tests/test_capacity_oracle.py`, `tests/test_simple_ratchets.py`, and `tests/test_simple_web.py`. Do not edit those paths in this branch until ownership is explicitly coordinated.
+- At worktree creation, the main checkout had ongoing work in `app/domain/assemblies.py`, `app/domain/assembly_ranking.py`, `app/repository.py`, `app/static/app.js`, `tests/browser/`, `tests/conftest.py`, `tests/test_capacity_oracle.py`, `tests/test_simple_ratchets.py`, and `tests/test_simple_web.py`. Treat these paths as conflict-prone even if main commits them later. Do not edit them in this branch until ownership is explicitly coordinated.
 - Treat `app/main.py`, `app/templates/index.html`, and `app/static/style.css` as shared integration points. Ask the Codex agent to coordinate before editing them, because another task may reach them while you work. New modules and new tests are available for the first assignment.
 - Do not copy the main checkout's working files into this branch. Integrate later by reviewing commits and cherry-picking or merging after the main agent's work is committed. Resolve conflicts deliberately; never overwrite another agent's changes.
 - Make small logical commits after appropriate tests. Do not push, publish, deploy, or rewrite history without user authorization. Keep `data/local/` private and untracked.
