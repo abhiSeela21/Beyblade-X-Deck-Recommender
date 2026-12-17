@@ -1,3 +1,16 @@
+# December 17: Simple-ratchet application support
+
+Enabled Simple ratchets and ClockMirage through application-only projections of
+the catalog's `Simple` and `SimpleRatchetsOnly` flags. ClockMirage requires a
+confirmed Simple ratchet and ordinary bit; standard ratchets and combined bits
+are rejected. Other supported non-integrated blades can use Simple ratchets.
+Scoring, exact evidence keys and all frozen classifications/evaluations remain
+unchanged. Browser import, quantity persistence and results passed; legacy profile
+exclusion is covered. All 238 project plus 201 untracked oracle checks passed
+(439 total), with PostgreSQL/Chromium and two dependency warnings. Ruff and JS
+syntax passed. The owner's inventory passed a separate live ownership/validation
+acceptance check. [Sources, compatibility and limits](SIMPLE-RATCHETS.md).
+
 # December 17: integrated and CX application support
 
 Added separate verified and preview assembly profiles, complete 2–6-component

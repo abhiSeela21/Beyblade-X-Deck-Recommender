@@ -62,8 +62,10 @@ The application now has separate assembly profiles, not part of those three
 frozen methods: `wbo-x-3on3-assemblies-2026-12-17` and preview
 `wbo-x-assembly-draft-1`. These support complete integrated, CX and CX Expand
 builds with unchanged exact coverage/event-support scoring. Basic lock chips may
-repeat within owned quantities; metal chips may appear once each. Missing
-metadata and Simple-ratchet builds remain unsupported. The original rule IDs,
+repeat within owned quantities; metal chips may appear once each. Simple-ratchet
+builds now use explicit source flags; ClockMirage requires a confirmed Simple
+ratchet and ordinary bit, excluding standard ratchets and combined bits. Missing
+metadata remains unsupported. The original rule IDs,
 frozen domain models and optimizer are unchanged. See `docs/ASSEMBLY-SUPPORT.md`.
 
 The frozen optimizer retains caps of 5,000 candidates and 200,000 nodes. The
@@ -142,8 +144,9 @@ evidence-scoring changes. The certified endpoint path is implemented; sparse
 evidence and ambiguous name ties now use the full exact search when needed.
 Integrated/CX support is also implemented in the application, with a successful
 live owner-inventory acceptance check. Larger inventories and difficult conflicts
-can still hit explicit limits. Further physical compatibility extensions (such
-as Simple ratchets) require their own source verification and tests.
+can still hit explicit limits. Simple-ratchet support is implemented; further
+physical compatibility extensions require their own source verification and tests.
+See `docs/SIMPLE-RATCHETS.md` for the compatibility matrix and sources.
 
 ## Runtime and verification
 
@@ -152,8 +155,8 @@ as Simple ratchets) require their own source verification and tests.
   test schemas. Verify PostgreSQL is running; do not assume old sessions survive.
 - Use `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
 - App was served at `http://127.0.0.1:8000/`; check before asserting availability.
-- Last full regression result: 227 project tests plus 201 untracked local oracle
-  checks passed (428 total), no skips, two dependency warnings,
+- Last full regression result: 238 project tests plus 201 untracked local oracle
+  checks passed (439 total), no skips, two dependency warnings,
   with PostgreSQL and Chromium enabled on December 17, 2026. Ruff lint/format passed.
 - The existing PostgreSQL server was confirmed accepting connections on 55432.
   Sandboxed connection/process checks can hide a running server; inspect status
@@ -163,6 +166,8 @@ as Simple ratchets) require their own source verification and tests.
 - Integrated/CX research: `data/local/INTEGRATED-CX-RESEARCH.md`. Live owner
   acceptance: new `data/local/owner-assembly-check-*.json` reports; do not overwrite
   frozen inventories or historical evaluation artifacts.
+- Simple-ratchet research: `data/local/SIMPLE-RATCHET-RESEARCH.md`. Application
+  classification changes do not change the frozen mapping's `unknown` markers.
 
 ## References and private artifacts
 

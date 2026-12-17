@@ -58,7 +58,7 @@ UTF-8 BOMs, CRLF line endings, and additional columns are supported. Editorial `
 
 Quantities persist in browser storage. CSV import stores catalog names and configuration markers in the local database. It does not store the original file or editorial notes. Browser quantities are matched by typed names so a database rebuild cannot accidentally assign them to unrelated part IDs.
 
-The imported catalog can be searched or filtered to owned parts. The application builds three complete Beys and checks component identities and owned quantities. Basic lock chips may repeat when you own enough copies; metal chips may appear once each. Integrated parts omit the separate ratchet. The verified profile applies WBO part equivalences and excludes Metal Needle. Simple-ratchet builds remain unsupported.
+The imported catalog can be searched or filtered to owned parts. The application builds three complete Beys and checks component identities and owned quantities. Basic lock chips may repeat when you own enough copies; metal chips may appear once each. Integrated parts omit the separate ratchet. The verified profile applies WBO part equivalences and excludes Metal Needle. Simple ratchets are supported; ClockMirage requires a confirmed Simple ratchet and an ordinary bit. [Compatibility and sources](docs/SIMPLE-RATCHETS.md).
 
 ## Capture and import WBO data manually
 

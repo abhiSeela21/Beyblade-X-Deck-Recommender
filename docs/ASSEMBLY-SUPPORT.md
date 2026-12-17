@@ -33,7 +33,8 @@ appear once each, and may coexist. Ratchet-integrated parts consume no invented
 ratchet. Alias, Version 2.0 and Lightning L-Drago equivalences remain in effect.
 
 Missing assembly metadata is rejected. Simple ratchets and Simple-only blades
-such as ClockMirage remain unsupported pending their own compatibility work.
+such as ClockMirage are now supported using explicit compatibility flags.
+[Simple-ratchet rules and sources](SIMPLE-RATCHETS.md).
 Physical authenticity, condition, assembly fit and optional event rules still
 require the event judge; this is a base composition check.
 
