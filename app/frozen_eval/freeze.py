@@ -33,7 +33,7 @@ def sha256(data: bytes) -> str:
 def git_blob(root: Path, path: str) -> bytes:
     try:
         return subprocess.check_output(
-            ["rtk", "proxy", "git", "-C", str(root), "show", f"{REVISION}:{path}"],
+            ["git", "-C", str(root), "show", f"{REVISION}:{path}"],
             stderr=subprocess.DEVNULL,
         )
     except (OSError, subprocess.CalledProcessError) as exc:
