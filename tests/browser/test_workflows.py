@@ -99,3 +99,32 @@ def test_broad_inventory_to_results_with_sparse_evidence(page, browser_app, requ
     top = page.locator(".result-card").first
     top.get_by_text("Eligible event evidence (1)", exact=True).first.click()
     expect(top.get_by_role("link", name=re.compile("Synthetic event")).first).to_be_visible()
+
+
+@pytest.mark.parametrize("browser_app", ["assemblies"], indirect=True)
+def test_mixed_assemblies_import_rank_components_and_persistence(
+    page, browser_app, assembly_snapshot
+):
+    page.goto(browser_app)
+    csv = "Item,Type,Qty\n" + "\n".join(
+        f"{p['name']},{p['kind']},{2 if p['kind'] == 'lockChip' else 1}"
+        for p in assembly_snapshot["parts"]
+    )
+    import_csv(page, csv)
+    expect(page.get_by_role("heading", name="Lock chips", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Over blades", exact=True)).to_be_visible()
+    expect(page.locator("#inventory-warning")).to_be_hidden()
+    page.reload()
+    expect(page.get_by_role("spinbutton", name="Dran quantity", exact=True)).to_have_value("2")
+    page.get_by_role("button", name="Rank my lineups").click()
+    expect(page.locator(".result-card")).to_have_count(3)
+    top = page.locator(".result-card").first
+    expect(top).to_contain_text("3/3 REPORTED")
+    expect(top).to_contain_text("4 total combo-event supports")
+    expect(top).to_contain_text("BulletGriffon")
+    expect(top).to_contain_text("Lock chip: Dran")
+    expect(top).to_contain_text("Over blade: Break")
+    expect(top).to_contain_text("Assist blade: Wheel")
+    expect(top).to_contain_text("Deck composition passed WBO base 3on3 checks")
+    top.get_by_text("Eligible event evidence (2)", exact=True).click()
+    expect(top.get_by_role("link", name=re.compile("Synthetic event")).first).to_be_visible()

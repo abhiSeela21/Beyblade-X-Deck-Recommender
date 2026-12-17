@@ -205,7 +205,7 @@ def test_verified_profile_ranks_and_validates_catalog_backed_lineups(client, fac
     request = {"inventory": imported["inventory"]}
     response = client.post("/recommendations", json=request).json()
     assert response["status"] == "ok"
-    assert response["rules_profile"]["reviewed_on"] == "2026-12-14"
+    assert response["rules_profile"]["reviewed_on"] == "2026-12-17"
     assert response["lineups"][0]["event_support"] == 1
     request["combos"] = [combo["part_ids"] for combo in response["lineups"][0]["combos"]]
     assert client.post("/validate", json=request).json()["legal"] is True

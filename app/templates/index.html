@@ -35,7 +35,7 @@
     <div class="workspace" id="workspace" tabindex="-1">
       <section class="collection panel" aria-labelledby="collection-title">
         <div class="panel-heading"><div><p class="step-label">01 / COLLECTION</p><h2 id="collection-title">Your inventory</h2></div><span id="inventory-count" class="count-badge" role="status">0 parts</span></div>
-        <p class="section-copy">Set quantities for the parts you own. Each lineup uses three distinct blades, ratchets, and bits.</p>
+        <p class="section-copy">Set quantities for the parts you own. Build three complete Beys, including integrated and CX components. Basic lock chips may repeat when you own enough copies.</p>
         <div class="inventory-actions"><button type="button" id="load-sample" class="button secondary">Load sample</button><button type="button" id="import-csv" class="button secondary">Import CSV <span aria-hidden="true">↑</span></button><button type="button" id="clear-inventory" class="text-button">Clear</button><input id="csv-file" type="file" accept=".csv,text/csv" hidden></div>
         <p class="small-note">CSV columns: Item, Type, Qty. Saved in this browser.</p>
         <p id="inventory-feedback" class="notice" role="status" hidden></p>
@@ -46,7 +46,7 @@
 
       <section class="results-area" aria-labelledby="results-title">
         <div class="panel builder-panel">
-          <div class="panel-heading"><div><p class="step-label">02 / LINEUPS</p><h2 id="results-title">Find your next three</h2></div><span class="profile-badge">CONVENTIONAL X</span></div>
+          <div class="panel-heading"><div><p class="step-label">02 / LINEUPS</p><h2 id="results-title">Find your next three</h2></div><span class="profile-badge">BEYBLADE X</span></div>
           <div class="rule-notice"><span aria-hidden="true">!</span><div><strong>{{ rules.name }}</strong><p>{{ rules.note }}</p><a href="{{ rules.source_url }}" target="_blank" rel="noopener noreferrer">WBO rulebook · reviewed {{ rules.reviewed_on }} ↗</a></div></div>
           <form id="build-form"><label class="preview-consent"><input type="checkbox" id="preview-consent"><span>Use draft preview for parts without a catalog match</span></label><button class="button primary" type="submit" id="build-button" disabled>Loading catalog…</button></form>
         </div>

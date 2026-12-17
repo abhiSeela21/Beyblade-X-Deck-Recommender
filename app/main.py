@@ -1,6 +1,6 @@
 import logging
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Annotated
 
@@ -14,23 +14,41 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import Event, ImportRun, RecommendationRecord, make_session_factory
+from app.domain.assemblies import (
+    ASSEMBLY_DRAFT_RULESET,
+    ASSEMBLY_RULESET,
+    Build,
+    deck_errors,
+    part_issue,
+)
+from app.domain.assembly_ranking import recommend_assemblies
 from app.domain.capacity import recommend_capacity
 from app.domain.inventory import read_inventory
 from app.domain.models import DRAFT_RULESET, RULESET, Combo, RecommendationRequest
 from app.domain.rules import lineup_errors, unsupported_part
 from app.repository import (
+    application_parts,
     event_dict,
     event_observations,
     import_inventory,
     load_evidence,
-    parts_list,
     resolve_part,
 )
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT.parent / "data" / "sample_inventory.csv"
 logger = logging.getLogger(__name__)
-RULESETS = {rules.id: rules for rules in (RULESET, DRAFT_RULESET)}
+RULESETS = {
+    rules.id: rules for rules in (RULESET, DRAFT_RULESET, ASSEMBLY_RULESET, ASSEMBLY_DRAFT_RULESET)
+}
+
+
+class AppRecommendationRequest(RecommendationRequest):
+    ruleset: str = ASSEMBLY_RULESET.id
+
+
+def public_part(part):
+    return {**asdict(part), "assembly_supported": part_issue(part, DRAFT_RULESET) is None}
 
 
 class CsvRequest(BaseModel):
@@ -43,7 +61,7 @@ class ExplainRequest(BaseModel):
     recommendation_id: str = Field(min_length=1, max_length=40)
 
 
-class ValidateRequest(RecommendationRequest):
+class ValidateRequest(AppRecommendationRequest):
     combos: list[list[int]] = Field(min_length=3, max_length=3)
 
 
@@ -78,12 +96,15 @@ def create_app(factory=None) -> FastAPI:
         return templates.TemplateResponse(
             request=request,
             name="index.html",
-            context={"rules": asdict(RULESET), "draft_rules": asdict(DRAFT_RULESET)},
+            context={
+                "rules": asdict(ASSEMBLY_RULESET),
+                "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
+            },
         )
 
     @app.get("/parts")
     def get_parts(session: DbSession):
-        return {"parts": [asdict(part) for part in parts_list(session)]}
+        return {"parts": [public_part(part) for part in application_parts(session)]}
 
     @app.get("/evidence")
     def get_evidence(session: DbSession):
@@ -122,12 +143,12 @@ def create_app(factory=None) -> FastAPI:
             raise HTTPException(422, str(exc)) from exc
         return {
             "inventory": inventory,
-            "parts": [asdict(part) for part in parts_list(session)],
+            "parts": [public_part(part) for part in application_parts(session)],
             "note": "Inventory labels and notes do not count as tournament evidence.",
         }
 
     def inventory_input(payload: RecommendationRequest, session: Session):
-        all_parts = parts_list(session)
+        all_parts = application_parts(session)
         known = {part.id for part in all_parts}
         ids = [entry.part_id for entry in payload.inventory]
         if len(set(ids)) != len(ids):
@@ -137,9 +158,8 @@ def create_app(factory=None) -> FastAPI:
         return all_parts, {entry.part_id: entry.quantity for entry in payload.inventory}
 
     @app.post("/recommendations")
-    def recommendations(payload: RecommendationRequest, session: DbSession):
+    def recommendations(payload: AppRecommendationRequest, session: DbSession):
         all_parts, quantities = inventory_input(payload, session)
-        evidence = load_evidence(session)
         rules = RULESETS.get(payload.ruleset)
         if rules is None:
             return {
@@ -148,9 +168,10 @@ def create_app(factory=None) -> FastAPI:
                 "message": "That ruleset is not supported.",
                 "warnings": [],
             }
-        result = recommend_capacity(
-            all_parts, quantities, evidence, rules, preview=payload.allow_provisional
-        )
+        extended = rules.id in {ASSEMBLY_RULESET.id, ASSEMBLY_DRAFT_RULESET.id}
+        evidence = load_evidence(session, include_assemblies=extended)
+        method = recommend_assemblies if extended else recommend_capacity
+        result = method(all_parts, quantities, evidence, rules, preview=payload.allow_provisional)
         result["rules_profile"] = asdict(rules)
         result["evidence"] = {
             "eligible_events": evidence.eligible_events,
@@ -217,13 +238,29 @@ def create_app(factory=None) -> FastAPI:
             }
         lookup = {part.id: part for part in all_parts}
         combos = []
+        extended = rules.id in {ASSEMBLY_RULESET.id, ASSEMBLY_DRAFT_RULESET.id}
         for ids in payload.combos:
-            if len(ids) != 3 or any(part_id not in lookup for part_id in ids):
-                raise HTTPException(422, "Each combo needs known blade, ratchet, and bit IDs.")
-            combos.append(Combo(*(lookup[part_id] for part_id in ids)))
-        errors = lineup_errors(combos, quantities, rules, preview=payload.allow_provisional)
+            if not 2 <= len(ids) <= 6 or any(part_id not in lookup for part_id in ids):
+                raise HTTPException(422, "Each build needs 2–6 known physical component IDs.")
+            try:
+                if extended:
+                    combos.append(Build(tuple(lookup[part_id] for part_id in ids)))
+                else:
+                    if len(ids) != 3:
+                        raise ValueError("This legacy profile requires three-part builds.")
+                    combos.append(Combo(*(lookup[part_id] for part_id in ids)))
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        validator = deck_errors if extended else lineup_errors
+        errors = validator(combos, quantities, rules, preview=payload.allow_provisional)
         unsupported = rules.verified and any(
-            unsupported_part(part, rules) for combo in combos for part in combo.parts
+            (
+                part_issue(part, replace(rules, banned_parts=()))
+                if extended
+                else unsupported_part(part, rules)
+            )
+            for combo in combos
+            for part in combo.parts
         )
         status = "provisional"
         if rules.verified:

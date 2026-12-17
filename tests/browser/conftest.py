@@ -24,6 +24,9 @@ if LOCAL_BROWSERS.exists():
 
 @pytest.fixture
 def browser_app(tmp_path, snapshot, request):
+    assemblies = getattr(request, "param", "") == "assemblies"
+    if assemblies:
+        snapshot = request.getfixturevalue("assembly_snapshot")
     broad = getattr(request, "param", "") in {"broad", "broad_sparse"}
     if broad:
         snapshot = request.getfixturevalue("broad_snapshot")
@@ -37,16 +40,17 @@ def browser_app(tmp_path, snapshot, request):
     with factory.begin() as session:
         import_inventory(session, read_inventory(SAMPLE.read_text()))
     for part in snapshot["parts"]:
-        part["raw"] = {"Name": part["name"], "Lifecycle": "available"}
+        part.setdefault("raw", {}).update({"Name": part["name"], "Lifecycle": "available"})
     template = snapshot["events"][0]["observations"][0]
-    snapshot["events"][0]["observations"] = [
-        {
-            **template,
-            "source_row_id": str(number),
-            "parts": {kind: number for kind in ("blade", "ratchet", "bit")},
-        }
-        for number in range(1, (len(snapshot["events"][0]["observations"]) if broad else 3) + 1)
-    ]
+    if not assemblies:
+        snapshot["events"][0]["observations"] = [
+            {
+                **template,
+                "source_row_id": str(number),
+                "parts": {kind: number for kind in ("blade", "ratchet", "bit")},
+            }
+            for number in range(1, (len(snapshot["events"][0]["observations"]) if broad else 3) + 1)
+        ]
     import_snapshot(factory, snapshot, allow_synthetic=True)
     server = uvicorn.Server(uvicorn.Config(create_app(factory), log_level="error"))
     # Bind before starting the thread so another process cannot steal the selected port.

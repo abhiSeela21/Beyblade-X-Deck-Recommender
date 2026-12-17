@@ -85,10 +85,10 @@ function restoreInventory() {
 function updateCount() {
   const count = [...quantities.values()].reduce((sum, amount) => sum + amount, 0);
   $("inventory-count").textContent = `${count} ${count === 1 ? "part" : "parts"}`;
-  const unsupported = parts.filter((part) => quantities.get(part.id) > 0 && part.configuration !== "conventional");
+  const unsupported = parts.filter((part) => quantities.get(part.id) > 0 && !part.assembly_supported);
   $("inventory-warning").hidden = unsupported.length === 0;
   $("inventory-warning").textContent = unsupported.length
-    ? `Excluded from lineups: ${unsupported.map((part) => part.name).join(", ")}. Their component configurations are not supported yet.` : "";
+    ? `Excluded from lineups: ${unsupported.map((part) => part.name).join(", ")}. Their assembly metadata is unsupported or incomplete.` : "";
 }
 
 function renderCatalog() {
@@ -114,7 +114,7 @@ function renderCatalog() {
       const amount = quantities.get(part.id) || 0;
       const row = element("div", `part-row${amount > 0 ? " owned" : ""}`);
       const name = element("div", "part-name", part.name);
-      if (part.configuration !== "conventional") name.append(element("small", "", `${part.configuration} · unsupported`));
+      if (part.configuration !== "conventional") name.append(element("small", "", `${part.configuration}${part.assembly_supported ? "" : " · unsupported"}`));
       const stepper = element("div", "quantity");
       const minus = element("button", "", "−");
       const plus = element("button", "", "+");
@@ -233,6 +233,10 @@ function renderResults(data) {
       const title = element("div", "combo-title");
       title.append(element("span", "combo-index", String(comboIndex + 1).padStart(2, "0")), element("h4", "", combo.label));
       row.append(title);
+      if (combo.components) {
+        const roles = { blade: "Blade", ratchet: "Ratchet", bit: "Bit", lockChip: "Lock chip", overBlade: "Over blade", assistBlade: "Assist blade" };
+        row.append(element("p", "small-note", combo.components.map((part) => `${roles[part.role]}: ${part.name}`).join(" · ")));
+      }
       row.append(element("span", `evidence-tag${combo.event_support ? " reported" : ""}`, combo.event_support
         ? `${combo.event_support} / ${data.evidence.eligible_events} eligible events`
         : "NO REPORTS IN ELIGIBLE IMPORTED DATA"));

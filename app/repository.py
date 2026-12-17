@@ -1,11 +1,13 @@
 """Typed catalog identities and auditable, distinct-event evidence retrieval."""
 
 from collections import Counter, defaultdict
+from dataclasses import asdict
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import Alias, Component, Event, ImportRun, Observation, PartRecord, SourcePart
+from app.domain.assemblies import ROLES, AssemblyPart
 from app.domain.inventory import InventoryRow
 from app.domain.models import Evidence, Part, normalize
 
@@ -141,6 +143,32 @@ def event_dict(event: Event) -> dict:
     }
 
 
+def application_parts(session: Session) -> list[AssemblyPart]:
+    """Add source-backed assembly metadata without changing frozen Part contracts."""
+    from app.wbo.mapping import configuration
+
+    records = {p.id: p for p in session.scalars(select(PartRecord))}
+    result = []
+    for part in parts_list(session):
+        raw = records[part.id].metadata_json if part.catalog_name is not None else {}
+        fields = asdict(part)
+        # Older/synthetic conventional rows may lack the assembly metadata fields.
+        if any(key in raw for key in ("System", "RatchetIntegrated", "Combined", "Simple")):
+            fields["configuration"] = configuration(part.kind, raw)
+        if part.kind in {"lockChip", "overBlade", "assistBlade"}:
+            fields["configuration"] = "modular"
+        result.append(
+            AssemblyPart(
+                **fields,
+                system=raw.get("System", ""),
+                lock_chip_class=raw.get("LockChipClass", ""),
+                ratchet_integrated=raw.get("RatchetIntegrated"),
+                combined=raw.get("Combined"),
+            )
+        )
+    return result
+
+
 def observation_eligible(event: Event, observation: Observation) -> bool:
     return bool(event.configuration_source_url) and (
         (observation.first and event.first_battle_type == 1)
@@ -174,7 +202,7 @@ def event_observations(session: Session, event: Event) -> list[dict]:
     return result
 
 
-def load_evidence(session: Session) -> Evidence:
+def load_evidence(session: Session, *, include_assemblies: bool = False) -> Evidence:
     evidence = Evidence()
     components: dict[int, dict[str, int]] = defaultdict(dict)
     for row in session.scalars(select(Component)):
@@ -199,9 +227,18 @@ def load_evidence(session: Session) -> Evidence:
                 eligible_events.add(event.id)
                 dates.append(event.occurred_at.isoformat())
             # Modular observations remain stored, but cannot be matched to 3-part combos.
-            if set(roles) != {"blade", "ratchet", "bit"}:
+            layouts = [{"blade", "ratchet", "bit"}]
+            if include_assemblies:
+                layouts += [
+                    {"blade", "bit"},
+                    {"blade", "lockChip", "assistBlade", "ratchet", "bit"},
+                    {"blade", "lockChip", "overBlade", "assistBlade", "ratchet", "bit"},
+                    {"blade", "lockChip", "assistBlade", "bit"},
+                    {"blade", "lockChip", "overBlade", "assistBlade", "bit"},
+                ]
+            if set(roles) not in layouts:
                 continue
-            key = tuple(roles[role] for role in ("blade", "ratchet", "bit"))
+            key = tuple(roles[role] for role in ROLES if role in roles)
             if stage_confirmed:
                 eligible[key][event.id] = event_dict(event)
             else:

@@ -28,16 +28,34 @@ def read_inventory(text: str) -> list[InventoryRow]:
             raise ValueError("Inventory supports at most 300 rows.")
         name = (row.get("Item") or "").strip()
         category = (row.get("Type") or "").strip().casefold()
-        kind = next((k for k in ("blade", "ratchet", "bit") if category.startswith(k)), None)
+        typed = normalize(category.split("(")[0])
+        kind = {
+            "lockchip": "lockChip",
+            "overblade": "overBlade",
+            "assistblade": "assistBlade",
+            "mainblade": "blade",
+            "metalblade": "blade",
+        }.get(typed)
+        kind = kind or next(
+            (k for k in ("blade", "ratchet", "bit") if category.startswith(k)), None
+        )
         if kind is None:
-            raise ValueError(f"Row {number}: unsupported part type; use Blade, Ratchet, or Bit.")
+            raise ValueError(
+                f"Row {number}: unsupported part type; use Blade, Ratchet, Bit, "
+                "Lock Chip, Main Blade, Metal Blade, Over Blade or Assist Blade."
+            )
+        configuration = "conventional"
+        if kind in {"lockChip", "overBlade", "assistBlade"} or typed in {"mainblade", "metalblade"}:
+            configuration = "modular"
+        elif "built-in" in category or "combined" in category:
+            configuration = "combined" if kind == "bit" else "integrated"
         try:
             quantity = int(row.get("Qty") or "")
             entry = InventoryRow(
                 name=name,
                 kind=kind,
                 quantity=quantity,
-                configuration="integrated" if "built-in" in category else "conventional",
+                configuration=configuration,
             )
         except ValueError as exc:
             raise ValueError(

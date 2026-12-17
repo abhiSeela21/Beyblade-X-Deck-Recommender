@@ -1,5 +1,6 @@
 """Bounded exact search over the complete supported Cartesian candidate space."""
 
+from collections import Counter
 from itertools import product
 
 from app.domain.models import Combo, Evidence, Part, Ruleset
@@ -32,17 +33,54 @@ def search_large(
             "status": "search_limit",
             "message": "Search supports up to 250,000 candidate combos. Reduce the inventory.",
         }
+    candidates = [Combo(*items) for items in product(*groups)]
+    return search_candidates(
+        candidates,
+        quantities,
+        evidence,
+        rules,
+        preview=preview,
+        limit=limit,
+        max_nodes=max_nodes,
+        warnings=warnings,
+    )
+
+
+def search_candidates(
+    candidates,
+    quantities,
+    evidence,
+    rules,
+    *,
+    preview,
+    limit,
+    max_nodes,
+    warnings,
+    validate=lineup_errors,
+):
+    """Same objective and stable exact traversal, with physical quantity accounting."""
+    count = len(candidates)
+    base = {
+        "ruleset": rules.id,
+        "rules_verified": rules.verified,
+        "lineups": [],
+        "warnings": warnings,
+        "candidate_count": count,
+    }
     supports = {
         key: len({row["event_id"] for row in rows}) for key, rows in evidence.eligible.items()
     }
-    candidates = [Combo(*items) for items in product(*groups)]
     # Python's stable sort retains product/input order for identical normalized names,
     # exactly as in the frozen unrestricted optimizer.
     candidates.sort(
         key=lambda c: (-bool(supports.get(c.key, 0)), -supports.get(c.key, 0), c.sort_key)
     )
     scores = [(int(bool(supports.get(c.key, 0))), supports.get(c.key, 0)) for c in candidates]
-    masks = [frozenset(p.identity for p in c.parts) for c in candidates]
+    masks = [
+        getattr(c, "exclusive_identities", frozenset(p.identity for p in c.parts))
+        for c in candidates
+    ]
+    amounts = [Counter(p.id for p in c.parts) for c in candidates]
     winners = []
     work = 0
 
@@ -52,11 +90,16 @@ def search_large(
         if work > max_nodes:
             raise OverflowError
 
-    def search(start, selected, used, score):
+    def compatible(index, used, consumed):
+        return used.isdisjoint(masks[index]) and all(
+            consumed[pid] + count <= quantities.get(pid, 0) for pid, count in amounts[index].items()
+        )
+
+    def search(start, selected, used, consumed, score):
         tick()
         needed = 3 - len(selected)
         if not needed:
-            if not lineup_errors(selected, quantities, rules, preview=preview):
+            if not validate(selected, quantities, rules, preview=preview):
                 winners.append((score, selected))
                 winners.sort(key=lambda row: (-row[0][0], -row[0][1]))
                 del winners[limit:]
@@ -66,7 +109,7 @@ def search_large(
         best = []
         for index in range(start, len(candidates)):
             tick()
-            if used.isdisjoint(masks[index]):
+            if compatible(index, used, consumed):
                 best.append(scores[index])
                 if len(best) == needed:
                     break
@@ -84,17 +127,18 @@ def search_large(
             # scores lose the original depth-first traversal tie break.
             if len(winners) == limit and optimistic <= winners[-1][0]:
                 break
-            if used.isdisjoint(masks[index]):
+            if compatible(index, used, consumed):
                 value = scores[index]
                 search(
                     index + 1,
                     [*selected, candidates[index]],
                     used | masks[index],
+                    consumed + amounts[index],
                     (score[0] + value[0], score[1] + value[1]),
                 )
 
     try:
-        search(0, [], frozenset(), (0, 0))
+        search(0, [], frozenset(), Counter(), (0, 0))
     except OverflowError:
         return {
             **base,
@@ -117,6 +161,7 @@ def search_large(
                         "evidence_status": "reported"
                         if supports.get(c.key, 0)
                         else "unreported_in_scope",
+                        **({"components": c.components} if hasattr(c, "components") else {}),
                     }
                     for c in combos
                 ],
@@ -128,8 +173,12 @@ def search_large(
         if decks
         else "insufficient_inventory",
         "lineups": decks,
-        "message": "Ranked by reported-combo coverage, then distinct-event support. "
-        "Equal scores use a stable ordering; they do not imply a performance difference.",
+        "message": (
+            "Ranked by reported-combo coverage, then distinct-event support. "
+            "Equal scores use a stable ordering; they do not imply a performance difference."
+            if decks
+            else "No legal three-Bey deck can be built from the supported owned components."
+        ),
         "search_space": {
             "strategy": "exact_full_candidates",
             "full_candidates": count,

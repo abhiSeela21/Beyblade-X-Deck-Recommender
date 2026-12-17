@@ -1,5 +1,6 @@
 import os
 import uuid
+from copy import deepcopy
 
 import pytest
 from sqlalchemy import create_engine, event, text
@@ -49,6 +50,52 @@ def factory(request):
         with admin.begin() as conn:
             conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         admin.dispose()
+
+
+@pytest.fixture
+def assembly_snapshot(snapshot):
+    """Synthetic mixed constructions with metadata matching WBO field semantics."""
+
+    def entry(kind, pid, name, config="conventional", **raw):
+        return {
+            "kind": kind,
+            "external_id": pid,
+            "name": name,
+            "configuration": config,
+            "raw": {"Name": name, "Lifecycle": "available", **raw},
+        }
+
+    snapshot["parts"] = [
+        entry("blade", 1, "Test blade 1", System="BX", RatchetIntegrated=False),
+        entry("blade", 2, "BulletGriffon", "integrated", System="UXE", RatchetIntegrated=True),
+        entry("blade", 3, "Brave", "modular", System="CX", RatchetIntegrated=False),
+        entry("blade", 4, "Blitz", "modular", System="CXE", RatchetIntegrated=False),
+        *[entry("ratchet", i, f"Test ratchet {i}", Simple=False) for i in range(1, 4)],
+        *[entry("bit", i, f"Test bit {i}", Combined=False) for i in range(1, 4)],
+        entry("bit", 4, "Operate", "combined", Combined=True),
+        entry("lockChip", 1, "Dran", "modular", LockChipClass="standard"),
+        entry("lockChip", 2, "Emperor", "modular", LockChipClass="metal"),
+        entry("assistBlade", 1, "Slash", "modular"),
+        entry("assistBlade", 2, "Wheel", "modular"),
+        entry("overBlade", 1, "Break", "modular"),
+    ]
+    layouts = [
+        {"blade": 1, "ratchet": 1, "bit": 1},
+        {"blade": 2, "bit": 2},
+        {"blade": 3, "lockChip": 1, "assistBlade": 1, "ratchet": 2, "bit": 3},
+        {"blade": 4, "lockChip": 1, "overBlade": 1, "assistBlade": 2, "ratchet": 3, "bit": 1},
+    ]
+    first = snapshot["events"][0]
+    template = first["observations"][0]
+    first["observations"] = [
+        {**template, "source_row_id": str(i), "parts": layout}
+        for i, layout in enumerate(layouts, 1)
+    ]
+    second = deepcopy(first)
+    second.update(local_id="assembly-second", wbo_event_id=101)
+    second["observations"] = [deepcopy(first["observations"][-1])]
+    snapshot["events"].append(second)
+    return snapshot
 
 
 @pytest.fixture

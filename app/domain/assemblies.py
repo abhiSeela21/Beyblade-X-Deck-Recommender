@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from itertools import product
 
-from app.domain.models import RULESET, Part, Ruleset, normalize
+from app.domain.models import DRAFT_RULESET, RULESET, Part, Ruleset, normalize
 
 ROLES = ("blade", "lockChip", "overBlade", "assistBlade", "ratchet", "bit")
 ASSEMBLY_RULESET = replace(
@@ -14,6 +14,13 @@ ASSEMBLY_RULESET = replace(
     reviewed_on="2026-12-17",
     note="Checks catalog-backed assembly and base deck composition. Physical condition, "
     "authenticity and optional event rules still require the event judge.",
+)
+ASSEMBLY_DRAFT_RULESET = replace(
+    DRAFT_RULESET,
+    id="wbo-x-assembly-draft-1",
+    name="WBO X 3on3 · assembly preview (draft)",
+    note="Preview checks supported assemblies and owned quantities. "
+    "It is not a WBO legality certification.",
 )
 
 
@@ -169,6 +176,10 @@ def candidate_builds(parts: list[Part], quantities: dict[int, int], rules: Rules
     bits = [p for p in groups["bit"] if p.configuration == "conventional"]
     combined = [p for p in groups["bit"] if p.configuration == "combined"]
     for blade in groups["blade"]:
+        if blade.configuration == "integrated" and not bits:
+            continue
+        if blade.configuration != "integrated" and not (groups["ratchet"] and bits or combined):
+            continue
         head_groups = [[blade]]
         if blade.configuration == "modular":
             head_groups.append(groups["lockChip"])
