@@ -48,8 +48,10 @@ def recommend(
         ]
     else:
         candidates = None
-    candidate_count = len(candidates) if candidates is not None else (
-        len(groups[0]) * len(groups[1]) * len(groups[2])
+    candidate_count = (
+        len(candidates)
+        if candidates is not None
+        else (len(groups[0]) * len(groups[1]) * len(groups[2]))
     )
     if candidate_count > 5000:
         return {
@@ -148,9 +150,11 @@ def recommend(
     status = "ok" if rules.verified else "provisional"
     if not decks and allowed_keys is not None:
         return {
-            **base, "status": "insufficient_evidence",
+            **base,
+            "status": "insufficient_evidence",
             "message": "No legal three-combo deck exists in the allowed evidence candidates.",
-            "warnings": warnings, "candidate_count": len(candidates),
+            "warnings": warnings,
+            "candidate_count": len(candidates),
         }
     return {
         **base,

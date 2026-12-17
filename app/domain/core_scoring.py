@@ -14,10 +14,7 @@ def core_scorers(training: Evidence, *, k: int = 3):
     """
     if type(k) is not int or k <= 0:
         raise ValueError("Blend k must be a positive integer.")
-    exact = {
-        key: {row["event_id"] for row in rows}
-        for key, rows in training.eligible.items()
-    }
+    exact = {key: {row["event_id"] for row in rows} for key, rows in training.eligible.items()}
     cores, ratchets = {}, {}
     for (blade, _, bit), events in exact.items():
         cores[(blade, bit)] = cores.get((blade, bit), 0) + len(events)

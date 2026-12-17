@@ -202,12 +202,16 @@ def evaluate_holdout(
         for name, scorer in (*scorers.items(), ("exact_reported_control", None)):
             restricted = name != "blade_bit"
             result = recommend(
-                parts, quantities, training, RULESET, limit=1, score_combo=scorer,
+                parts,
+                quantities,
+                training,
+                RULESET,
+                limit=1,
+                score_combo=scorer,
                 allowed_keys=reported_keys if restricted else None,
             )
             keys = [
-                tuple(combo["part_ids"])
-                for deck in result["lineups"] for combo in deck["combos"]
+                tuple(combo["part_ids"]) for deck in result["lineups"] for combo in deck["combos"]
             ]
             methods[name] = {
                 "status": result["status"],
