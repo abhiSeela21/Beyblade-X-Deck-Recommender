@@ -224,12 +224,16 @@ def test_verified_profile_ranks_and_validates_catalog_backed_lineups(client, fac
     assert unknown["legal"] is None
 
 
-@pytest.mark.parametrize("complete", [True, False])
+@pytest.mark.parametrize("report_count", [0, 1, 2, 3, 4])
 def test_broad_inventory_import_rank_save_explain_and_validate(
-    client, factory, broad_snapshot, complete
+    client, factory, broad_snapshot, report_count
 ):
-    if not complete:
-        broad_snapshot["events"][0]["observations"].pop()
+    complete = report_count == 4
+    broad_snapshot["events"][0]["observations"] = broad_snapshot["events"][0]["observations"][
+        :report_count
+    ]
+    if not report_count:
+        broad_snapshot["events"][0]["combo_status"] = "absent"
     import_snapshot(factory, broad_snapshot, allow_synthetic=True)
     csv_text = "Item,Type,Qty\n" + "\n".join(
         f"{part['name']},{part['kind'].title()},1" for part in broad_snapshot["parts"]
@@ -247,21 +251,18 @@ def test_broad_inventory_import_rank_save_explain_and_validate(
         "/recommendations/explain", json={"recommendation_id": result["recommendation_id"]}
     ).json()
     if not complete:
-        assert result["status"] == "search_limit"
-        assert result["lineups"] == []
-        assert "search_space" not in result
-        assert explanation["text"] == result["message"]
-        assert explanation["citations"] == []
-        return
+        assert result["search_space"]["strategy"] == "exact_full_candidates"
+        assert [deck["reported_combos"] for deck in result["lineups"]] == (
+            [3, 2, 2] if report_count == 3 else [report_count] * 3
+        )
     assert result["status"] == "ok"
     assert result["candidate_count"] == 5832
-    assert result["search_space"]["searched_candidates"] == 4
+    assert result["search_space"]["searched_candidates"] == (4 if complete else 5832)
     assert len(result["lineups"]) == 3
-    assert "3 total combo-event supports" in explanation["text"]
-    assert len(explanation["citations"]) == 1
+    assert f"{min(report_count, 3)} total combo-event supports" in explanation["text"]
+    assert len(explanation["citations"]) == int(report_count > 0)
     for deck in result["lineups"]:
-        assert deck["reported_combos"] == 3
-        assert deck["event_support"] == 3
+        assert deck["reported_combos"] == deck["event_support"]
         validated = client.post(
             "/validate",
             json={"inventory": inventory, "combos": [c["part_ids"] for c in deck["combos"]]},

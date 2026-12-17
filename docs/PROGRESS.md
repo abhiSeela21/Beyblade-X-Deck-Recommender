@@ -1,3 +1,20 @@
+# December 17: full exact search with sparse evidence
+
+Extended application capacity search to the complete supported Cartesian space
+when the reported-candidate certificate cannot fill the requested results.
+Coverage/event-support scoring and stable ties are unchanged; the frozen
+evaluation optimizer is untouched. Full search has a 250,000-candidate ceiling
+and a 200,000-work-unit budget, returning no partial decks on exhaustion.
+
+The synthetic public catalog with zero evidence returned three unreported decks
+over 183,612 candidates in about 0.9 seconds. Independent exhaustive enumeration
+checks ordering across sparse evidence, ties and physical aliases. Endpoint tests
+cover zero through four reported builds, and Chromium verifies mixed-evidence
+alternatives. All 201 project tests passed with PostgreSQL/Chromium; an untracked
+local oracle suite added 201 passing checks, for 402 in the workspace run. Ruff
+passed; two dependency warnings remain. No holdout evaluation or scoring change.
+[Proof and limits](SEARCH-CAPACITY.md).
+
 # December 17: recommendation endpoint capacity integration
 
 Connected the certified capacity path to `POST /recommendations`, preserving

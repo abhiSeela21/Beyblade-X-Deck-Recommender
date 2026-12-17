@@ -61,8 +61,10 @@ fabricated ratchets; do not flatten them into conventional builds.
 The frozen optimizer retains caps of 5,000 candidates and 200,000 nodes. The
 application endpoint now calls `recommend_capacity`: above the candidate cap it
 searches reported candidates only when enough fully reported legal decks certify
-the entire requested result set. Otherwise it retains the original search-limit
-response. Scoring is unchanged. Offline frozen evaluations still use the original
+the entire requested result set. Otherwise `large_search.search_large` searches
+all supported builds, up to 250,000 candidates and 200,000 work units counting
+visits, bound scans and loop iterations. Exhaustion returns no partial decks.
+Scoring and stable ties are unchanged. Offline frozen evaluations still use the original
 optimizer; do not silently substitute the capacity path for those evaluations.
 Blade + Bit-only search can also hit limits. No top-K pruning is frozen.
 See `docs/SEARCH-CAPACITY.md` for the proof, limits and repeatable public check.
@@ -128,8 +130,8 @@ event hit rate, hindsight support, organizer coverage and search failures.
 Without a clear consistent gain, retain current scoring. The next product
 improvement is **broad-inventory search capacity**, separately evaluated from
 evidence-scoring changes. The certified endpoint path is implemented; sparse
-evidence, ambiguous name ties and larger reported-candidate searches can still
-hit the existing limits.
+evidence and ambiguous name ties now use the full exact search when needed.
+Larger inventories and difficult conflicts can still hit explicit limits.
 
 ## Runtime and verification
 
@@ -138,7 +140,8 @@ hit the existing limits.
   test schemas. Verify PostgreSQL is running; do not assume old sessions survive.
 - Use `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
 - App was served at `http://127.0.0.1:8000/`; check before asserting availability.
-- Last full regression result: 179 passed, no skips, two dependency warnings,
+- Last full regression result: 201 project tests plus 201 untracked local oracle
+  checks passed (402 total), no skips, two dependency warnings,
   with PostgreSQL and Chromium enabled on December 17, 2026. Ruff lint/format passed.
 - The existing PostgreSQL server was confirmed accepting connections on 55432.
   Sandboxed connection/process checks can hide a running server; inspect status

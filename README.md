@@ -116,10 +116,11 @@ Repeated player observations and `First = true, Finals = true` count once per co
 
 Each saved recommendation retains its inputs, evidence links/counts, ruleset ID, and scoring version. `/recommendations/explain` returns a deterministic summary of the saved result; no model calls or token charges occur.
 
-The recommendation endpoint can handle inventories above 5,000 possible builds
-when reported combinations contain enough fully reported legal decks to prove
-the requested results are exact. If that proof fails, existing search limits
-remain. Scoring is unchanged; offline frozen evaluations retain the original
+The recommendation endpoint handles inventories above 5,000 possible builds by
+first checking reported combinations, then searching the full supported space
+when necessary, including unreported builds. Full search supports up to 250,000
+candidates with a bounded work budget; difficult cases still return a search-limit
+message. Scoring is unchanged; offline frozen evaluations retain the original
 optimizer. [Search capacity and limitations](docs/SEARCH-CAPACITY.md).
 
 ## Evaluate rankings on later events

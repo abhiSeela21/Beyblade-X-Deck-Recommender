@@ -70,12 +70,20 @@ def test_certified_top_k_matches_independent_exhaustive_order(catalog, seed):
 
 
 @pytest.mark.parametrize("count", [0, 2, 3])
-def test_no_certificate_for_missing_requested_fully_reported_decks(catalog, count):
+def test_sparse_evidence_uses_full_exact_search(catalog, count):
     quantities = {p.id: 1 for p in catalog}
     evidence = reported_diagonals(count)
     result = recommend_capacity(catalog, quantities, evidence, Ruleset(verified=True))
-    assert result == recommend(catalog, quantities, evidence, Ruleset(verified=True))
-    assert result["status"] == "search_limit"
+    assert result["status"] == "ok"
+    assert result["search_space"]["strategy"] == "exact_full_candidates"
+    assert [deck["reported_combos"] for deck in result["lineups"]] == (
+        [3, 2, 2] if count == 3 else [count] * 3
+    )
+    small = [p for p in catalog if p.id % 100 <= 5]
+    assert (
+        result["lineups"]
+        == recommend(small, quantities, evidence, Ruleset(verified=True))["lineups"]
+    )
     if count == 3:
         assert (
             recommend_capacity(catalog, quantities, evidence, Ruleset(verified=True), limit=1)[
@@ -94,9 +102,7 @@ def test_node_limit_and_ambiguous_name_ties_do_not_return_partial_certificate(ca
         == "search_limit"
     )
     catalog[-1] = replace(catalog[-1], name=catalog[-2].name)
-    assert recommend_capacity(catalog, quantities, evidence, rules) == recommend(
-        catalog, quantities, evidence, rules
-    )
+    assert recommend_capacity(catalog, quantities, evidence, rules)["status"] == "ok"
 
 
 def test_inventory_rules_and_unsupported_build_filters_are_preserved(catalog):
@@ -112,7 +118,7 @@ def test_inventory_rules_and_unsupported_build_filters_are_preserved(catalog):
     catalog[0] = replace(catalog[0], configuration="integrated")
     quantities[2] = 0
     result = recommend_capacity(catalog, quantities, evidence, Ruleset(verified=True))
-    assert result["status"] == "search_limit"
+    assert result["status"] == "ok"
     assert any("integrated" in warning for warning in result["warnings"])
 
 
