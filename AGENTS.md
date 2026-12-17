@@ -136,6 +136,15 @@ for the post-freeze window; clearly label any different historical experiment.
 
 Once the independent batch exists, validate it and run the three frozen methods
 once using frozen training, catalog identities, inventories, rules and settings.
+The offline runner is now implemented in `app/frozen_eval/`, with entry point
+`rtk proxy .venv/bin/python -m scripts.evaluate_frozen`. Use `verify-freeze` and
+`schema` for preparation; `validate --batch ...` checks complete-batch readiness
+without ranking. `run --batch ... --output ...` reserves a once-only local receipt;
+do not run it until a verified independent batch is complete. `verify-report`
+recomputes saved metrics without reranking. Original Git bytes at `4ad327b` are
+hash-verified and executed in isolation, not current application code. Preserve
+receipts and reports under `data/local/`; never remove a receipt to retry another
+batch. No real independent evaluation has been run. See `docs/FROZEN-EVALUATION.md`.
 Keep test observations out of training. Report combo coverage, combo/event support,
 event hit rate, hindsight support, organizer coverage and search failures.
 Without a clear consistent gain, retain current scoring. The next product
@@ -155,8 +164,8 @@ See `docs/SIMPLE-RATCHETS.md` for the compatibility matrix and sources.
   test schemas. Verify PostgreSQL is running; do not assume old sessions survive.
 - Use `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
 - App was served at `http://127.0.0.1:8000/`; check before asserting availability.
-- Last full regression result: 238 project tests plus 201 untracked local oracle
-  checks passed (439 total), no skips, two dependency warnings,
+- Last full regression result: 274 project tests plus 201 untracked local oracle
+  checks passed (475 total), no skips, two dependency warnings,
   with PostgreSQL and Chromium enabled on December 17, 2026. Ruff lint/format passed.
 - The existing PostgreSQL server was confirmed accepting connections on 55432.
   Sandboxed connection/process checks can hide a running server; inspect status
@@ -168,6 +177,11 @@ See `docs/SIMPLE-RATCHETS.md` for the compatibility matrix and sources.
   frozen inventories or historical evaluation artifacts.
 - Simple-ratchet research: `data/local/SIMPLE-RATCHET-RESEARCH.md`. Application
   classification changes do not change the frozen mapping's `unknown` markers.
+- The evaluator adds no web endpoints and does not edit frontend/repository files.
+  For parallel frontend integration, obtain the endpoint JSON contract, file/commit
+  list, counting/date semantics and browser checks from Antigravity, then run the
+  combined checkout's API and browser tests. Evaluation report IDs are frozen
+  catalog IDs, not necessarily current application database IDs.
 
 ## References and private artifacts
 

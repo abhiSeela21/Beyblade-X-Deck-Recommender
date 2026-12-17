@@ -1,3 +1,20 @@
+# December 17: reproducible frozen evaluation pipeline
+
+Added a separate offline collection schema/validator, immutable-input verifier,
+isolated original-code workers, one-attempt receipt and metric reproduction.
+Original Git bytes from `4ad327b` match the snapshot hashes; current formatting
+differences are reported and bypassed. Predictions receive no held-out records.
+Production search failures retain null metrics; certified offline diagnostics and
+hindsight are separately labeled. Unsupported observations remain in event
+denominators and every exclusion is visible. No database or frontend changes.
+
+All 274 project tests plus 201 untracked local oracle checks passed (475 total),
+with PostgreSQL and Chromium enabled, no skips and two dependency warnings.
+Ruff lint/format passed. Real freeze/private checksums verified without ranking;
+only fabricated temporary batches exercised evaluation. No real independent
+evaluation or receipt was created, and frozen artifacts are unchanged.
+[Commands, schema, receipts and frontend handoff](FROZEN-EVALUATION.md).
+
 # December 17: Simple-ratchet application support
 
 Enabled Simple ratchets and ClockMirage through application-only projections of

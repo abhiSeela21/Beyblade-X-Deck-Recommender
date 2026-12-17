@@ -125,6 +125,11 @@ optimizer. [Search capacity and limitations](docs/SEARCH-CAPACITY.md).
 
 ## Evaluate rankings on later events
 
+For the pre-registered independent post-freeze comparison, use the separate
+[frozen evaluation pipeline](docs/FROZEN-EVALUATION.md). Its preparation and
+validation commands do not run rankers; the real evaluation waits for a complete
+verified batch. The database-backed historical experiments below are separate.
+
 With imported evidence and a local inventory CSV, run a read-only evaluation against the database:
 
 ```sh
