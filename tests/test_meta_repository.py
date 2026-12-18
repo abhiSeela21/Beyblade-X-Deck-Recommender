@@ -40,7 +40,14 @@ def test_blade_statistics_empty_database(factory):
     assert res["denominator_observations"] == 0
     assert res["distinct_events"] == 0
     assert res["blades"] == []
-    assert res["coverage"] == {}
+    assert res["coverage"] == {
+        "scope": "All imported Beyblade X events (format_code=10) in local database",
+        "total_events": 0,
+        "by_status": {},
+        "by_source": {},
+        "window_events": 0,
+        "window_sources": [],
+    }
 
 
 def test_blade_statistics_counts_observations_distinct_events_and_eligibility(factory):
@@ -145,7 +152,14 @@ def test_blade_statistics_counts_observations_distinct_events_and_eligibility(fa
         assert elig["anchor_date"] == "2026-12-10"
         assert elig["denominator_observations"] == 3
         assert elig["distinct_events"] == 1
-        assert elig["coverage"] == {"available": 2, "pending": 1}
+        assert elig["coverage"] == {
+            "scope": "All imported Beyblade X events (format_code=10) in local database",
+            "total_events": 3,
+            "by_status": {"available": 2, "pending": 1},
+            "by_source": {"wbo": {"available": 2, "pending": 1}},
+            "window_events": 1,
+            "window_sources": ["wbo"],
+        }
 
         rod_row, shark_row = elig["blades"]
         assert rod_row["name"] == "WizardRod"
@@ -262,3 +276,43 @@ def test_blade_statistics_validates_inputs(factory):
             blade_statistics(session, dataset="invalid")
         with pytest.raises(ValueError, match="sort"):
             blade_statistics(session, sort="win_rate")
+
+
+def test_blade_statistics_event_timezone_and_incomplete_non_integrated(factory):
+    with factory() as session:
+        b_unknown = _add_part(session, "blade", "UnknownBlade", config="unknown")
+        bit_b = _add_part(session, "bit", "Ball", config="conventional")
+        # Missing ratchet on a non-integrated/unknown build must NOT be marked integrated
+        c_incomplete = _add_combo(
+            session, "unknown-no-ratchet", [("blade", b_unknown), ("bit", bit_b)]
+        )
+
+        # 2026-12-11T04:00:00Z is 2026-12-10 22:00 in America/Chicago (local calendar date: Dec 10)
+        ev = Event(
+            source="ai-athlete-cup",
+            local_id="tz1",
+            title="Timezone Event",
+            occurred_at=datetime(2026, 12, 11, 4, 0, tzinfo=UTC),
+            timezone="America/Chicago",
+            format_code=10,
+            source_url="https://example.com/tz1",
+            first_battle_type=1,
+            configuration_source_url="https://example.com/tz1/rules",
+            combo_status="available",
+        )
+        session.add(ev)
+        session.flush()
+        session.add(
+            Observation(
+                event_id=ev.id, source_row_id="1", combo_id=c_incomplete.id, placement=1, first=True
+            )
+        )
+        session.commit()
+
+        res = blade_statistics(session, window="1m")
+        assert res["anchor_date"] == "2026-12-10"
+        assert res["coverage"]["by_source"] == {"ai-athlete-cup": {"available": 1}}
+        assert res["coverage"]["window_sources"] == ["ai-athlete-cup"]
+        combo = res["blades"][0]["top_combos"][0]
+        assert combo["integrated"] is False
+        assert combo["assembly_status"] == "incomplete"

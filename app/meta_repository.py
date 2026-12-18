@@ -1,7 +1,8 @@
 """Read-only meta statistics queries over imported Beyblade X tournament reports."""
 
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -48,13 +49,37 @@ def _combo_components_map(session: Session) -> dict[int, list[dict]]:
     }
 
 
-def _combo_flags(components: list[dict]) -> tuple[bool, bool]:
+def _event_local_date(event: Event) -> date:
+    """Convert event.occurred_at to the event's local calendar date."""
+    dt = event.occurred_at
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    tz_name = (event.timezone or "UTC").strip() or "UTC"
+    try:
+        tz = ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        tz = UTC
+    return dt.astimezone(tz).date()
+
+
+def _combo_flags(components: list[dict]) -> dict[str, object]:
     roles = {c["role"] for c in components}
     is_cx = bool(roles & {"lockChip", "overBlade", "assistBlade"})
-    is_integrated = "ratchet" not in roles or any(
-        c["configuration"] in {"integrated", "combined"} for c in components
-    )
-    return is_integrated, is_cx
+    is_integrated = any(c["configuration"] in {"integrated", "combined"} for c in components)
+    has_required_core = "blade" in roles and "bit" in roles
+    if is_integrated:
+        assembly_status = "integrated"
+    elif not has_required_core or "ratchet" not in roles:
+        assembly_status = "incomplete"
+    elif is_cx:
+        assembly_status = "cx_modular"
+    else:
+        assembly_status = "conventional"
+    return {
+        "integrated": is_integrated,
+        "cx_modular": is_cx,
+        "assembly_status": assembly_status,
+    }
 
 
 def blade_statistics(
@@ -87,7 +112,15 @@ def blade_statistics(
             .order_by(Event.occurred_at.desc(), Event.id)
         )
     )
-    coverage = dict(Counter(event.combo_status for event in all_events))
+    by_source: dict[str, Counter[str]] = defaultdict(Counter)
+    for event in all_events:
+        by_source[event.source][event.combo_status] += 1
+    coverage = {
+        "scope": "All imported Beyblade X events (format_code=10) in local database",
+        "total_events": len(all_events),
+        "by_status": dict(Counter(event.combo_status for event in all_events)),
+        "by_source": {src: dict(counts) for src, counts in sorted(by_source.items())},
+    }
     available_events = {
         event.id: event for event in all_events if event.combo_status == "available"
     }
@@ -109,15 +142,14 @@ def blade_statistics(
     window_start: date | None = None
     window_end: date | None = None
     if qualifying:
-        dates = [ev.occurred_at.date() for ev, _ in qualifying]
+        event_dates = {ev.id: _event_local_date(ev) for ev, _ in qualifying}
+        dates = list(event_dates.values())
         anchor_date = max(dates)
         window_end = anchor_date
         days = WINDOW_DAYS[window]
         window_start = min(dates) if days is None else anchor_date - timedelta(days=days)
         qualifying = [
-            (ev, obs)
-            for ev, obs in qualifying
-            if window_start <= ev.occurred_at.date() <= window_end
+            (ev, obs) for ev, obs in qualifying if window_start <= event_dates[ev.id] <= window_end
         ]
 
     combo_components = _combo_components_map(session) if qualifying else {}
@@ -140,8 +172,10 @@ def blade_statistics(
     blade_combo_events: dict[int, dict[int, set[int]]] = defaultdict(lambda: defaultdict(set))
     blade_combo_first_place: dict[int, Counter[int]] = defaultdict(Counter)
 
+    window_sources: set[str] = set()
     for ev, obs in qualifying:
         total_events.add(ev.id)
+        window_sources.add(ev.source)
         comps = combo_components.get(obs.combo_id, [])
         blade_comp = next((c for c in comps if c["role"] == "blade"), None)
         if blade_comp is None:
@@ -168,13 +202,12 @@ def blade_statistics(
             key=lambda item: (-item[1], -len(blade_combo_events[bid][item[0]]), item[0]),
         )[:top_combos_limit]:
             comps = combo_components.get(combo_id, [])
-            is_integrated, is_cx = _combo_flags(comps)
+            flags = _combo_flags(comps)
             top_combos.append(
                 {
                     "combo_id": combo_id,
                     "components": comps,
-                    "integrated": is_integrated,
-                    "cx_modular": is_cx,
+                    **flags,
                     "observation_count": c_count,
                     "distinct_events": len(blade_combo_events[bid][combo_id]),
                     "within_blade_share_pct": round(c_count / count * 100, 1),
@@ -236,7 +269,11 @@ def blade_statistics(
         "window_end": window_end.isoformat() if window_end else None,
         "denominator_observations": denominator_observations,
         "distinct_events": len(total_events),
-        "coverage": coverage,
+        "coverage": {
+            **coverage,
+            "window_events": len(total_events),
+            "window_sources": sorted(window_sources),
+        },
         "denominator_definition": (
             "Percentage of qualifying reported build observations in the selected "
             "dataset and date window."
