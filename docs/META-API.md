@@ -68,9 +68,21 @@ recommendation code or frozen artifacts for this feature.
 The API tests exercise real synthetic imports on SQLite/PostgreSQL, defaults,
 filter errors, eligible/broader scopes, windows, sorting, event-local dates,
 component layouts, database immutability, and unchanged recommendation results.
-Full Meta browser acceptance waits for the frontend commits. It must cover tab
-and hash navigation, filters, component details, empty/error states, and inventory
-preservation alongside existing recommendation flows.
+Blade Meta browser acceptance passed for frontend `dc3bdb5` and the fixes from
+`990ff89`, now integrated on `main` without the automatic review loop. Tests cover
+tab/hash navigation and browser Back/Forward, filters,
+component details, proportional share bars, empty/error/retry states, stale
+request ordering, and inventory preservation alongside existing recommendation
+flows. Loading and failed filter requests clear previous summaries so old counts
+cannot appear under new filters. All 512 main regression checks passed with PostgreSQL
+and Chromium enabled, no skips and two dependency warnings.
+The automatic-review loop and its six tests were excluded from this merge.
+
+The visible in-app browser also passed an acceptance check with the owner's actual
+CSV: Meta filters and integrated drawers, navigation without quantity changes,
+inventory persistence after reload, and three owned-only decks within quantities.
+No scoring or frozen artifacts changed. Full Combo Finder and Blade details
+remain deferred.
 
 Private coordination notes and an actual-local-database example response are
 under `data/local/META-API-HANDOFF.md` and `data/local/meta-api-example.json`.

@@ -1,3 +1,26 @@
+# Blade Meta frontend acceptance
+
+Reviewed Antigravity frontend `eae8a87` and browser tests `dc3bdb5`, with verified
+fixes from `990ff89`. Integrated the frontend and fixes on local `main` without
+the automatic review loop; that work remains on its separate branch. No merge
+conflicts. The Blade Meta
+tab connects dataset/window/sort controls, explicit denominators and coverage,
+complete conventional/integrated/CX component drawers, original SVG sprites, and
+loading/empty/error/retry states. Review found and fixed browser history replacing
+tab entries and stale summaries under changed filters; share bars are now
+proportional, including combo shares. New browser regressions cover those fixes
+and delayed older responses.
+
+All 512 main checks passed with PostgreSQL and Chromium enabled, no skips and two
+dependency warnings. The earlier 518-check branch run included six automatic
+review-loop tests, excluded from main with that feature at user request. Ruff
+lint/format, JS syntax and staged secret checks passed.
+Visible in-app browser acceptance used the owner's actual CSV: Meta navigation
+and reload preserved inventory, three recommendations generated, every deck used
+only owned parts within quantities, and evidence drawers opened. Private
+acceptance notes remain under `data/local/`. Scoring and frozen artifacts are
+unchanged. Full Combo Finder and Blade details are deferred.
+
 # December 17: read-only Meta API
 
 Integrated Antigravity's reviewed Blade statistics query through `0f2633c` and

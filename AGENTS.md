@@ -121,8 +121,19 @@ Meta API integration: `GET /api/meta/blades` exposes the reviewed read-only
 Blade query with validated window/dataset/sort filters. See `docs/META-API.md`
 for its JSON contract and counting/date semantics. Codex owns `app/main.py` and
 `tests/test_meta_api.py`; Antigravity owns the template, CSS, JS and new Meta
-browser tests. The query commits through `0f2633c` are integrated. Full Meta UI
-acceptance remains pending frontend commits; do not claim that flow is verified.
+browser tests. Query commits through `0f2633c` and frontend commits through
+`dc3bdb5` are integrated locally on `main`, retaining the verified frontend fixes
+from `990ff89` while excluding automatic review-loop changes. Full
+Blade Meta acceptance passed, including filters, conventional/integrated/CX
+drawers, loading/empty/error/retry, rapid-response ordering, mobile layout, browser
+Back/Forward and inventory preservation. The visible in-app browser also imported
+the owner's actual CSV, preserved quantities through Meta navigation and reload,
+and generated three decks using only owned parts within owned quantities. Review
+fixed stale filter summaries and history replacement; share bars are proportional.
+The next product milestone is a read-only Combo Finder: filter complete reported
+builds by physical part, dataset and date window, preserve assembly roles, and
+show observation/event support without changing inventory or scoring. Full
+Blade details remain a later milestone.
 Private coordination and an example response are in `data/local/META-API-HANDOFF.md`
 and `data/local/meta-api-example.json`. Scoring and frozen artifacts are unchanged.
 
@@ -173,9 +184,11 @@ See `docs/SIMPLE-RATCHETS.md` for the compatibility matrix and sources.
   test schemas. Verify PostgreSQL is running; do not assume old sessions survive.
 - Use `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
 - App was served at `http://127.0.0.1:8000/`; check before asserting availability.
-- Last full regression result: 274 project tests plus 201 untracked local oracle
-  checks passed (475 total), no skips, two dependency warnings,
-  with PostgreSQL and Chromium enabled on December 17, 2026. Ruff lint/format passed.
+- Latest main regression: 512 checks passed (including untracked local oracle
+  checks), no skips, two dependency warnings, PostgreSQL and Chromium enabled.
+  Ruff lint/format, JS syntax and staged secret checks passed.
+  The earlier 518-check branch run also included six automatic-review tests;
+  those changes and tests were excluded from the main merge at user request.
 - The existing PostgreSQL server was confirmed accepting connections on 55432.
   Sandboxed connection/process checks can hide a running server; inspect status
   outside the sandbox before trying to start a second instance or changing locks.
