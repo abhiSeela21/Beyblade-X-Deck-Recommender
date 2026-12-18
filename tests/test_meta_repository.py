@@ -282,7 +282,9 @@ def test_blade_statistics_event_timezone_and_incomplete_non_integrated(factory):
     with factory() as session:
         b_unknown = _add_part(session, "blade", "UnknownBlade", config="unknown")
         b_glory = _add_part(session, "blade", "GloryValkyrie", config="integrated")
-        b_blast = _add_part(session, "blade", "Blast", config="modular")
+        b_blast = _add_part(session, "blade", "Blast", config="modular", meta={"System": "CX"})
+        b_rage = _add_part(session, "blade", "Rage", config="modular", meta={"System": "CXE"})
+        lc_tiga = _add_part(session, "lockChip", "Tiga", config="modular")
         ab_wheel = _add_part(session, "assistBlade", "Wheel", config="modular")
         r_760 = _add_part(session, "ratchet", "7-60")
         bit_b = _add_part(session, "bit", "Ball", config="conventional")
@@ -298,6 +300,22 @@ def test_blade_statistics_event_timezone_and_incomplete_non_integrated(factory):
             session,
             "blast-wheel-760-b",
             [("blade", b_blast), ("assistBlade", ab_wheel), ("ratchet", r_760), ("bit", bit_b)],
+        )
+        # 4. CX modular blade + ratchet + bit missing BOTH lockChip and assistBlade -> incomplete
+        c_cx_bare = _add_combo(
+            session, "blast-760-b", [("blade", b_blast), ("ratchet", r_760), ("bit", bit_b)]
+        )
+        # 5. CXE modular blade missing overBlade -> incomplete
+        c_cxe_no_over = _add_combo(
+            session,
+            "tiga-rage-wheel-760-b",
+            [
+                ("lockChip", lc_tiga),
+                ("blade", b_rage),
+                ("assistBlade", ab_wheel),
+                ("ratchet", r_760),
+                ("bit", bit_b),
+            ],
         )
 
         # 2026-12-11T04:00:00Z is 2026-12-10 22:00 in America/Chicago (local calendar date: Dec 10)
@@ -338,6 +356,20 @@ def test_blade_statistics_event_timezone_and_incomplete_non_integrated(factory):
                     placement=1,
                     first=True,
                 ),
+                Observation(
+                    event_id=ev.id,
+                    source_row_id="4",
+                    combo_id=c_cx_bare.id,
+                    placement=1,
+                    first=True,
+                ),
+                Observation(
+                    event_id=ev.id,
+                    source_row_id="5",
+                    combo_id=c_cxe_no_over.id,
+                    placement=1,
+                    first=True,
+                ),
             ]
         )
         session.commit()
@@ -346,7 +378,9 @@ def test_blade_statistics_event_timezone_and_incomplete_non_integrated(factory):
         assert res["anchor_date"] == "2026-12-10"
         assert res["coverage"]["by_source"] == {"ai-athlete-cup": {"available": 1}}
         assert res["coverage"]["window_sources"] == ["ai-athlete-cup"]
-        assert res["denominator_observations"] == 3
+        assert res["denominator_observations"] == 5
+        blast_row = next(b for b in res["blades"] if b["name"] == "Blast")
+        assert blast_row["observation_count"] == 2
+        assert blast_row["top_combos"] == []
         for blade in res["blades"]:
-            assert blade["observation_count"] == 1
             assert blade["top_combos"] == []

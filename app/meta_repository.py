@@ -62,34 +62,60 @@ def _event_local_date(event: Event) -> date:
     return dt.astimezone(tz).date()
 
 
-def _combo_flags(components: list[dict]) -> dict[str, object]:
-    roles = {c["role"] for c in components}
-    is_cx = bool(roles & {"lockChip", "overBlade", "assistBlade"})
-    is_integrated = any(c["configuration"] in {"integrated", "combined"} for c in components)
+def _combo_flags(components: list[dict], parts_by_id: dict[int, PartRecord]) -> dict[str, object]:
+    by_role = {c["role"]: c for c in components}
+    roles = set(by_role)
+    blade = by_role.get("blade")
+    bit = by_role.get("bit")
+    ratchet = by_role.get("ratchet")
 
-    cx_complete_with_ratchet = {
-        frozenset({"blade", "lockChip", "assistBlade", "ratchet", "bit"}),
-        frozenset({"blade", "lockChip", "overBlade", "assistBlade", "ratchet", "bit"}),
-    }
-    cx_complete_integrated = {
-        frozenset({"blade", "lockChip", "assistBlade", "bit"}),
-        frozenset({"blade", "lockChip", "overBlade", "assistBlade", "bit"}),
-    }
-    role_set = frozenset(roles)
+    blade_meta = (parts_by_id[blade["part_id"]].metadata_json or {}) if blade else {}
+    ratchet_meta = (parts_by_id[ratchet["part_id"]].metadata_json or {}) if ratchet else {}
 
-    if is_cx:
-        if role_set in cx_complete_with_ratchet:
-            assembly_status = "cx_modular"
-        elif is_integrated and role_set in cx_complete_integrated:
-            assembly_status = "integrated"
-        else:
-            assembly_status = "incomplete"
-    elif is_integrated:
-        assembly_status = "integrated" if role_set == {"blade", "bit"} else "incomplete"
-    elif role_set == {"blade", "ratchet", "bit"}:
-        assembly_status = "conventional"
-    else:
+    blade_config = blade["configuration"] if blade else ""
+    bit_config = bit["configuration"] if bit else ""
+    ratchet_config = ratchet["configuration"] if ratchet else ""
+    system = blade_meta.get("System", "")
+
+    is_cx = (
+        blade_config == "modular"
+        or system in {"CX", "CXE"}
+        or bool(roles & {"lockChip", "overBlade", "assistBlade"})
+    )
+    integrated_blade = blade_config == "integrated" or blade_meta.get("RatchetIntegrated") is True
+    integrated_bit = bit_config == "combined"
+    is_integrated = integrated_blade or integrated_bit
+
+    if blade is None or bit is None:
         assembly_status = "incomplete"
+    elif blade_config == "unknown" or bit_config == "unknown" or ratchet_config == "unknown":
+        assembly_status = "incomplete"
+    elif integrated_blade and integrated_bit:
+        assembly_status = "incomplete"
+    else:
+        expected = {"blade", "bit"}
+        if blade_config == "modular" or system in {"CX", "CXE"}:
+            expected |= {"lockChip", "assistBlade"}
+            if system == "CXE":
+                expected.add("overBlade")
+        if not integrated_blade and not integrated_bit:
+            expected.add("ratchet")
+
+        simple_only = blade_config == "simple_only" or blade_meta.get("SimpleRatchetsOnly") is True
+        simple_ratchet_ok = not simple_only or (
+            not integrated_bit
+            and ratchet is not None
+            and (ratchet_config == "simple" or ratchet_meta.get("Simple") is True)
+        )
+
+        if roles != expected or not simple_ratchet_ok:
+            assembly_status = "incomplete"
+        elif is_integrated:
+            assembly_status = "integrated"
+        elif is_cx:
+            assembly_status = "cx_modular"
+        else:
+            assembly_status = "conventional"
 
     return {
         "integrated": is_integrated,
@@ -173,7 +199,7 @@ def blade_statistics(
     if qualifying:
         for comps in combo_components.values():
             for comp in comps:
-                if comp["role"] == "blade" and comp["part_id"] not in parts_by_id:
+                if comp["part_id"] not in parts_by_id:
                     part = session.get(PartRecord, comp["part_id"])
                     if part is not None:
                         parts_by_id[comp["part_id"]] = part
@@ -218,7 +244,7 @@ def blade_statistics(
             key=lambda item: (-item[1], -len(blade_combo_events[bid][item[0]]), item[0]),
         ):
             comps = combo_components.get(combo_id, [])
-            flags = _combo_flags(comps)
+            flags = _combo_flags(comps, parts_by_id)
             if flags["assembly_status"] == "incomplete":
                 continue
             top_combos.append(
