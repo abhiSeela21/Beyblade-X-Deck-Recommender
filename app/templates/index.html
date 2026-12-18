@@ -15,6 +15,10 @@
   <a class="skip-link" href="#workspace">Skip to collection</a>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Deck Scout home"><img src="/static/mark.svg" alt="" width="34" height="34"><span>DECK SCOUT<small>BEYBLADE X</small></span></a>
+    <nav class="primary-tabs" aria-label="Primary sections">
+      <a class="tab-link is-active" id="nav-builder" href="#builder" data-tab="builder" aria-current="page">Inventory &amp; Deck Builder</a>
+      <a class="tab-link" id="nav-meta" href="#meta" data-tab="meta">Blade Meta</a>
+    </nav>
     <span class="workspace-label"><span class="status-dot"></span> Local collection workspace</span>
     <a class="method-link" href="#method">How ranking works <span aria-hidden="true">↗</span></a>
   </header>
@@ -31,6 +35,7 @@
       <div class="coverage-links"><span class="coverage-note" id="coverage-note">Source-confirmed reports only</span><a class="method-link" href="/events">Browse imported evidence ↗</a></div>
     </section>
 
+    <div id="builder-view" data-view="builder">
     <div id="connection-status" class="notice" role="status" hidden><p id="connection-message"></p><button class="button secondary" id="retry-connection" type="button">Retry connection</button></div>
     <div class="workspace" id="workspace" tabindex="-1">
       <section class="collection panel" aria-labelledby="collection-title">
@@ -54,6 +59,56 @@
         <div id="results"><div class="empty-state"><h3>A collection of possibilities.</h3><p>Load the sample or add your inventory,<br>then explore compatible three-Bey previews.</p><div class="empty-slots" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div></div></div>
       </section>
     </div>
+    </div>
+
+    <section id="meta-view" class="meta-section" data-view="meta" aria-labelledby="meta-title" tabindex="-1" hidden>
+      <div class="panel meta-header-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="step-label">READ-ONLY EXPLORER / REPORTED BUILDS</p>
+            <h2 id="meta-title">Blade Meta</h2>
+          </div>
+          <span id="meta-dataset-badge" class="profile-badge">ELIGIBLE 3ON3</span>
+        </div>
+        <p class="section-copy">Explore Blade observation counts, distinct-event support, and complete reported builds in the local database. Observation counts and placement associations are not battle win rates.</p>
+        <div class="meta-controls" role="group" aria-label="Blade Meta filters">
+          <label class="meta-field">
+            <span class="metric-label">DATASET</span>
+            <select id="meta-dataset" aria-label="Meta dataset">
+              <option value="eligible">Eligible 3on3 reports</option>
+              <option value="broader">Broader imported X reports</option>
+            </select>
+          </label>
+          <label class="meta-field">
+            <span class="metric-label">DATE WINDOW</span>
+            <select id="meta-window" aria-label="Meta date window">
+              <option value="1m">1 month (30 days)</option>
+              <option value="3m">3 months (90 days)</option>
+              <option value="6m">6 months (180 days)</option>
+              <option value="12m">12 months (1 year)</option>
+              <option value="all">All imported</option>
+            </select>
+          </label>
+          <div class="meta-sort" role="group" aria-label="Sort blades by">
+            <span class="metric-label">RANK BY</span>
+            <div class="sort-pills">
+              <button type="button" class="pill-button is-active" data-sort="share" aria-pressed="true">Observation share</button>
+              <button type="button" class="pill-button" data-sort="events" aria-pressed="false">Distinct events</button>
+              <button type="button" class="pill-button" data-sort="first_place_count" aria-pressed="false">1st-place reports</button>
+            </div>
+          </div>
+        </div>
+        <div id="meta-summary" class="meta-summary" aria-live="polite">
+          <div><span class="metric-label">DATE BOUNDS</span><strong class="metric-text" id="meta-date-bounds">—</strong></div>
+          <div><span class="metric-label">QUALIFYING OBSERVATIONS</span><strong id="meta-denominator">—</strong></div>
+          <div><span class="metric-label">DISTINCT EVENTS IN WINDOW</span><strong id="meta-events-count">—</strong></div>
+          <div><span class="metric-label">IMPORTED COVERAGE</span><strong class="metric-text" id="meta-coverage-label">Loading…</strong></div>
+        </div>
+        <p class="small-note meta-denominator-note" id="meta-denominator-note"></p>
+      </div>
+      <div id="meta-status" role="status" aria-live="polite"></div>
+      <div id="meta-list" class="meta-list" aria-busy="false"></div>
+    </section>
 
     <section id="method" class="method-section"><div><h2>Evidence, without the guesswork.</h2></div><div class="method-grid"><article><h3>Coverage comes first</h3><p>Prefer lineups with more combos reported in eligible 3on3 events, then compare their total distinct-event support.</p></article><article><h3>Unreported is still an option</h3><p>Build compatible combos even without a matching report. Zero evidence is shown plainly; popularity notes never become a score.</p></article><article><h3>Support isn’t a win rate</h3><p>Reports do not establish matchup strength, lineup balance, or guaranteed performance. Equal scores use a stable ordering.</p></article></div></section>
   </main>

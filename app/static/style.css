@@ -43,5 +43,53 @@ button:disabled{cursor:default}
 .combo-index,.empty-slots span{color:var(--muted);font-size:11px}
 .notice.error{background:#fbece5;border-color:#e6c1b1;color:#80391f}
 #connection-status p{margin:0 0 8px}
-@media(max-width:1000px){.evidence-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.coverage-links{margin-left:0;align-items:flex-start}.coverage-note{text-align:left}}
-@media(max-width:480px){.inventory-actions{gap:6px}.inventory-actions .button{padding-inline:10px;gap:8px}.text-button{padding-inline:0}.hero-art{display:none}.intro{padding:32px 0}.intro-copy{font-size:14px}.panel{padding:20px 16px}.topbar{gap:12px}.brand{font-size:14px}.evidence-page h1{font-size:36px}.result-heading,.combo-row{padding:18px 16px}}
+
+/* Primary tabs and Blade Meta explorer */
+.primary-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tab-link{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;text-decoration:none;font-size:13px;font-weight:600;color:var(--muted);transition:background .15s,border-color .15s,color .15s}
+.tab-link:hover{background:#f0f2e8;color:var(--ink)}
+.tab-link.is-active{background:var(--green);border-color:var(--green);color:var(--panel)}
+.meta-section{display:flex;flex-direction:column;gap:18px}
+.meta-controls{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-top:8px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.meta-field{display:flex;flex-direction:column;gap:4px;min-width:200px}
+.meta-field select{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px}
+.meta-sort{display:flex;flex-direction:column;gap:4px;flex:1;min-width:240px}
+.sort-pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill-button{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:12px;font-weight:600}
+.pill-button:hover{background:#f0f2e8}
+.pill-button.is-active{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+.meta-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-top:18px}
+.meta-summary strong{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.meta-summary .metric-text{font-size:13px;line-height:1.45}
+.meta-denominator-note{margin:12px 0 0}
+.meta-list{display:flex;flex-direction:column;gap:12px}
+.meta-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.meta-row-btn{width:100%;border:0;background:transparent;padding:16px 20px;display:grid;grid-template-columns:40px 48px minmax(140px,1.2fr) minmax(180px,1.6fr) auto;align-items:center;gap:14px;text-align:left;color:var(--ink)}
+.meta-row-btn:hover{background:#f7f7f0}
+.meta-rank{font:600 14px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);font-variant-numeric:tabular-nums}
+.part-sprite{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:10px;background:#eef1e5;border:1px solid var(--line);overflow:hidden}
+.part-sprite svg{display:block;width:100%;height:100%}
+.meta-blade-id{min-width:0}
+.meta-blade-name{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.meta-blade-sub{font-size:12px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.meta-sys-badge{font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;background:#edf0e5;color:var(--green)}
+.meta-share-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
+.meta-bar-track{height:8px;border-radius:999px;background:#eaede3;overflow:hidden}
+.meta-bar-fill{height:100%;border-radius:999px;background:var(--green)}
+.meta-share-text{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.meta-metrics{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.meta-chevron{font-size:12px;color:var(--muted);margin-left:4px}
+.meta-drawer{border-top:1px solid var(--line);background:#faf9f3;padding:16px 20px}
+.meta-drawer-title{font:600 10px ui-monospace,monospace;letter-spacing:1.2px;color:var(--muted);margin:0 0 12px}
+.meta-combo-list{display:flex;flex-direction:column;gap:10px}
+.meta-combo-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);flex-wrap:wrap}
+.meta-combo-parts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.meta-part-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 8px 4px 4px;border:1px solid var(--line);border-radius:8px;background:#f8f8f2;font-size:12px}
+.meta-part-chip small{display:block;font:600 9px ui-monospace,monospace;color:var(--muted);text-transform:uppercase}
+.meta-combo-stats{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.meta-combo-badge{display:inline-block;font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;background:#fcf1dc;color:#725322;margin-right:6px}
+.meta-empty-card{background:var(--panel);border:1px dashed #cdd3c3;border-radius:var(--radius);padding:32px 20px;text-align:center}
+
+@media(max-width:1000px){.evidence-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.coverage-links{margin-left:0;align-items:flex-start}.coverage-note{text-align:left}.meta-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.meta-row-btn{grid-template-columns:32px 48px minmax(0,1fr) auto}.meta-share-wrap{grid-column:2 / -1}}
+@media(max-width:740px){.meta-row-btn{grid-template-columns:28px 44px minmax(0,1fr);gap:10px}.meta-metrics{grid-column:2 / -1;white-space:normal;flex-wrap:wrap}.meta-summary{grid-template-columns:1fr}}
+@media(max-width:480px){.inventory-actions{gap:6px}.inventory-actions .button{padding-inline:10px;gap:8px}.text-button{padding-inline:0}.hero-art{display:none}.intro{padding:32px 0}.intro-copy{font-size:14px}.panel{padding:20px 16px}.topbar{gap:12px}.brand{font-size:14px}.evidence-page h1{font-size:36px}.result-heading,.combo-row{padding:18px 16px}.meta-row-btn,.meta-drawer{padding:14px 14px}}

@@ -12,6 +12,83 @@ let ready = false;
 let inventoryLoading = false;
 let inventoryRevision = 0;
 const $ = (id) => document.getElementById(id);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ROLE_LABELS = {
+  blade: "Blade",
+  ratchet: "Ratchet",
+  bit: "Bit",
+  lockChip: "Lock chip",
+  overBlade: "Over blade",
+  assistBlade: "Assist blade",
+};
+const SPRITE_PALETTES = {
+  blade: ["#174f42", "#d5ed88"],
+  ratchet: ["#182d29", "#fcf1dc"],
+  bit: ["#bd653e", "#fffefa"],
+  lockChip: ["#2b4c59", "#dceef2"],
+  overBlade: ["#5d3a6a", "#f2e8f7"],
+  assistBlade: ["#4d5c2a", "#eef5d8"],
+};
+let activeTab = "builder";
+const metaState = {
+  window: "1m",
+  dataset: "eligible",
+  sort: "share",
+  requestSeq: 0,
+  loadedKey: null,
+  expandedBladeId: null,
+};
+
+function svgElement(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+
+function spriteShortText(role, name) {
+  const clean = (name || "?").trim();
+  if (role === "ratchet") {
+    const m = clean.match(/\d+-\d+|[A-Z]-\d+/i);
+    if (m) return m[0].slice(0, 4).toUpperCase();
+  }
+  const words = clean.replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return clean.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
+}
+
+function renderPartSprite(role, name, size = 48) {
+  const [bg, fg] = SPRITE_PALETTES[role] || ["#182d29", "#f6f5ef"];
+  const wrap = element("span", "part-sprite");
+  wrap.style.width = `${size}px`;
+  wrap.style.height = `${size}px`;
+  wrap.setAttribute("aria-hidden", "true");
+  const svg = svgElement("svg", { viewBox: "0 0 48 48", width: size, height: size });
+  svg.append(svgElement("rect", { x: 0, y: 0, width: 48, height: 48, rx: 10, fill: bg }));
+  if (role === "blade") {
+    svg.append(svgElement("circle", { cx: 24, cy: 24, r: 17, fill: "none", stroke: fg, "stroke-width": 2, "stroke-dasharray": "8 4" }));
+    svg.append(svgElement("circle", { cx: 24, cy: 24, r: 11, fill: "none", stroke: fg, "stroke-width": 1.2, opacity: "0.7" }));
+  } else if (role === "ratchet") {
+    svg.append(svgElement("polygon", { points: "24,6 38,14 38,34 24,42 10,34 10,14", fill: "none", stroke: fg, "stroke-width": 2 }));
+  } else if (role === "bit") {
+    svg.append(svgElement("circle", { cx: 24, cy: 24, r: 14, fill: "none", stroke: fg, "stroke-width": 2 }));
+    svg.append(svgElement("circle", { cx: 24, cy: 24, r: 4, fill: fg, opacity: "0.35" }));
+  } else {
+    svg.append(svgElement("rect", { x: 7, y: 7, width: 34, height: 34, rx: 8, fill: "none", stroke: fg, "stroke-width": 1.8, "stroke-dasharray": "5 3" }));
+  }
+  const label = svgElement("text", {
+    x: 24,
+    y: 28,
+    "text-anchor": "middle",
+    fill: fg,
+    "font-family": "ui-monospace, SFMono-Regular, Consolas, monospace",
+    "font-size": role === "ratchet" ? 10 : 12,
+    "font-weight": 700,
+  });
+  label.textContent = spriteShortText(role, name);
+  svg.append(label);
+  wrap.append(svg);
+  return wrap;
+}
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -391,4 +468,242 @@ $("preview-consent").addEventListener("change", () => {
   invalidateResults("Rule profile changed. Run the builder again to update these results.");
 });
 $("retry-connection").addEventListener("click", initialize);
+
+function formatCoverageSummary(coverage) {
+  if (!coverage || !coverage.total_events) return "No X events imported";
+  const statuses = Object.entries(coverage.by_status || {})
+    .map(([status, count]) => `${count} ${status.replaceAll("_", " ")}`)
+    .join(", ");
+  const sources = Object.entries(coverage.by_source || {})
+    .map(([src, counts]) => {
+      const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+      return `${src}: ${total}`;
+    })
+    .join(", ");
+  const winSources = (coverage.window_sources || []).join(", ") || "none";
+  return `${coverage.total_events} total (${statuses}) · Sources [${sources}] · Window active: ${coverage.window_events} (${winSources})`;
+}
+
+function renderMetaBlades(data) {
+  const list = $("meta-list");
+  const status = $("meta-status");
+  status.replaceChildren();
+  list.replaceChildren();
+
+  $("meta-dataset-badge").textContent = data.dataset === "broader" ? "BROADER X REPORTS" : "ELIGIBLE 3ON3";
+  $("meta-date-bounds").textContent = data.window_start && data.window_end
+    ? `${data.window_start} – ${data.window_end} (anchor ${data.anchor_date})`
+    : "No qualifying dates";
+  $("meta-denominator").textContent = String(data.denominator_observations ?? 0);
+  $("meta-events-count").textContent = String(data.distinct_events ?? 0);
+  $("meta-coverage-label").textContent = formatCoverageSummary(data.coverage);
+  $("meta-denominator-note").textContent = `${data.dataset_label}. ${data.denominator_definition} Incomplete builds are omitted from top builds below while remaining in observation totals.`;
+
+  if (!data.blades || !data.blades.length) {
+    const empty = element("div", "meta-empty-card");
+    empty.append(
+      element("h3", "", "No qualifying Blade observations in this window."),
+      element("p", "small-note", "Try expanding the date window (e.g. 12 months or All imported) or switching to Broader imported X reports."),
+    );
+    list.append(empty);
+    return;
+  }
+
+  for (const blade of data.blades) {
+    const card = element("article", "meta-card");
+    const isExpanded = metaState.expandedBladeId === blade.part_id;
+    const btn = element("button", "meta-row-btn");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", String(isExpanded));
+
+    const rankEl = element("span", "meta-rank", `#${blade.rank}`);
+    const sprite = renderPartSprite("blade", blade.name, 48);
+
+    const idCol = element("div", "meta-blade-id");
+    const nameRow = element("div", "meta-blade-name", blade.name);
+    if (blade.system) nameRow.append(element("span", "meta-sys-badge", blade.system));
+    if (blade.configuration && blade.configuration !== "conventional") {
+      nameRow.append(element("span", "meta-sys-badge", blade.configuration.toUpperCase()));
+    }
+    idCol.append(nameRow);
+    const subParts = [];
+    if (blade.aliases && blade.aliases.length) subParts.push(`Also: ${blade.aliases.join(", ")}`);
+    subParts.push(`${blade.observation_count} / ${data.denominator_observations} obs`);
+    idCol.append(element("div", "meta-blade-sub", subParts.join(" · ")));
+
+    const shareWrap = element("div", "meta-share-wrap");
+    const track = element("div", "meta-bar-track");
+    const fill = element("div", "meta-bar-fill");
+    fill.style.width = `${Math.max(2, Math.min(100, blade.share_pct))}%`;
+    track.append(fill);
+    shareWrap.append(
+      track,
+      element("span", "meta-share-text", `${blade.share_pct}% of qualifying observations`),
+    );
+
+    const metrics = element("div", "meta-metrics");
+    const placementText = blade.placement_known_observations > 0
+      ? `${blade.first_place_observations} 1st-place (${blade.placement_known_observations} placed)`
+      : "Placement unrecorded";
+    metrics.append(
+      element("span", "", `${blade.distinct_events} events`),
+      element("span", "", placementText),
+      element("span", "meta-chevron", isExpanded ? "▲" : "▼"),
+    );
+
+    btn.append(rankEl, sprite, idCol, shareWrap, metrics);
+
+    const drawer = element("div", "meta-drawer");
+    drawer.hidden = !isExpanded;
+    drawer.append(
+      element("p", "meta-drawer-title", `TOP COMPLETE REPORTED BUILDS (${blade.top_combos.length})`),
+    );
+
+    if (!blade.top_combos.length) {
+      drawer.append(
+        element("p", "small-note", "No complete reported builds in this window (incomplete builds are excluded here)."),
+      );
+    } else {
+      const comboList = element("div", "meta-combo-list");
+      for (const combo of blade.top_combos) {
+        const item = element("div", "meta-combo-item");
+        const partsWrap = element("div", "meta-combo-parts");
+        if (combo.assembly_status && combo.assembly_status !== "conventional") {
+          partsWrap.append(
+            element("span", "meta-combo-badge", combo.assembly_status.replace("_", " ").toUpperCase()),
+          );
+        }
+        for (const comp of combo.components) {
+          const chip = element("span", "meta-part-chip");
+          chip.append(renderPartSprite(comp.role, comp.name, 34));
+          const textWrap = element("span");
+          textWrap.append(
+            element("small", "", ROLE_LABELS[comp.role] || comp.role),
+            document.createTextNode(comp.name),
+          );
+          chip.append(textWrap);
+          partsWrap.append(chip);
+        }
+        const statsText = `${combo.observation_count} obs (${combo.within_blade_share_pct}% of blade) · ${combo.distinct_events} events · ${combo.first_place_observations} 1st-place`;
+        item.append(partsWrap, element("div", "meta-combo-stats", statsText));
+        comboList.append(item);
+      }
+      drawer.append(comboList);
+    }
+
+    btn.addEventListener("click", () => {
+      const next = metaState.expandedBladeId === blade.part_id ? null : blade.part_id;
+      metaState.expandedBladeId = next;
+      for (const other of list.querySelectorAll(".meta-card")) {
+        const b = other.querySelector(".meta-row-btn");
+        const d = other.querySelector(".meta-drawer");
+        const open = other === card && next !== null;
+        b.setAttribute("aria-expanded", String(open));
+        d.hidden = !open;
+        const chev = b.querySelector(".meta-chevron");
+        if (chev) chev.textContent = open ? "▲" : "▼";
+      }
+    });
+
+    card.append(btn, drawer);
+    list.append(card);
+  }
+}
+
+async function loadMetaBlades(force = false) {
+  const key = `${metaState.dataset}|${metaState.window}|${metaState.sort}`;
+  if (!force && metaState.loadedKey === key) return;
+  const seq = ++metaState.requestSeq;
+  const list = $("meta-list");
+  const status = $("meta-status");
+  list.setAttribute("aria-busy", "true");
+  status.replaceChildren(element("p", "notice", "Loading Blade Meta statistics…"));
+  try {
+    const params = new URLSearchParams({
+      window: metaState.window,
+      dataset: metaState.dataset,
+      sort: metaState.sort,
+    });
+    const data = await api(`/api/meta/blades?${params.toString()}`);
+    if (seq !== metaState.requestSeq) return;
+    metaState.loadedKey = key;
+    renderMetaBlades(data);
+  } catch (error) {
+    if (seq !== metaState.requestSeq) return;
+    list.replaceChildren();
+    const errBox = element("div", "notice error");
+    errBox.append(element("p", "", error.message));
+    const retry = element("button", "button secondary", "Retry Meta");
+    retry.type = "button";
+    retry.addEventListener("click", () => loadMetaBlades(true));
+    errBox.append(retry);
+    status.replaceChildren(errBox);
+  } finally {
+    if (seq === metaState.requestSeq) list.setAttribute("aria-busy", "false");
+  }
+}
+
+function setActiveTab(tab, { updateHash = true } = {}) {
+  const next = tab === "meta" ? "meta" : "builder";
+  activeTab = next;
+  $("builder-view").hidden = next !== "builder";
+  $("meta-view").hidden = next !== "meta";
+  for (const [id, name] of [["nav-builder", "builder"], ["nav-meta", "meta"]]) {
+    const link = $(id);
+    const active = next === name;
+    link.classList.toggle("is-active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (updateHash) {
+    const targetHash = next === "meta" ? "#meta" : "#builder";
+    if (location.hash !== targetHash) history.replaceState(null, "", targetHash);
+  }
+  if (next === "meta") loadMetaBlades();
+}
+
+function syncTabFromHash() {
+  if (location.hash === "#meta") setActiveTab("meta", { updateHash: false });
+  else setActiveTab("builder", { updateHash: false });
+}
+
+$("nav-builder").addEventListener("click", (event) => {
+  event.preventDefault();
+  setActiveTab("builder");
+});
+$("nav-meta").addEventListener("click", (event) => {
+  event.preventDefault();
+  setActiveTab("meta");
+});
+document.querySelector(".skip-link").addEventListener("click", () => {
+  if (activeTab !== "builder") setActiveTab("builder", { updateHash: false });
+});
+window.addEventListener("hashchange", syncTabFromHash);
+
+$("meta-dataset").addEventListener("change", (event) => {
+  metaState.dataset = event.target.value;
+  metaState.expandedBladeId = null;
+  loadMetaBlades(true);
+});
+$("meta-window").addEventListener("change", (event) => {
+  metaState.window = event.target.value;
+  metaState.expandedBladeId = null;
+  loadMetaBlades(true);
+});
+for (const pill of document.querySelectorAll(".sort-pills .pill-button")) {
+  pill.addEventListener("click", () => {
+    const nextSort = pill.dataset.sort;
+    if (!nextSort || metaState.sort === nextSort) return;
+    metaState.sort = nextSort;
+    metaState.expandedBladeId = null;
+    for (const p of document.querySelectorAll(".sort-pills .pill-button")) {
+      const active = p === pill;
+      p.classList.toggle("is-active", active);
+      p.setAttribute("aria-pressed", String(active));
+    }
+    loadMetaBlades(true);
+  });
+}
+
+syncTabFromHash();
 initialize();
