@@ -281,10 +281,23 @@ def test_blade_statistics_validates_inputs(factory):
 def test_blade_statistics_event_timezone_and_incomplete_non_integrated(factory):
     with factory() as session:
         b_unknown = _add_part(session, "blade", "UnknownBlade", config="unknown")
+        b_glory = _add_part(session, "blade", "GloryValkyrie", config="integrated")
+        b_blast = _add_part(session, "blade", "Blast", config="modular")
+        ab_wheel = _add_part(session, "assistBlade", "Wheel", config="modular")
+        r_760 = _add_part(session, "ratchet", "7-60")
         bit_b = _add_part(session, "bit", "Ball", config="conventional")
-        # Missing ratchet on a non-integrated/unknown build must NOT be marked integrated
-        c_incomplete = _add_combo(
+
+        # 1. Missing ratchet on non-integrated/unknown build -> incomplete, excluded from top_combos
+        c_no_ratchet = _add_combo(
             session, "unknown-no-ratchet", [("blade", b_unknown), ("bit", bit_b)]
+        )
+        # 2. Integrated blade without bit -> incomplete, excluded from top_combos
+        c_glory_no_bit = _add_combo(session, "glory-no-bit", [("blade", b_glory)])
+        # 3. CX build without lockChip -> incomplete, excluded from top_combos
+        c_cx_no_chip = _add_combo(
+            session,
+            "blast-wheel-760-b",
+            [("blade", b_blast), ("assistBlade", ab_wheel), ("ratchet", r_760), ("bit", bit_b)],
         )
 
         # 2026-12-11T04:00:00Z is 2026-12-10 22:00 in America/Chicago (local calendar date: Dec 10)
@@ -302,10 +315,30 @@ def test_blade_statistics_event_timezone_and_incomplete_non_integrated(factory):
         )
         session.add(ev)
         session.flush()
-        session.add(
-            Observation(
-                event_id=ev.id, source_row_id="1", combo_id=c_incomplete.id, placement=1, first=True
-            )
+        session.add_all(
+            [
+                Observation(
+                    event_id=ev.id,
+                    source_row_id="1",
+                    combo_id=c_no_ratchet.id,
+                    placement=1,
+                    first=True,
+                ),
+                Observation(
+                    event_id=ev.id,
+                    source_row_id="2",
+                    combo_id=c_glory_no_bit.id,
+                    placement=1,
+                    first=True,
+                ),
+                Observation(
+                    event_id=ev.id,
+                    source_row_id="3",
+                    combo_id=c_cx_no_chip.id,
+                    placement=1,
+                    first=True,
+                ),
+            ]
         )
         session.commit()
 
@@ -313,6 +346,7 @@ def test_blade_statistics_event_timezone_and_incomplete_non_integrated(factory):
         assert res["anchor_date"] == "2026-12-10"
         assert res["coverage"]["by_source"] == {"ai-athlete-cup": {"available": 1}}
         assert res["coverage"]["window_sources"] == ["ai-athlete-cup"]
-        combo = res["blades"][0]["top_combos"][0]
-        assert combo["integrated"] is False
-        assert combo["assembly_status"] == "incomplete"
+        assert res["denominator_observations"] == 3
+        for blade in res["blades"]:
+            assert blade["observation_count"] == 1
+            assert blade["top_combos"] == []

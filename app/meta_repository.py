@@ -66,15 +66,31 @@ def _combo_flags(components: list[dict]) -> dict[str, object]:
     roles = {c["role"] for c in components}
     is_cx = bool(roles & {"lockChip", "overBlade", "assistBlade"})
     is_integrated = any(c["configuration"] in {"integrated", "combined"} for c in components)
-    has_required_core = "blade" in roles and "bit" in roles
-    if is_integrated:
-        assembly_status = "integrated"
-    elif not has_required_core or "ratchet" not in roles:
-        assembly_status = "incomplete"
-    elif is_cx:
-        assembly_status = "cx_modular"
-    else:
+
+    cx_complete_with_ratchet = {
+        frozenset({"blade", "lockChip", "assistBlade", "ratchet", "bit"}),
+        frozenset({"blade", "lockChip", "overBlade", "assistBlade", "ratchet", "bit"}),
+    }
+    cx_complete_integrated = {
+        frozenset({"blade", "lockChip", "assistBlade", "bit"}),
+        frozenset({"blade", "lockChip", "overBlade", "assistBlade", "bit"}),
+    }
+    role_set = frozenset(roles)
+
+    if is_cx:
+        if role_set in cx_complete_with_ratchet:
+            assembly_status = "cx_modular"
+        elif is_integrated and role_set in cx_complete_integrated:
+            assembly_status = "integrated"
+        else:
+            assembly_status = "incomplete"
+    elif is_integrated:
+        assembly_status = "integrated" if role_set == {"blade", "bit"} else "incomplete"
+    elif role_set == {"blade", "ratchet", "bit"}:
         assembly_status = "conventional"
+    else:
+        assembly_status = "incomplete"
+
     return {
         "integrated": is_integrated,
         "cx_modular": is_cx,
@@ -200,9 +216,11 @@ def blade_statistics(
         for combo_id, c_count in sorted(
             blade_combo_obs[bid].items(),
             key=lambda item: (-item[1], -len(blade_combo_events[bid][item[0]]), item[0]),
-        )[:top_combos_limit]:
+        ):
             comps = combo_components.get(combo_id, [])
             flags = _combo_flags(comps)
+            if flags["assembly_status"] == "incomplete":
+                continue
             top_combos.append(
                 {
                     "combo_id": combo_id,
@@ -214,6 +232,8 @@ def blade_statistics(
                     "first_place_observations": blade_combo_first_place[bid][combo_id],
                 }
             )
+            if len(top_combos) >= top_combos_limit:
+                break
         blades.append(
             {
                 "part_id": bid,
