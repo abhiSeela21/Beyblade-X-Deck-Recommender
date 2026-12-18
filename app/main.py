@@ -2,7 +2,7 @@ import logging
 import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -26,6 +26,7 @@ from app.domain.capacity import recommend_capacity
 from app.domain.inventory import read_inventory
 from app.domain.models import DRAFT_RULESET, RULESET, Combo, RecommendationRequest
 from app.domain.rules import lineup_errors, unsupported_part
+from app.meta_repository import blade_statistics
 from app.repository import (
     application_parts,
     event_dict,
@@ -105,6 +106,15 @@ def create_app(factory=None) -> FastAPI:
     @app.get("/parts")
     def get_parts(session: DbSession):
         return {"parts": [public_part(part) for part in application_parts(session)]}
+
+    @app.get("/api/meta/blades")
+    def meta_blades(
+        session: DbSession,
+        window: Literal["1m", "3m", "6m", "12m", "all"] = "1m",
+        dataset: Literal["eligible", "broader"] = "eligible",
+        sort: Literal["share", "events", "first_place_count"] = "share",
+    ):
+        return blade_statistics(session, window=window, dataset=dataset, sort=sort)
 
     @app.get("/evidence")
     def get_evidence(session: DbSession):

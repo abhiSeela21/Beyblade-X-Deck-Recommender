@@ -1,3 +1,18 @@
+# December 17: read-only Meta API
+
+Integrated Antigravity's reviewed Blade statistics query through `0f2633c` and
+connected `GET /api/meta/blades`, with enum-validated window/dataset/sort filters.
+The endpoint preserves eligible-stage rules, event-local dates, exact complete
+component layouts, explicit coverage scope, and read-only database behavior.
+Tests verify unchanged recommendations before and after Meta requests. Scoring,
+frozen artifacts and evaluation remain unchanged.
+
+All 505 checks passed with PostgreSQL and existing Chromium browser flows enabled,
+no skips and two dependency warnings; Ruff lint/format passed. An actual-local-DB
+API smoke check returned 200. The frontend is not integrated, so full Meta browser
+acceptance is pending. Codex owns the API route/tests; Antigravity owns template,
+CSS, JS and Meta browser tests. [Contract and integration checks](META-API.md).
+
 # December 17: reproducible frozen evaluation pipeline
 
 Added a separate offline collection schema/validator, immutable-input verifier,

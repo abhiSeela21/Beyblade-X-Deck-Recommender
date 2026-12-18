@@ -117,6 +117,15 @@ Checkpoint local totals: 50 eligible-stage events, 447 stored observations.
 
 ## Next work
 
+Meta API integration: `GET /api/meta/blades` exposes the reviewed read-only
+Blade query with validated window/dataset/sort filters. See `docs/META-API.md`
+for its JSON contract and counting/date semantics. Codex owns `app/main.py` and
+`tests/test_meta_api.py`; Antigravity owns the template, CSS, JS and new Meta
+browser tests. The query commits through `0f2633c` are integrated. Full Meta UI
+acceptance remains pending frontend commits; do not claim that flow is verified.
+Private coordination and an example response are in `data/local/META-API-HANDOFF.md`
+and `data/local/meta-api-example.json`. Scoring and frozen artifacts are unchanged.
+
 Antigravity is available for data collection; the user coordinates it. Independent
 verification of the five Japanese decks and integrated components is complete.
 
