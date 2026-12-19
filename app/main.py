@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Path as PathParameter
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.blade_details_repository import blade_details
 from app.combo_repository import combo_statistics, explorer_parts
 from app.db import Event, ImportRun, RecommendationRecord, make_session_factory
 from app.domain.assemblies import (
@@ -117,6 +119,23 @@ def create_app(factory=None) -> FastAPI:
         sort: Literal["share", "events", "first_place_count"] = "share",
     ):
         return blade_statistics(session, window=window, dataset=dataset, sort=sort)
+
+    @app.get("/api/meta/blades/{part_id}")
+    def meta_blade_details(
+        session: DbSession,
+        part_id: Annotated[int, PathParameter(ge=1)],
+        window: Literal["1m", "3m", "6m", "12m", "all"] = "1m",
+        dataset: Literal["eligible", "broader"] = "eligible",
+        sort: Literal["share", "events", "first_place_count"] = "share",
+    ):
+        try:
+            return blade_details(
+                session, part_id=part_id, window=window, dataset=dataset, sort=sort
+            )
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/meta/combos")
     def meta_combos(

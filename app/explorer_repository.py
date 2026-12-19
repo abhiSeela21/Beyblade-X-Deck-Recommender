@@ -20,6 +20,7 @@ VALID_DATASETS = {"eligible", "broader"}
 class ReportWindow:
     observations: list[tuple[Event, Observation]]
     metadata: dict
+    all_imported_observations: list[tuple[Event, Observation]]
 
 
 def combo_components_map(session: Session) -> dict[int, list[dict]]:
@@ -163,6 +164,7 @@ def load_report_window(session: Session, *, window: str, dataset: str) -> Report
                 continue
             qualifying.append((ev, obs))
 
+    all_imported_observations = qualifying
     anchor_date: date | None = None
     window_start: date | None = None
     window_end: date | None = None
@@ -199,4 +201,5 @@ def load_report_window(session: Session, *, window: str, dataset: str) -> Report
                 "window_sources": sorted({ev.source for ev, _ in qualifying}),
             },
         },
+        all_imported_observations,
     )

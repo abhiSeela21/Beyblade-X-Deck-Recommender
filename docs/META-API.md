@@ -3,6 +3,7 @@
 `GET /api/meta/blades?window=1m&dataset=eligible&sort=share` exposes imported
 reported-build statistics. It does not read inventory, write database records,
 run recommendations, change scoring, or use the frozen evaluation pipeline.
+For a single Blade, see the [Blade Details API](BLADE-DETAILS-API.md).
 
 | Parameter | Allowed values | Default |
 | --- | --- | --- |
@@ -81,8 +82,8 @@ The automatic-review loop and its six tests were excluded from this merge.
 The visible in-app browser also passed an acceptance check with the owner's actual
 CSV: Meta filters and integrated drawers, navigation without quantity changes,
 inventory persistence after reload, and three owned-only decks within quantities.
-No scoring or frozen artifacts changed. Full Combo Finder and Blade details
-remain deferred.
+No scoring or frozen artifacts changed. This acceptance covers the leaderboard
+and its inline drawers.
 
 Private coordination notes and an actual-local-database example response are
 under `data/local/META-API-HANDOFF.md` and `data/local/meta-api-example.json`.

@@ -15,6 +15,20 @@ from app.explorer_repository import (
 )
 
 VALID_SORTS = {"share", "events", "first_place_count"}
+REPORT_SHARE_DEFINITION = (
+    "Percentage of qualifying reported build observations in the selected dataset and date window."
+)
+
+
+def blade_rank_key(blade: dict, sort: str) -> tuple:
+    observation_count = blade["observation_count"]
+    if sort == "events":
+        counts = (-blade["distinct_events"], -observation_count)
+    elif sort == "first_place_count":
+        counts = (-blade["first_place_observations"], -observation_count)
+    else:
+        counts = (-observation_count, -blade["distinct_events"])
+    return (*counts, blade["name"], blade["part_id"])
 
 
 def blade_statistics(
@@ -121,32 +135,13 @@ def blade_statistics(
             }
         )
 
-    if sort == "events":
-        blades.sort(
-            key=lambda b: (-b["distinct_events"], -b["observation_count"], b["name"], b["part_id"])
-        )
-    elif sort == "first_place_count":
-        blades.sort(
-            key=lambda b: (
-                -b["first_place_observations"],
-                -b["observation_count"],
-                b["name"],
-                b["part_id"],
-            )
-        )
-    else:
-        blades.sort(
-            key=lambda b: (-b["observation_count"], -b["distinct_events"], b["name"], b["part_id"])
-        )
+    blades.sort(key=lambda blade: blade_rank_key(blade, sort))
 
     for idx, blade in enumerate(blades, start=1):
         blade["rank"] = idx
 
     return {
         **report.metadata,
-        "denominator_definition": (
-            "Percentage of qualifying reported build observations in the selected "
-            "dataset and date window."
-        ),
+        "denominator_definition": REPORT_SHARE_DEFINITION,
         "blades": blades,
     }

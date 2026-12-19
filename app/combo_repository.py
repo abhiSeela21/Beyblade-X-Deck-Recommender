@@ -11,7 +11,7 @@ from app.explorer_repository import combo_components_map, combo_flags, load_repo
 from app.repository import application_parts, event_dict
 
 
-def _catalog(session: Session):
+def explorer_catalog(session: Session):
     records = {part.id: part for part in session.scalars(select(PartRecord))}
     # Source-backed Simple classifications stay application-only, as in /parts.
     projected = {part.id: part for part in application_parts(session)}
@@ -30,9 +30,9 @@ def _catalog(session: Session):
     return records, descriptors
 
 
-def _complete_combos(session: Session, records: dict, descriptors: dict) -> dict:
+def complete_combo_descriptors(components_by_combo: dict, records: dict, descriptors: dict) -> dict:
     complete = {}
-    for combo_id, components in combo_components_map(session).items():
+    for combo_id, components in components_by_combo.items():
         if any(records[c["part_id"]].kind != c["role"] for c in components):
             continue
         components = [
@@ -51,7 +51,7 @@ def _complete_combos(session: Session, records: dict, descriptors: dict) -> dict
     return complete
 
 
-def _part(descriptors: dict, part_id: int, role: str, field: str) -> dict:
+def explorer_part(descriptors: dict, part_id: int, role: str, field: str) -> dict:
     if part_id not in descriptors:
         raise LookupError(f"{field} references an unknown part.")
     part = descriptors[part_id]
@@ -92,15 +92,15 @@ def combo_statistics(
         raise ValueError(f"Unsupported sort: {sort}")
     if not 1 <= limit <= 100 or offset < 0:
         raise ValueError("Use limit 1–100 and a nonnegative offset.")
-    records, descriptors = _catalog(session)
-    selected = _part(descriptors, part_id, role, "part_id")
+    records, descriptors = explorer_catalog(session)
+    selected = explorer_part(descriptors, part_id, role, "part_id")
     filters = {role: part_id}
     for field, secondary_id, secondary_role in (
         ("ratchet_id", ratchet_id, "ratchet"),
         ("bit_id", bit_id, "bit"),
     ):
         if secondary_id is not None:
-            _part(descriptors, secondary_id, secondary_role, field)
+            explorer_part(descriptors, secondary_id, secondary_role, field)
     # Keep both predicates when the primary role is ratchet/bit: conflicting
     # known IDs correctly produce no matches rather than replacing a filter.
     predicates = list(filters.items())
@@ -110,7 +110,7 @@ def combo_statistics(
         predicates.append(("bit", bit_id))
 
     report = load_report_window(session, window=window, dataset=dataset)
-    complete = _complete_combos(session, records, descriptors)
+    complete = complete_combo_descriptors(combo_components_map(session), records, descriptors)
     matches = {
         cid: combo
         for cid, combo in complete.items()
@@ -179,9 +179,9 @@ def explorer_parts(session: Session, *, role: str = "blade", dataset: str = "eli
     """All physical parts in a role, with all-imported complete-report counts."""
     if role not in ROLES:
         raise ValueError(f"Unsupported role: {role}")
-    records, descriptors = _catalog(session)
+    records, descriptors = explorer_catalog(session)
     report = load_report_window(session, window="all", dataset=dataset)
-    complete = _complete_combos(session, records, descriptors)
+    complete = complete_combo_descriptors(combo_components_map(session), records, descriptors)
     counts: Counter[int] = Counter()
     events: dict[int, set] = defaultdict(set)
     for event, obs in report.observations:
