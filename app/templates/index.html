@@ -18,6 +18,7 @@
     <nav class="primary-tabs" aria-label="Primary sections">
       <a class="tab-link is-active" id="nav-builder" href="#builder" data-tab="builder" aria-current="page">Inventory &amp; Deck Builder</a>
       <a class="tab-link" id="nav-meta" href="#meta" data-tab="meta">Blade Meta</a>
+      <a class="tab-link" id="nav-combos" href="#combos" data-tab="combos">Combo Finder</a>
     </nav>
     <span class="workspace-label"><span class="status-dot"></span> Local collection workspace</span>
     <a class="method-link" href="#method">How ranking works <span aria-hidden="true">↗</span></a>
@@ -115,6 +116,86 @@
       </div>
       <div id="meta-status" role="status" aria-live="polite"></div>
       <div id="meta-list" class="meta-list" aria-busy="false"></div>
+    </section>
+
+    <section id="combos-view" class="meta-section" data-view="combos" aria-labelledby="combos-title" tabindex="-1" hidden>
+      <div class="panel meta-header-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="step-label">READ-ONLY EXPLORER / COMPLETE REPORTED BUILDS</p>
+            <h2 id="combos-title">Combo Finder</h2>
+          </div>
+          <span id="combo-dataset-badge" class="profile-badge">ELIGIBLE 3ON3</span>
+        </div>
+        <p class="section-copy">Search complete reported builds by physical part, dataset, and date window. Picker counts reflect all imported complete builds in the selected dataset. Inspection never changes your inventory.</p>
+        <div class="combo-role-pills" role="group" aria-label="Combo Finder part role">
+          <button type="button" class="pill-button is-active" data-role-tab="blade" aria-pressed="true">Blade</button>
+          <button type="button" class="pill-button" data-role-tab="ratchet" aria-pressed="false">Ratchet</button>
+          <button type="button" class="pill-button" data-role-tab="bit" aria-pressed="false">Bit</button>
+          <button type="button" class="pill-button" data-role-tab="cx" aria-pressed="false">CX parts</button>
+        </div>
+        <div class="meta-controls" role="group" aria-label="Combo Finder filters">
+          <label class="meta-field">
+            <span class="metric-label">DATASET</span>
+            <select id="combo-dataset" aria-label="Combo Finder dataset">
+              <option value="eligible">Eligible 3on3 reports</option>
+              <option value="broader">Broader imported X reports</option>
+            </select>
+          </label>
+          <label class="meta-field">
+            <span class="metric-label">DATE WINDOW</span>
+            <select id="combo-window" aria-label="Combo Finder date window">
+              <option value="1m">1 month (30 days)</option>
+              <option value="3m">3 months (90 days)</option>
+              <option value="6m">6 months (180 days)</option>
+              <option value="12m">12 months (1 year)</option>
+              <option value="all">All imported</option>
+            </select>
+          </label>
+          <label class="meta-field">
+            <span class="metric-label">SECONDARY RATCHET</span>
+            <select id="combo-filter-ratchet" aria-label="Filter by ratchet">
+              <option value="">Any ratchet</option>
+            </select>
+          </label>
+          <label class="meta-field">
+            <span class="metric-label">SECONDARY BIT</span>
+            <select id="combo-filter-bit" aria-label="Filter by bit">
+              <option value="">Any bit</option>
+            </select>
+          </label>
+          <div class="meta-sort" role="group" aria-label="Sort combos by">
+            <span class="metric-label">SORT BY</span>
+            <div class="combo-sort-pills">
+              <button type="button" class="pill-button is-active" data-combo-sort="observations" aria-pressed="true">Most reported</button>
+              <button type="button" class="pill-button" data-combo-sort="events" aria-pressed="false">Distinct events</button>
+            </div>
+          </div>
+        </div>
+        <div id="combo-filter-status" role="status" aria-live="polite"></div>
+        <div class="combo-picker-box">
+          <div class="combo-picker-head">
+            <input id="combo-part-search" type="search" placeholder="Search parts or aliases…" aria-label="Search Combo Finder parts">
+            <span class="small-note" id="combo-picker-note">All-imported complete-build counts</span>
+          </div>
+          <div id="combo-picker-list" class="combo-picker-list" role="region" aria-label="Selectable parts" aria-busy="false"></div>
+        </div>
+        <div id="combo-summary" class="meta-summary" aria-live="polite">
+          <div><span class="metric-label">SELECTED PART</span><strong class="metric-text" id="combo-selected-label">Choose a part</strong></div>
+          <div><span class="metric-label">DATE BOUNDS</span><strong class="metric-text" id="combo-date-bounds">—</strong></div>
+          <div><span class="metric-label">MATCHING OBSERVATIONS</span><strong id="combo-denominator">—</strong></div>
+          <div><span class="metric-label">MATCHING EVENTS</span><strong id="combo-events-count">—</strong></div>
+        </div>
+        <p class="small-note meta-denominator-note" id="combo-denominator-note"></p>
+        <p class="small-note meta-denominator-note" id="combo-coverage-label"></p>
+      </div>
+      <div id="combo-status" role="status" aria-live="polite"></div>
+      <div id="combo-list" class="meta-list" aria-busy="false"></div>
+      <div id="combo-pagination" class="combo-pagination" hidden>
+        <button type="button" class="button secondary" id="combo-prev">← Previous</button>
+        <span id="combo-page-info" class="small-note"></span>
+        <button type="button" class="button secondary" id="combo-next">Next →</button>
+      </div>
     </section>
 
     <section id="method" class="method-section"><div><h2>Evidence, without the guesswork.</h2></div><div class="method-grid"><article><h3>Coverage comes first</h3><p>Prefer lineups with more combos reported in eligible 3on3 events, then compare their total distinct-event support.</p></article><article><h3>Unreported is still an option</h3><p>Build compatible combos even without a matching report. Zero evidence is shown plainly; popularity notes never become a score.</p></article><article><h3>Support isn’t a win rate</h3><p>Reports do not establish matchup strength, lineup balance, or guaranteed performance. Equal scores use a stable ordering.</p></article></div></section>
