@@ -89,9 +89,11 @@ for the explorer without overwriting stored/frozen configuration markers.
 
 Codex owns `app/main.py`, `app/combo_repository.py`, `app/explorer_repository.py`,
 `app/meta_repository.py`, API tests and this contract. Antigravity owns the template,
-CSS, JavaScript and new `tests/browser/test_combo_finder.py`. Start frontend work
-from `main` at or after `c8efbc6`; merge committed `codex/combo-api` changes when
-ready. The automatic review loop stays excluded.
+CSS, JavaScript and new `tests/browser/test_combo_finder.py`. Start a clean frontend
+branch from current `codex/combo-api`, which already includes the verified builder
+upgrades. The old Antigravity branch has a duplicate backend (`bda02d3`) and tests
+using obsolete helper imports; do not replace this backend with those files. The
+automatic review loop stays excluded. See [next-chat handoff](NEXT-CODEX-HANDOFF.md).
 
 Backend checks cover roles, assembly layouts, Simple projections, eligibility,
 dates/anchors, observation/event denominators, replay, sorting, pagination, empty

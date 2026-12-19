@@ -1,3 +1,19 @@
+# Builder UI integration; Combo Finder frontend still pending
+
+Imported only Antigravity builder slice `f01e6b3` as `adf9933` on
+`codex/combo-api`: category pills with live counts, catalog SVG sprites and
+I/II/III recommendation component cards. No scoring changes. All 560 checks
+passed with PostgreSQL/Chromium, no skips and two dependency warnings; Ruff,
+JS syntax and staged secret checks passed. Visible actual-CSV browser acceptance
+passed filters, three owned-only decks within quantities, citations, Meta
+navigation and inventory persistence after reload.
+
+Antigravity confirmed that the Combo Finder UI is not built. Its separate query
+commit `bda02d3` duplicates the existing backend and imports old helper names;
+that module and its tests were deliberately excluded. Start the frontend from
+current `codex/combo-api` and use the published API contract. Full Combo Finder
+browser acceptance is blocked on that UI. [Next-chat handoff](NEXT-CODEX-HANDOFF.md).
+
 # December 19: Combo Finder API
 
 Added read-only `GET /api/meta/combos` and `GET /api/meta/parts` on
