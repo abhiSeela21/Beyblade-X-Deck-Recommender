@@ -4,7 +4,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,6 +13,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.combo_repository import combo_statistics, explorer_parts
 from app.db import Event, ImportRun, RecommendationRecord, make_session_factory
 from app.domain.assemblies import (
     ASSEMBLY_DRAFT_RULESET,
@@ -42,6 +43,7 @@ logger = logging.getLogger(__name__)
 RULESETS = {
     rules.id: rules for rules in (RULESET, DRAFT_RULESET, ASSEMBLY_RULESET, ASSEMBLY_DRAFT_RULESET)
 }
+ExplorerRole = Literal["blade", "ratchet", "bit", "lockChip", "overBlade", "assistBlade"]
 
 
 class AppRecommendationRequest(RecommendationRequest):
@@ -115,6 +117,45 @@ def create_app(factory=None) -> FastAPI:
         sort: Literal["share", "events", "first_place_count"] = "share",
     ):
         return blade_statistics(session, window=window, dataset=dataset, sort=sort)
+
+    @app.get("/api/meta/combos")
+    def meta_combos(
+        session: DbSession,
+        part_id: Annotated[int, Query(ge=1)],
+        role: ExplorerRole = "blade",
+        ratchet_id: Annotated[int | None, Query(ge=1)] = None,
+        bit_id: Annotated[int | None, Query(ge=1)] = None,
+        window: Literal["1m", "3m", "6m", "12m", "all"] = "1m",
+        dataset: Literal["eligible", "broader"] = "eligible",
+        sort: Literal["observations", "events"] = "observations",
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ):
+        try:
+            return combo_statistics(
+                session,
+                part_id=part_id,
+                role=role,
+                ratchet_id=ratchet_id,
+                bit_id=bit_id,
+                window=window,
+                dataset=dataset,
+                sort=sort,
+                limit=limit,
+                offset=offset,
+            )
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/meta/parts")
+    def meta_parts(
+        session: DbSession,
+        role: ExplorerRole = "blade",
+        dataset: Literal["eligible", "broader"] = "eligible",
+    ):
+        return explorer_parts(session, role=role, dataset=dataset)
 
     @app.get("/evidence")
     def get_evidence(session: DbSession):

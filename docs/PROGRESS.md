@@ -1,3 +1,67 @@
+# Verified Combo Finder merged to main
+
+Merged the completed `codex/combo-api` branch into local `main` at user request.
+Automatic review-loop commit/files remain excluded; existing branches/history
+are preserved. All 567 checks passed with PostgreSQL and Chromium, no skips and
+two dependency warnings. Scoring/frozen artifacts are unchanged; nothing pushed.
+Next milestone: read-only Blade Details API/panel with verified specs, KPIs,
+complete builds and coverage-aware trends.
+
+# Combo Finder frontend integration and full acceptance
+
+Integrated the four frontend/test paths from Antigravity `d0a99ea`, preserving
+the current backend, builder and handoff docs. Commit `edbad75` adds the `#combos`
+tab, searchable role picker, exact secondary filters, dataset/window/sorting,
+pagination, component sprites/citations and Meta inspection links. Review fixed
+stale responses after role changes, old picker entries during loading/errors,
+secondary filters carried into Meta links, silent filter failures and share-bar
+minimum widths. Browser regressions reproduce and cover those failures.
+
+All 567 checks passed with PostgreSQL/Chromium, no skips and two dependency
+warnings. Ruff lint/format, JS syntax and staged secrets passed. Visible browser
+acceptance checked alias search, pagination denominators, zero-evidence parts,
+integrated/CX layouts, exact ratchet/bit filters, broader/all/event-sort views,
+Meta links, Back/Forward, citations and recommendations. The current saved
+inventory, including the user's recent addition, stayed unchanged through Finder
+navigation and reload; all three generated decks stayed within owned quantities.
+The old CSV was not reimported. Scoring/frozen artifacts are unchanged. Changes
+remain on `codex/combo-api`, not main. [Next-chat handoff](NEXT-CODEX-HANDOFF.md).
+
+# Builder UI integration; Combo Finder frontend still pending
+
+Imported only Antigravity builder slice `f01e6b3` as `adf9933` on
+`codex/combo-api`: category pills with live counts, catalog SVG sprites and
+I/II/III recommendation component cards. No scoring changes. All 560 checks
+passed with PostgreSQL/Chromium, no skips and two dependency warnings; Ruff,
+JS syntax and staged secret checks passed. Visible actual-CSV browser acceptance
+passed filters, three owned-only decks within quantities, citations, Meta
+navigation and inventory persistence after reload.
+
+Antigravity confirmed that the Combo Finder UI is not built. Its separate query
+commit `bda02d3` duplicates the existing backend and imports old helper names;
+that module and its tests were deliberately excluded. Start the frontend from
+current `codex/combo-api` and use the published API contract. Full Combo Finder
+browser acceptance is blocked on that UI. [Next-chat handoff](NEXT-CODEX-HANDOFF.md).
+
+# December 19: Combo Finder API
+
+Added read-only `GET /api/meta/combos` and `GET /api/meta/parts` on
+`codex/combo-api`. Combo results preserve complete conventional, integrated,
+combined-bit, CX/CX Expand and confirmed Simple layouts, with all six primary
+roles, exact secondary filters, event/observation sorting and stable pagination.
+All-imported picker counts include physical parts with zero evidence. Shared
+explorer scope helpers preserve Meta eligibility and event-local dates. Anchors
+precede part filtering; percentages use matching observations before pagination.
+Unknown/wrong-kind IDs, incomplete layouts and database errors have explicit
+handling. Scoring and frozen artifacts are unchanged.
+
+All 558 checks passed with PostgreSQL and existing Chromium flows enabled, no
+skips and two dependency warnings. Ruff lint/format passed. Actual-local-DB HTTP
+smoke checks passed both endpoints for all six roles; examples remain private
+under `data/local/`. Antigravity owns the frontend files and new Combo Finder
+browser tests; full Combo Finder browser acceptance remains pending frontend
+commits. [API contract and file ownership](COMBO-FINDER-API.md).
+
 # Blade Meta frontend acceptance
 
 Reviewed Antigravity frontend `eae8a87` and browser tests `dc3bdb5`, with verified

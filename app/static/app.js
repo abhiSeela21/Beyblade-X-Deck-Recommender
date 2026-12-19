@@ -30,6 +30,9 @@ const SPRITE_PALETTES = {
   assistBlade: ["#4d5c2a", "#eef5d8"],
 };
 let activeTab = "builder";
+let catalogCategory = "all";
+const CX_ROLES = new Set(["lockChip", "overBlade", "assistBlade"]);
+const ROMAN_SLOTS = ["I", "II", "III"];
 const metaState = {
   window: "1m",
   dataset: "eligible",
@@ -37,6 +40,25 @@ const metaState = {
   requestSeq: 0,
   loadedKey: null,
   expandedBladeId: null,
+};
+const comboState = {
+  roleTab: "blade",
+  dataset: "eligible",
+  window: "1m",
+  sort: "observations",
+  partId: null,
+  partName: "",
+  role: "blade",
+  ratchetId: "",
+  bitId: "",
+  limit: 10,
+  offset: 0,
+  pickerSeq: 0,
+  combosSeq: 0,
+  pickerParts: [],
+  pickerLoadedKey: null,
+  secondaryLoadedDataset: null,
+  secondarySeq: 0,
 };
 
 function svgElement(tag, attrs = {}) {
@@ -159,9 +181,35 @@ function restoreInventory() {
   } catch { toast("The saved inventory could not be read. Load a sample or import your CSV."); }
 }
 
+function updateCategoryCounts() {
+  const counts = { all: 0, blade: 0, ratchet: 0, bit: 0, cx: 0 };
+  for (const part of parts) {
+    const qty = quantities.get(part.id) || 0;
+    if (qty <= 0) continue;
+    counts.all += qty;
+    if (part.kind === "blade" || part.kind === "ratchet" || part.kind === "bit") {
+      counts[part.kind] += qty;
+    } else if (CX_ROLES.has(part.kind)) {
+      counts.cx += qty;
+    }
+  }
+  const labels = {
+    all: "All",
+    blade: "Blades",
+    ratchet: "Ratchets",
+    bit: "Bits",
+    cx: "CX parts",
+  };
+  for (const pill of document.querySelectorAll(".catalog-category-pills .pill-button")) {
+    const key = pill.dataset.category;
+    if (key in counts) pill.textContent = `${labels[key]} (${counts[key]})`;
+  }
+}
+
 function updateCount() {
   const count = [...quantities.values()].reduce((sum, amount) => sum + amount, 0);
   $("inventory-count").textContent = `${count} ${count === 1 ? "part" : "parts"}`;
+  updateCategoryCounts();
   const unsupported = parts.filter((part) => quantities.get(part.id) > 0 && !part.assembly_supported);
   $("inventory-warning").hidden = unsupported.length === 0;
   $("inventory-warning").textContent = unsupported.length
@@ -179,6 +227,8 @@ function renderCatalog() {
     catalog.append(element("p", "small-note", "Import your CSV to add parts, or seed the sample catalog using the README."));
   }
   for (const [kind, label] of groups) {
+    if (catalogCategory === "cx" && !CX_ROLES.has(kind)) continue;
+    if (catalogCategory !== "all" && catalogCategory !== "cx" && kind !== catalogCategory) continue;
     const query = normalize($("part-search").value);
     const entries = parts.filter((part) => part.kind === kind
       && (!$("owned-only").checked || quantities.get(part.id) > 0)
@@ -190,9 +240,12 @@ function renderCatalog() {
     for (const part of entries) {
       const amount = quantities.get(part.id) || 0;
       const row = element("div", `part-row${amount > 0 ? " owned" : ""}`);
+      const main = element("div", "part-row-main");
+      main.append(renderPartSprite(part.kind, part.name, 40));
       const name = element("div", "part-name", part.name);
       const configurationLabel = { simple: "Simple ratchet", simple_only: "Requires Simple ratchet" }[part.configuration] || part.configuration;
       if (part.configuration !== "conventional") name.append(element("small", "", `${configurationLabel}${part.assembly_supported ? "" : " · unsupported"}`));
+      main.append(name);
       const stepper = element("div", "quantity");
       const minus = element("button", "", "−");
       const plus = element("button", "", "+");
@@ -220,7 +273,7 @@ function renderCatalog() {
       plus.addEventListener("click", () => update(Number(input.value) + 1));
       input.addEventListener("change", () => update(input.value));
       stepper.append(minus, input, plus);
-      row.append(name, stepper);
+      row.append(main, stepper);
       catalog.append(row);
     }
   }
@@ -306,14 +359,31 @@ function renderResults(data) {
       profile.append(source);
       card.append(profile);
     }
+    const beysGrid = element("div", "lineup-beys");
     lineup.combos.forEach((combo, comboIndex) => {
-      const row = element("div", "combo-row");
+      const row = element("div", "combo-row bey-card");
+      const slotRow = element("div", "bey-card-head");
+      slotRow.append(element("span", "bey-slot-badge", ROMAN_SLOTS[comboIndex] || String(comboIndex + 1)));
+      const bladePart = (combo.components || []).find((part) => part.role === "blade");
+      const heroRole = bladePart ? bladePart.role : "blade";
+      const heroName = bladePart ? bladePart.name : combo.label;
+      const hero = element("div", "bey-hero");
+      hero.append(renderPartSprite(heroRole, heroName, 64));
+      slotRow.append(hero);
       const title = element("div", "combo-title");
-      title.append(element("span", "combo-index", String(comboIndex + 1).padStart(2, "0")), element("h4", "", combo.label));
-      row.append(title);
+      title.append(element("h4", "", combo.label));
+      row.append(slotRow, title);
       if (combo.components) {
-        const roles = { blade: "Blade", ratchet: "Ratchet", bit: "Bit", lockChip: "Lock chip", overBlade: "Over blade", assistBlade: "Assist blade" };
-        row.append(element("p", "small-note", combo.components.map((part) => `${roles[part.role]}: ${part.name}`).join(" · ")));
+        const compList = element("div", "bey-components");
+        for (const part of combo.components) {
+          const chip = element("span", "bey-comp-chip");
+          chip.append(renderPartSprite(part.role, part.name, 34));
+          const textWrap = element("span", "bey-comp-text");
+          textWrap.append(document.createTextNode(`${ROLE_LABELS[part.role] || part.role}: ${part.name}`));
+          chip.append(textWrap);
+          compList.append(chip);
+        }
+        row.append(compList);
       }
       row.append(element("span", `evidence-tag${combo.event_support ? " reported" : ""}`, combo.event_support
         ? `${combo.event_support} / ${data.evidence.eligible_events} eligible events`
@@ -321,8 +391,9 @@ function renderResults(data) {
       if (!combo.event_support) row.append(element("p", "", "Generated from your parts. Performance has not been established by this dataset."));
       if (combo.events.length) row.append(evidenceDetails(combo.events, "Eligible event evidence"));
       if (combo.broader_events.length) row.append(evidenceDetails(combo.broader_events, "Broader X evidence · excluded from score"));
-      card.append(row);
+      beysGrid.append(row);
     });
+    card.append(beysGrid);
     card.append(element("div", "result-footnote", `${lineup.event_support} total combo-event supports. Reports do not show that these three combos were used together.`));
     results.append(card);
   });
@@ -463,6 +534,18 @@ async function initialize() {
 
 $("part-search").addEventListener("input", renderCatalog);
 $("owned-only").addEventListener("change", renderCatalog);
+for (const pill of document.querySelectorAll(".catalog-category-pills .pill-button")) {
+  pill.addEventListener("click", () => {
+    const next = pill.dataset.category || "all";
+    catalogCategory = next;
+    for (const p of document.querySelectorAll(".catalog-category-pills .pill-button")) {
+      const active = p === pill;
+      p.classList.toggle("is-active", active);
+      p.setAttribute("aria-pressed", String(active));
+    }
+    renderCatalog();
+  });
+}
 $("preview-consent").addEventListener("change", () => {
   if (!working && ready) resetBuildButton();
   invalidateResults("Rule profile changed. Run the builder again to update these results.");
@@ -607,6 +690,22 @@ function renderMetaBlades(data) {
       drawer.append(comboList);
     }
 
+    const actions = element("div", "meta-drawer-actions");
+    const openFinder = element("a", "meta-combo-link", `Open ${blade.name} in Combo Finder →`);
+    openFinder.href = "#combos";
+    openFinder.addEventListener("click", (event) => {
+      event.preventDefault();
+      openComboFinderForPart({
+        partId: blade.part_id,
+        name: blade.name,
+        role: "blade",
+        dataset: metaState.dataset,
+        window: metaState.window,
+      });
+    });
+    actions.append(openFinder);
+    drawer.append(actions);
+
     btn.addEventListener("click", () => {
       const next = metaState.expandedBladeId === blade.part_id ? null : blade.part_id;
       metaState.expandedBladeId = next;
@@ -663,12 +762,314 @@ async function loadMetaBlades(force = false) {
   }
 }
 
+function resetComboSummary(label = "—") {
+  $("combo-dataset-badge").textContent = comboState.dataset === "broader" ? "BROADER X REPORTS" : "ELIGIBLE 3ON3";
+  $("combo-selected-label").textContent = comboState.partId
+    ? `${ROLE_LABELS[comboState.role] || comboState.role}: ${comboState.partName || "Selected part"}`
+    : "Choose a part";
+  $("combo-date-bounds").textContent = label;
+  $("combo-denominator").textContent = label;
+  $("combo-events-count").textContent = label;
+  $("combo-denominator-note").textContent = "";
+  $("combo-coverage-label").textContent = "";
+}
+
+function renderComboPicker() {
+  if (comboState.pickerLoadedKey !== `${comboState.roleTab}|${comboState.dataset}`) return;
+  const list = $("combo-picker-list");
+  list.replaceChildren();
+  const query = normalize($("combo-part-search").value);
+  const matches = comboState.pickerParts.filter((part) => {
+    if (!query) return true;
+    if (normalize(part.name).includes(query)) return true;
+    return (part.aliases || []).some((alias) => normalize(alias).includes(query));
+  });
+  if (!matches.length) {
+    list.append(element("p", "small-note", "No matching parts for this search."));
+    return;
+  }
+  for (const part of matches) {
+    const selected = comboState.partId === part.part_id && comboState.role === part.role;
+    const btn = element("button", `combo-picker-item${selected ? " is-selected" : ""}`);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(selected));
+    btn.append(renderPartSprite(part.role, part.name, 34));
+    const meta = element("span", "combo-picker-meta");
+    meta.append(element("strong", "", part.name));
+    const detailParts = [];
+    if (comboState.roleTab === "cx") detailParts.push(ROLE_LABELS[part.role] || part.role);
+    detailParts.push(`${part.observation_count} obs · ${part.distinct_events} ev`);
+    if (part.aliases && part.aliases.length) detailParts.push(part.aliases[0]);
+    meta.append(element("small", "", detailParts.join(" · ")));
+    btn.append(meta);
+    btn.addEventListener("click", () => {
+      comboState.partId = part.part_id;
+      comboState.partName = part.name;
+      comboState.role = part.role;
+      comboState.offset = 0;
+      renderComboPicker();
+      loadCombos();
+    });
+    list.append(btn);
+  }
+}
+
+function fillSecondarySelect(selectEl, items, anyLabel, currentValue) {
+  selectEl.replaceChildren();
+  const anyOpt = element("option", "", anyLabel);
+  anyOpt.value = "";
+  selectEl.append(anyOpt);
+  for (const part of items) {
+    const opt = element("option", "", `${part.name} (${part.observation_count} obs)`);
+    opt.value = String(part.part_id);
+    selectEl.append(opt);
+  }
+  selectEl.value = items.some((p) => String(p.part_id) === String(currentValue)) ? String(currentValue) : "";
+}
+
+async function loadComboSecondaryFilters(force = false) {
+  if (!force && comboState.secondaryLoadedDataset === comboState.dataset) return;
+  const dataset = comboState.dataset;
+  const seq = ++comboState.secondarySeq;
+  comboState.secondaryLoadedDataset = null;
+  $("combo-filter-ratchet").disabled = true;
+  $("combo-filter-bit").disabled = true;
+  $("combo-filter-status").replaceChildren(element("p", "small-note", "Loading secondary filters…"));
+  try {
+    const [ratchetsData, bitsData] = await Promise.all([
+      api(`/api/meta/parts?role=ratchet&dataset=${encodeURIComponent(dataset)}`),
+      api(`/api/meta/parts?role=bit&dataset=${encodeURIComponent(dataset)}`),
+    ]);
+    if (seq !== comboState.secondarySeq) return;
+    comboState.secondaryLoadedDataset = dataset;
+    fillSecondarySelect($("combo-filter-ratchet"), ratchetsData.parts || [], "Any ratchet", comboState.ratchetId);
+    fillSecondarySelect($("combo-filter-bit"), bitsData.parts || [], "Any bit", comboState.bitId);
+    comboState.ratchetId = $("combo-filter-ratchet").value;
+    comboState.bitId = $("combo-filter-bit").value;
+    $("combo-filter-ratchet").disabled = false;
+    $("combo-filter-bit").disabled = false;
+    $("combo-filter-status").replaceChildren();
+  } catch (error) {
+    if (seq !== comboState.secondarySeq) return;
+    const box = element("div", "notice error");
+    box.append(element("p", "", `Secondary filters unavailable. Existing selections still apply. ${error.message}`));
+    const retry = element("button", "button secondary", "Retry filters");
+    retry.type = "button";
+    retry.addEventListener("click", () => loadComboSecondaryFilters(true));
+    box.append(retry);
+    $("combo-filter-status").replaceChildren(box);
+  }
+}
+
+async function loadComboPicker(force = false) {
+  const key = `${comboState.roleTab}|${comboState.dataset}`;
+  if (!force && comboState.pickerLoadedKey === key) return;
+  const seq = ++comboState.pickerSeq;
+  comboState.pickerLoadedKey = null;
+  comboState.pickerParts = [];
+  $("combo-picker-note").textContent = "Loading all-imported complete-build counts…";
+  const list = $("combo-picker-list");
+  list.setAttribute("aria-busy", "true");
+  list.replaceChildren(element("p", "loading", "Loading parts…"));
+  try {
+    const roles = comboState.roleTab === "cx" ? ["lockChip", "overBlade", "assistBlade"] : [comboState.roleTab];
+    const responses = await Promise.all(
+      roles.map((r) => api(`/api/meta/parts?role=${encodeURIComponent(r)}&dataset=${encodeURIComponent(comboState.dataset)}`)),
+    );
+    if (seq !== comboState.pickerSeq) return;
+    comboState.pickerLoadedKey = key;
+    const merged = responses.flatMap((resp) => resp.parts || []);
+    merged.sort((a, b) => (b.observation_count - a.observation_count)
+      || (b.distinct_events - a.distinct_events)
+      || a.name.localeCompare(b.name)
+      || (a.part_id - b.part_id));
+    comboState.pickerParts = merged;
+    const firstResp = responses[0];
+    $("combo-picker-note").textContent = firstResp && firstResp.window_start && firstResp.window_end
+      ? `All-imported complete-build counts (${firstResp.window_start} – ${firstResp.window_end})`
+      : "All-imported complete-build counts";
+    renderComboPicker();
+  } catch (error) {
+    if (seq !== comboState.pickerSeq) return;
+    const errBox = element("div", "notice error");
+    errBox.append(element("p", "", error.message));
+    const retry = element("button", "button secondary", "Retry parts");
+    $("combo-picker-note").textContent = "All-imported counts unavailable";
+    retry.type = "button";
+    retry.addEventListener("click", () => loadComboPicker(true));
+    errBox.append(retry);
+    list.replaceChildren(errBox);
+  } finally {
+    if (seq === comboState.pickerSeq) list.setAttribute("aria-busy", "false");
+  }
+}
+
+function renderCombos(data) {
+  const list = $("combo-list");
+  const status = $("combo-status");
+  const pagination = $("combo-pagination");
+  list.replaceChildren();
+  status.replaceChildren();
+
+  $("combo-dataset-badge").textContent = data.dataset === "broader" ? "BROADER X REPORTS" : "ELIGIBLE 3ON3";
+  $("combo-selected-label").textContent = data.part
+    ? `${ROLE_LABELS[data.part.role] || data.part.role}: ${data.part.name}`
+    : "Choose a part";
+  $("combo-date-bounds").textContent = data.window_start && data.window_end
+    ? `${data.window_start} – ${data.window_end} (anchor ${data.anchor_date})`
+    : "No qualifying dates";
+  $("combo-denominator").textContent = String(data.denominator_observations ?? 0);
+  $("combo-events-count").textContent = String(data.distinct_events ?? 0);
+  $("combo-denominator-note").textContent = `${data.dataset_label}. ${data.denominator_definition} Dataset complete: ${data.complete_observations} · excluded incomplete: ${data.excluded_incomplete_observations}.`;
+  $("combo-coverage-label").textContent = `Coverage: ${formatCoverageSummary(data.coverage)}`;
+
+  if (!data.combos || !data.combos.length) {
+    pagination.hidden = true;
+    const empty = element("div", "meta-empty-card");
+    empty.append(
+      element("h3", "", "No complete matching builds in this window."),
+      element("p", "small-note", "Try clearing secondary filters, expanding the date window (e.g. All imported), or switching to Broader imported X reports."),
+    );
+    list.append(empty);
+    return;
+  }
+
+  for (const combo of data.combos) {
+    const card = element("article", "combo-result-card");
+    const head = element("div", "combo-result-head");
+    const titleWrap = element("div", "combo-result-title");
+    titleWrap.append(
+      element("span", "meta-rank", `#${combo.rank}`),
+      element("h3", "", combo.label),
+    );
+    if (combo.assembly_status && combo.assembly_status !== "conventional") {
+      titleWrap.append(
+        element("span", "meta-combo-badge", combo.assembly_status.replace("_", " ").toUpperCase()),
+      );
+    }
+    const placementText = combo.placement_known_observations > 0
+      ? `${combo.first_place_observations} 1st-place (${combo.placement_known_observations} placed)`
+      : "Placement unrecorded";
+    const statsText = `${combo.observation_count} obs (${combo.share_pct}%) · ${combo.distinct_events} events · ${placementText}`;
+    const summary = element("div", "meta-combo-summary");
+    const track = element("div", "meta-bar-track");
+    const fill = element("div", "meta-bar-fill");
+    fill.style.width = `${Math.max(0, Math.min(100, combo.share_pct))}%`;
+    track.setAttribute("aria-hidden", "true");
+    track.append(fill);
+    summary.append(track, element("div", "meta-combo-stats", statsText));
+    head.append(titleWrap, summary);
+    card.append(head);
+
+    const partsWrap = element("div", "meta-combo-parts");
+    for (const comp of combo.components) {
+      const chip = element("span", "meta-part-chip");
+      chip.append(renderPartSprite(comp.role, comp.name, 34));
+      const textWrap = element("span");
+      textWrap.append(
+        element("small", "", ROLE_LABELS[comp.role] || comp.role),
+        document.createTextNode(comp.name),
+      );
+      chip.append(textWrap);
+      partsWrap.append(chip);
+    }
+    card.append(partsWrap);
+    if (combo.events && combo.events.length) {
+      card.append(evidenceDetails(combo.events, "Reported event evidence"));
+    }
+    list.append(card);
+  }
+
+  const total = data.total_combos || 0;
+  const start = total ? data.offset + 1 : 0;
+  const end = Math.min(total, data.offset + data.combos.length);
+  $("combo-page-info").textContent = `Showing ${start}–${end} of ${total} matching builds`;
+  $("combo-prev").disabled = data.offset <= 0;
+  $("combo-next").disabled = !data.has_more;
+  pagination.hidden = total <= data.limit && data.offset === 0;
+}
+
+async function loadCombos() {
+  const seq = ++comboState.combosSeq;
+  if (!comboState.partId) {
+    $("combo-list").replaceChildren();
+    $("combo-list").setAttribute("aria-busy", "false");
+    $("combo-pagination").hidden = true;
+    $("combo-selected-label").textContent = "Choose a part";
+    resetComboSummary("—");
+    $("combo-status").replaceChildren(
+      element("p", "notice", "Select a physical part above to explore matching complete reported builds."),
+    );
+    return;
+  }
+  const list = $("combo-list");
+  const status = $("combo-status");
+  list.replaceChildren();
+  $("combo-pagination").hidden = true;
+  resetComboSummary("Loading…");
+  list.setAttribute("aria-busy", "true");
+  status.replaceChildren(element("p", "notice", "Loading matching reported builds…"));
+  try {
+    const params = new URLSearchParams({
+      part_id: String(comboState.partId),
+      role: comboState.role,
+      window: comboState.window,
+      dataset: comboState.dataset,
+      sort: comboState.sort,
+      limit: String(comboState.limit),
+      offset: String(comboState.offset),
+    });
+    if (comboState.ratchetId) params.set("ratchet_id", comboState.ratchetId);
+    if (comboState.bitId) params.set("bit_id", comboState.bitId);
+    const data = await api(`/api/meta/combos?${params.toString()}`);
+    if (seq !== comboState.combosSeq) return;
+    renderCombos(data);
+  } catch (error) {
+    if (seq !== comboState.combosSeq) return;
+    list.replaceChildren();
+    resetComboSummary("Unavailable");
+    const errBox = element("div", "notice error");
+    errBox.append(element("p", "", error.message));
+    const retry = element("button", "button secondary", "Retry Combo Finder");
+    retry.type = "button";
+    retry.addEventListener("click", loadCombos);
+    errBox.append(retry);
+    status.replaceChildren(errBox);
+  } finally {
+    if (seq === comboState.combosSeq) list.setAttribute("aria-busy", "false");
+  }
+}
+
+function openComboFinderForPart({ partId, name, role = "blade", dataset, window: win }) {
+  if (dataset) comboState.dataset = dataset;
+  if (win) comboState.window = win;
+  comboState.roleTab = CX_ROLES.has(role) ? "cx" : role;
+  comboState.role = role;
+  comboState.partId = partId;
+  comboState.partName = name || "Selected part";
+  comboState.ratchetId = "";
+  comboState.bitId = "";
+  $("combo-filter-ratchet").value = "";
+  $("combo-filter-bit").value = "";
+  $("combo-part-search").value = "";
+  comboState.offset = 0;
+  $("combo-dataset").value = comboState.dataset;
+  $("combo-window").value = comboState.window;
+  for (const p of document.querySelectorAll(".combo-role-pills .pill-button")) {
+    const active = p.dataset.roleTab === comboState.roleTab;
+    p.classList.toggle("is-active", active);
+    p.setAttribute("aria-pressed", String(active));
+  }
+  setActiveTab("combos");
+}
+
 function setActiveTab(tab, { updateHash = true } = {}) {
-  const next = tab === "meta" ? "meta" : "builder";
+  const next = tab === "meta" ? "meta" : (tab === "combos" ? "combos" : "builder");
   activeTab = next;
   $("builder-view").hidden = next !== "builder";
   $("meta-view").hidden = next !== "meta";
-  for (const [id, name] of [["nav-builder", "builder"], ["nav-meta", "meta"]]) {
+  $("combos-view").hidden = next !== "combos";
+  for (const [id, name] of [["nav-builder", "builder"], ["nav-meta", "meta"], ["nav-combos", "combos"]]) {
     const link = $(id);
     const active = next === name;
     link.classList.toggle("is-active", active);
@@ -676,14 +1077,20 @@ function setActiveTab(tab, { updateHash = true } = {}) {
     else link.removeAttribute("aria-current");
   }
   if (updateHash) {
-    const targetHash = next === "meta" ? "#meta" : "#builder";
+    const targetHash = next === "meta" ? "#meta" : (next === "combos" ? "#combos" : "#builder");
     if (location.hash !== targetHash) history.pushState(null, "", targetHash);
   }
   if (next === "meta") loadMetaBlades();
+  if (next === "combos") {
+    loadComboSecondaryFilters();
+    loadComboPicker();
+    loadCombos();
+  }
 }
 
 function syncTabFromHash() {
   if (location.hash === "#meta") setActiveTab("meta", { updateHash: false });
+  else if (location.hash === "#combos") setActiveTab("combos", { updateHash: false });
   else setActiveTab("builder", { updateHash: false });
 }
 
@@ -695,10 +1102,81 @@ $("nav-meta").addEventListener("click", (event) => {
   event.preventDefault();
   setActiveTab("meta");
 });
+$("nav-combos").addEventListener("click", (event) => {
+  event.preventDefault();
+  setActiveTab("combos");
+});
 document.querySelector(".skip-link").addEventListener("click", () => {
   if (activeTab !== "builder") setActiveTab("builder", { updateHash: false });
 });
 window.addEventListener("hashchange", syncTabFromHash);
+
+$("combo-part-search").addEventListener("input", renderComboPicker);
+$("combo-dataset").addEventListener("change", (event) => {
+  comboState.dataset = event.target.value;
+  comboState.offset = 0;
+  comboState.pickerLoadedKey = null;
+  comboState.secondaryLoadedDataset = null;
+  loadComboSecondaryFilters(true);
+  loadComboPicker(true);
+  loadCombos();
+});
+$("combo-window").addEventListener("change", (event) => {
+  comboState.window = event.target.value;
+  comboState.offset = 0;
+  loadCombos();
+});
+$("combo-filter-ratchet").addEventListener("change", (event) => {
+  comboState.ratchetId = event.target.value;
+  comboState.offset = 0;
+  loadCombos();
+});
+$("combo-filter-bit").addEventListener("change", (event) => {
+  comboState.bitId = event.target.value;
+  comboState.offset = 0;
+  loadCombos();
+});
+for (const pill of document.querySelectorAll(".combo-role-pills .pill-button")) {
+  pill.addEventListener("click", () => {
+    const nextRole = pill.dataset.roleTab;
+    if (!nextRole || comboState.roleTab === nextRole) return;
+    comboState.roleTab = nextRole;
+    comboState.partId = null;
+    comboState.partName = "";
+    comboState.role = nextRole === "cx" ? "lockChip" : nextRole;
+    comboState.offset = 0;
+    comboState.pickerLoadedKey = null;
+    for (const p of document.querySelectorAll(".combo-role-pills .pill-button")) {
+      const active = p === pill;
+      p.classList.toggle("is-active", active);
+      p.setAttribute("aria-pressed", String(active));
+    }
+    loadComboPicker(true);
+    loadCombos();
+  });
+}
+for (const pill of document.querySelectorAll(".combo-sort-pills .pill-button")) {
+  pill.addEventListener("click", () => {
+    const nextSort = pill.dataset.comboSort;
+    if (!nextSort || comboState.sort === nextSort) return;
+    comboState.sort = nextSort;
+    comboState.offset = 0;
+    for (const p of document.querySelectorAll(".combo-sort-pills .pill-button")) {
+      const active = p === pill;
+      p.classList.toggle("is-active", active);
+      p.setAttribute("aria-pressed", String(active));
+    }
+    loadCombos();
+  });
+}
+$("combo-prev").addEventListener("click", () => {
+  comboState.offset = Math.max(0, comboState.offset - comboState.limit);
+  loadCombos();
+});
+$("combo-next").addEventListener("click", () => {
+  comboState.offset += comboState.limit;
+  loadCombos();
+});
 
 $("meta-dataset").addEventListener("change", (event) => {
   metaState.dataset = event.target.value;
