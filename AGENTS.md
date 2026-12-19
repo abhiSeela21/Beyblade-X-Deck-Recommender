@@ -2,7 +2,7 @@
 
 # Project handoff
 
-Last updated: December 17, 2026. Treat the dates and counts below as a historical
+Last updated: December 19, 2026. Treat the dates and counts below as a historical
 checkpoint; verify current runtime and repository state before making claims.
 
 ## Working rules
@@ -130,10 +130,21 @@ Back/Forward and inventory preservation. The visible in-app browser also importe
 the owner's actual CSV, preserved quantities through Meta navigation and reload,
 and generated three decks using only owned parts within owned quantities. Review
 fixed stale filter summaries and history replacement; share bars are proportional.
-The next product milestone is a read-only Combo Finder: filter complete reported
-builds by physical part, dataset and date window, preserve assembly roles, and
-show observation/event support without changing inventory or scoring. Full
-Blade details remain a later milestone.
+Combo Finder backend is implemented on local branch `codex/combo-api`:
+`GET /api/meta/combos` filters complete reported builds by all six physical roles,
+secondary ratchet/bit IDs, dataset/window and observation/event sort, with explicit
+pagination. `GET /api/meta/parts` supplies all-imported picker counts, including
+zero-evidence physical parts. See `docs/COMBO-FINDER-API.md` for the contract.
+Shared date/eligibility helpers are in `app/explorer_repository.py`; the Meta API
+shape and scoring remain unchanged. Simple classifications are projected without
+overwriting stored/frozen markers. Denominators precede pagination; dates anchor
+to the selected dataset before part filters, not the chosen part's last report.
+Codex owns backend modules, `app/main.py`, API tests and docs. Antigravity owns
+template, CSS, JS and `tests/browser/test_combo_finder.py`. Private coordination:
+`data/local/COMBO-API-HANDOFF.md`; example responses:
+`data/local/combo-api-example-20261219T232402577323.json`. Full Combo Finder browser
+acceptance is pending Antigravity's frontend commits; do not claim it is verified.
+Full Blade details remain a later milestone.
 Private coordination and an example response are in `data/local/META-API-HANDOFF.md`
 and `data/local/meta-api-example.json`. Scoring and frozen artifacts are unchanged.
 
@@ -189,6 +200,10 @@ See `docs/SIMPLE-RATCHETS.md` for the compatibility matrix and sources.
   Ruff lint/format, JS syntax and staged secret checks passed.
   The earlier 518-check branch run also included six automatic-review tests;
   those changes and tests were excluded from the main merge at user request.
+- Combo Finder API branch regression: 558 checks passed, no skips, two dependency
+  warnings, PostgreSQL and existing Chromium flows enabled; Ruff lint/format passed.
+  Actual-local-DB HTTP smoke checks returned 200 for picker/combos in all six roles.
+  These checks do not verify a future Combo Finder frontend.
 - The existing PostgreSQL server was confirmed accepting connections on 55432.
   Sandboxed connection/process checks can hide a running server; inspect status
   outside the sandbox before trying to start a second instance or changing locks.

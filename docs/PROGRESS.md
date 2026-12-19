@@ -1,3 +1,22 @@
+# December 19: Combo Finder API
+
+Added read-only `GET /api/meta/combos` and `GET /api/meta/parts` on
+`codex/combo-api`. Combo results preserve complete conventional, integrated,
+combined-bit, CX/CX Expand and confirmed Simple layouts, with all six primary
+roles, exact secondary filters, event/observation sorting and stable pagination.
+All-imported picker counts include physical parts with zero evidence. Shared
+explorer scope helpers preserve Meta eligibility and event-local dates. Anchors
+precede part filtering; percentages use matching observations before pagination.
+Unknown/wrong-kind IDs, incomplete layouts and database errors have explicit
+handling. Scoring and frozen artifacts are unchanged.
+
+All 558 checks passed with PostgreSQL and existing Chromium flows enabled, no
+skips and two dependency warnings. Ruff lint/format passed. Actual-local-DB HTTP
+smoke checks passed both endpoints for all six roles; examples remain private
+under `data/local/`. Antigravity owns the frontend files and new Combo Finder
+browser tests; full Combo Finder browser acceptance remains pending frontend
+commits. [API contract and file ownership](COMBO-FINDER-API.md).
+
 # Blade Meta frontend acceptance
 
 Reviewed Antigravity frontend `eae8a87` and browser tests `dc3bdb5`, with verified
