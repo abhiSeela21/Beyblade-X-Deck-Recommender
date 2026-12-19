@@ -45,6 +45,13 @@
         <p class="small-note">CSV columns: Item, Type, Qty. Saved in this browser.</p>
         <p id="inventory-feedback" class="notice" role="status" hidden></p>
         <div class="catalog-filters"><input id="part-search" type="search" placeholder="Search parts…" aria-label="Search parts"><label><input id="owned-only" type="checkbox"> Owned only</label></div>
+        <div class="catalog-category-pills" role="group" aria-label="Part categories">
+          <button type="button" class="pill-button is-active" data-category="all" aria-pressed="true">All</button>
+          <button type="button" class="pill-button" data-category="blade" aria-pressed="false">Blades</button>
+          <button type="button" class="pill-button" data-category="ratchet" aria-pressed="false">Ratchets</button>
+          <button type="button" class="pill-button" data-category="bit" aria-pressed="false">Bits</button>
+          <button type="button" class="pill-button" data-category="cx" aria-pressed="false">CX parts</button>
+        </div>
         <div id="catalog" role="region" aria-label="Part catalog" tabindex="0"><p class="loading">Loading catalog…</p></div>
         <div id="inventory-warning" class="notice" hidden></div>
       </section>

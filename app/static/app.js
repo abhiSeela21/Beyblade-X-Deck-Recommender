@@ -30,6 +30,9 @@ const SPRITE_PALETTES = {
   assistBlade: ["#4d5c2a", "#eef5d8"],
 };
 let activeTab = "builder";
+let catalogCategory = "all";
+const CX_ROLES = new Set(["lockChip", "overBlade", "assistBlade"]);
+const ROMAN_SLOTS = ["I", "II", "III"];
 const metaState = {
   window: "1m",
   dataset: "eligible",
@@ -159,9 +162,35 @@ function restoreInventory() {
   } catch { toast("The saved inventory could not be read. Load a sample or import your CSV."); }
 }
 
+function updateCategoryCounts() {
+  const counts = { all: 0, blade: 0, ratchet: 0, bit: 0, cx: 0 };
+  for (const part of parts) {
+    const qty = quantities.get(part.id) || 0;
+    if (qty <= 0) continue;
+    counts.all += qty;
+    if (part.kind === "blade" || part.kind === "ratchet" || part.kind === "bit") {
+      counts[part.kind] += qty;
+    } else if (CX_ROLES.has(part.kind)) {
+      counts.cx += qty;
+    }
+  }
+  const labels = {
+    all: "All",
+    blade: "Blades",
+    ratchet: "Ratchets",
+    bit: "Bits",
+    cx: "CX parts",
+  };
+  for (const pill of document.querySelectorAll(".catalog-category-pills .pill-button")) {
+    const key = pill.dataset.category;
+    if (key in counts) pill.textContent = `${labels[key]} (${counts[key]})`;
+  }
+}
+
 function updateCount() {
   const count = [...quantities.values()].reduce((sum, amount) => sum + amount, 0);
   $("inventory-count").textContent = `${count} ${count === 1 ? "part" : "parts"}`;
+  updateCategoryCounts();
   const unsupported = parts.filter((part) => quantities.get(part.id) > 0 && !part.assembly_supported);
   $("inventory-warning").hidden = unsupported.length === 0;
   $("inventory-warning").textContent = unsupported.length
@@ -179,6 +208,8 @@ function renderCatalog() {
     catalog.append(element("p", "small-note", "Import your CSV to add parts, or seed the sample catalog using the README."));
   }
   for (const [kind, label] of groups) {
+    if (catalogCategory === "cx" && !CX_ROLES.has(kind)) continue;
+    if (catalogCategory !== "all" && catalogCategory !== "cx" && kind !== catalogCategory) continue;
     const query = normalize($("part-search").value);
     const entries = parts.filter((part) => part.kind === kind
       && (!$("owned-only").checked || quantities.get(part.id) > 0)
@@ -190,9 +221,12 @@ function renderCatalog() {
     for (const part of entries) {
       const amount = quantities.get(part.id) || 0;
       const row = element("div", `part-row${amount > 0 ? " owned" : ""}`);
+      const main = element("div", "part-row-main");
+      main.append(renderPartSprite(part.kind, part.name, 40));
       const name = element("div", "part-name", part.name);
       const configurationLabel = { simple: "Simple ratchet", simple_only: "Requires Simple ratchet" }[part.configuration] || part.configuration;
       if (part.configuration !== "conventional") name.append(element("small", "", `${configurationLabel}${part.assembly_supported ? "" : " · unsupported"}`));
+      main.append(name);
       const stepper = element("div", "quantity");
       const minus = element("button", "", "−");
       const plus = element("button", "", "+");
@@ -220,7 +254,7 @@ function renderCatalog() {
       plus.addEventListener("click", () => update(Number(input.value) + 1));
       input.addEventListener("change", () => update(input.value));
       stepper.append(minus, input, plus);
-      row.append(name, stepper);
+      row.append(main, stepper);
       catalog.append(row);
     }
   }
@@ -306,14 +340,31 @@ function renderResults(data) {
       profile.append(source);
       card.append(profile);
     }
+    const beysGrid = element("div", "lineup-beys");
     lineup.combos.forEach((combo, comboIndex) => {
-      const row = element("div", "combo-row");
+      const row = element("div", "combo-row bey-card");
+      const slotRow = element("div", "bey-card-head");
+      slotRow.append(element("span", "bey-slot-badge", ROMAN_SLOTS[comboIndex] || String(comboIndex + 1)));
+      const bladePart = (combo.components || []).find((part) => part.role === "blade");
+      const heroRole = bladePart ? bladePart.role : "blade";
+      const heroName = bladePart ? bladePart.name : combo.label;
+      const hero = element("div", "bey-hero");
+      hero.append(renderPartSprite(heroRole, heroName, 64));
+      slotRow.append(hero);
       const title = element("div", "combo-title");
-      title.append(element("span", "combo-index", String(comboIndex + 1).padStart(2, "0")), element("h4", "", combo.label));
-      row.append(title);
+      title.append(element("h4", "", combo.label));
+      row.append(slotRow, title);
       if (combo.components) {
-        const roles = { blade: "Blade", ratchet: "Ratchet", bit: "Bit", lockChip: "Lock chip", overBlade: "Over blade", assistBlade: "Assist blade" };
-        row.append(element("p", "small-note", combo.components.map((part) => `${roles[part.role]}: ${part.name}`).join(" · ")));
+        const compList = element("div", "bey-components");
+        for (const part of combo.components) {
+          const chip = element("span", "bey-comp-chip");
+          chip.append(renderPartSprite(part.role, part.name, 34));
+          const textWrap = element("span", "bey-comp-text");
+          textWrap.append(document.createTextNode(`${ROLE_LABELS[part.role] || part.role}: ${part.name}`));
+          chip.append(textWrap);
+          compList.append(chip);
+        }
+        row.append(compList);
       }
       row.append(element("span", `evidence-tag${combo.event_support ? " reported" : ""}`, combo.event_support
         ? `${combo.event_support} / ${data.evidence.eligible_events} eligible events`
@@ -321,8 +372,9 @@ function renderResults(data) {
       if (!combo.event_support) row.append(element("p", "", "Generated from your parts. Performance has not been established by this dataset."));
       if (combo.events.length) row.append(evidenceDetails(combo.events, "Eligible event evidence"));
       if (combo.broader_events.length) row.append(evidenceDetails(combo.broader_events, "Broader X evidence · excluded from score"));
-      card.append(row);
+      beysGrid.append(row);
     });
+    card.append(beysGrid);
     card.append(element("div", "result-footnote", `${lineup.event_support} total combo-event supports. Reports do not show that these three combos were used together.`));
     results.append(card);
   });
@@ -463,6 +515,18 @@ async function initialize() {
 
 $("part-search").addEventListener("input", renderCatalog);
 $("owned-only").addEventListener("change", renderCatalog);
+for (const pill of document.querySelectorAll(".catalog-category-pills .pill-button")) {
+  pill.addEventListener("click", () => {
+    const next = pill.dataset.category || "all";
+    catalogCategory = next;
+    for (const p of document.querySelectorAll(".catalog-category-pills .pill-button")) {
+      const active = p === pill;
+      p.classList.toggle("is-active", active);
+      p.setAttribute("aria-pressed", String(active));
+    }
+    renderCatalog();
+  });
+}
 $("preview-consent").addEventListener("change", () => {
   if (!working && ready) resetBuildButton();
   invalidateResults("Rule profile changed. Run the builder again to update these results.");
