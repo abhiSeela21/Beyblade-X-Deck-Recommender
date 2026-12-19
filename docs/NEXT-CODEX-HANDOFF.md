@@ -2,43 +2,49 @@
 
 ## Done
 
-- Active branch: `codex/combo-api`. Backend commits: `cd968d5`, `6a8ebc2`,
-  `187c3fc`. Builder integration: `adf9933`, applying only Antigravity `f01e6b3`.
-- Combo Finder APIs work: `/api/meta/combos` and `/api/meta/parts`.
-- Builder category pills/live counts, SVG sprites, and I/II/III component cards
-  are integrated and verified. Existing Blade Meta remains functional.
-- Full regression: **560 passed**, PostgreSQL and Chromium, no skips, two
-  dependency warnings. Ruff lint/format, JS syntax and staged secrets passed.
-- Visible browser acceptance imported the actual CSV, checked category filters,
-  generated three owned-only decks within quantities, opened citations, navigated
-  Meta and reloaded without inventory loss. Results were left open locally.
+- Active branch: `codex/combo-api`; main still ends at `c8efbc6`. Nothing pushed
+  or merged to main in this review. Backend: `cd968d5`, `6a8ebc2`, `187c3fc`;
+  builder UI: `adf9933`; verified Combo Finder frontend/fixes: `edbad75`.
+- Combo Finder APIs and `#combos` frontend are implemented. Antigravity resolved
+  its duplicate backend in `ec5c5ad`; only frontend/test paths from `d0a99ea` were
+  integrated here, preserving current backend and handoff docs.
+- Picker search/aliases/zero-evidence parts, all primary roles, secondary filters,
+  dataset/window/sort, pagination, exact component sprites, citations, Meta links,
+  empty/error/retry states, and inventory preservation passed acceptance.
+- Review fixed old responses after role changes, stale picker entries, filters
+  carried into Meta links, silent secondary-filter failures, and minimum-width
+  share bars. Delayed-response/error regressions cover these cases.
+- **567 checks passed**, PostgreSQL and Chromium, no skips, two dependency
+  warnings. Ruff lint/format, JS syntax and staged secrets passed.
+- Visible browser checked real imported reports and CURRENT saved inventory,
+  including the user's recent addition (old CSV was not reimported). Finder
+  navigation and reload preserved quantities; three generated decks used only
+  owned parts within quantities. Results were left open locally.
 
 ## Left
 
-**The Combo Finder frontend is NOT built.** Antigravity confirmed this after its
-handoff was read. There is no `#combos` tab or `test_combo_finder.py`; full Combo
-Finder browser acceptance cannot be claimed. Antigravity should start a clean
-frontend branch from current `codex/combo-api`, implement the contracted UI and
-browser tests, then hand back exact commits/files for combined review/testing.
-
-Its old `codex/antigravity-meta` contains duplicate backend `bda02d3` and obsolete
-`tests/test_combo_repository.py`, using helpers removed by the shared-query
-refactor. Those were deliberately NOT imported. Do not merge them over the working
-backend. The completed builder work from that branch is already included.
+- Core Combo Finder acceptance is complete. Full Blade Details (endpoint, specs,
+  KPI panel, coverage-aware trends) remains a larger planned milestone.
+- Finder-to-builder inspection/highlighting links, selected-part bookmark state,
+  verified image assets and optional dark theme are not implemented. Inspection
+  must never silently add inventory. Rank deltas/trend claims need coverage rules.
+- Merge the completed branch to main only if requested; keep automatic review
+  loop changes excluded. Never replace the current backend with old `bda02d3`.
+- Independent frozen evaluation still waits for a verified complete batch. Do
+  not run real evaluation or remove receipts as part of product UI work.
 
 ## Decisions and files
 
-- Scoring/frozen artifacts unchanged; no independent evaluation run. Keep private
-  inventory and examples in `data/local/`. No push or main merge performed here.
-- APIs are read-only. Date anchors precede part filtering; matching-observation
-  denominators precede pagination. Preserve integrated/CX/Simple component roles.
-- Codex owns `app/main.py`, `app/combo_repository.py`, `app/explorer_repository.py`,
-  `app/meta_repository.py`, `tests/test_combo_api.py` and API docs.
-- Antigravity owns `app/templates/index.html`, `app/static/app.js`,
-  `app/static/style.css`, and new `tests/browser/test_combo_finder.py`.
-- Read [API contract](COMBO-FINDER-API.md); coordination/examples are under
-  `data/local/COMBO-API-HANDOFF.md`. Builder checks: `tests/browser/test_builder_ui.py`.
-- Prefix shell commands with `rtk`; use `apply_patch`; tests before each logical
+- Read-only exploration; scoring/frozen artifacts unchanged. Date anchors precede
+  part filtering; matching denominators precede pagination. Keep exact assembly
+  roles, including integrated/CX/Simple; reporting/placement are not battle wins.
+- Frontend: `app/templates/index.html`, `app/static/app.js`, `app/static/style.css`.
+- Backend: `app/main.py`, `app/combo_repository.py`, `app/explorer_repository.py`,
+  `app/meta_repository.py`. Tests: `tests/test_combo_api.py`,
+  `tests/browser/test_combo_finder.py`, `tests/browser/test_builder_ui.py`.
+- Read [API contract](COMBO-FINDER-API.md). Private examples and coordination live
+  under `data/local/COMBO-API-HANDOFF.md` and `data/local/combo-api-example-*.json`.
+- Prefix shell commands with `rtk`; use `apply_patch`; test before each logical
   commit; no pushes/history rewrites. Preserve unrelated `caveman/`.
 - Verify runtime first: DB port 55432, local app port 8000. Use `.venv` tools and
-  `TEST_DATABASE_URL` for isolated schemas. Main still lacks the Combo API branch.
+  `TEST_DATABASE_URL` for isolated schemas. Do not assume old sessions survive.

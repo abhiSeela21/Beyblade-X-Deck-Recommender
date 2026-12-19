@@ -89,19 +89,22 @@ for the explorer without overwriting stored/frozen configuration markers.
 
 Codex owns `app/main.py`, `app/combo_repository.py`, `app/explorer_repository.py`,
 `app/meta_repository.py`, API tests and this contract. Antigravity owns the template,
-CSS, JavaScript and new `tests/browser/test_combo_finder.py`. Start a clean frontend
-branch from current `codex/combo-api`, which already includes the verified builder
-upgrades. The old Antigravity branch has a duplicate backend (`bda02d3`) and tests
-using obsolete helper imports; do not replace this backend with those files. The
-automatic review loop stays excluded. See [next-chat handoff](NEXT-CODEX-HANDOFF.md).
+CSS, JavaScript and `tests/browser/test_combo_finder.py`. Frontend integration on
+`codex/combo-api` preserves the verified builder upgrades and existing backend.
+Antigravity resolved its old duplicate backend (`bda02d3`) in `ec5c5ad`; do not
+reintroduce that superseded implementation or tests. The automatic review loop
+stays excluded. See [next-chat handoff](NEXT-CODEX-HANDOFF.md).
 
 Backend checks cover roles, assembly layouts, Simple projections, eligibility,
 dates/anchors, observation/event denominators, replay, sorting, pagination, empty
 results, wrong-kind/unknown IDs, safe database failures, database immutability and
-unchanged recommendation lineups/evidence. Full Combo Finder browser acceptance
-waits for Antigravity's frontend: picker search, primary/secondary filters,
-pagination, exact component rendering, navigation/deep links, loading/empty/error
-and stale-response states, inventory preservation and recommendations afterward.
+unchanged recommendation lineups/evidence. Full core Combo Finder browser
+acceptance passed with frontend `d0a99ea` and review fixes in `edbad75`: picker
+search, primary/secondary filters, pagination, exact component rendering, Meta
+links, loading/empty/error/retry and stale-response states, inventory preservation
+and recommendations afterward. All 567 regression checks passed with PostgreSQL
+and Chromium, no skips and two dependency warnings. Visible browser checks also
+passed against actual imported reports and the current saved owner inventory.
 
 Private coordination: `data/local/COMBO-API-HANDOFF.md`. No independent frozen
 evaluation is part of this feature.

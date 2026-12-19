@@ -1,3 +1,23 @@
+# Combo Finder frontend integration and full acceptance
+
+Integrated the four frontend/test paths from Antigravity `d0a99ea`, preserving
+the current backend, builder and handoff docs. Commit `edbad75` adds the `#combos`
+tab, searchable role picker, exact secondary filters, dataset/window/sorting,
+pagination, component sprites/citations and Meta inspection links. Review fixed
+stale responses after role changes, old picker entries during loading/errors,
+secondary filters carried into Meta links, silent filter failures and share-bar
+minimum widths. Browser regressions reproduce and cover those failures.
+
+All 567 checks passed with PostgreSQL/Chromium, no skips and two dependency
+warnings. Ruff lint/format, JS syntax and staged secrets passed. Visible browser
+acceptance checked alias search, pagination denominators, zero-evidence parts,
+integrated/CX layouts, exact ratchet/bit filters, broader/all/event-sort views,
+Meta links, Back/Forward, citations and recommendations. The current saved
+inventory, including the user's recent addition, stayed unchanged through Finder
+navigation and reload; all three generated decks stayed within owned quantities.
+The old CSV was not reimported. Scoring/frozen artifacts are unchanged. Changes
+remain on `codex/combo-api`, not main. [Next-chat handoff](NEXT-CODEX-HANDOFF.md).
+
 # Builder UI integration; Combo Finder frontend still pending
 
 Imported only Antigravity builder slice `f01e6b3` as `adf9933` on

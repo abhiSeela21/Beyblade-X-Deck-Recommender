@@ -142,16 +142,18 @@ to the selected dataset before part filters, not the chosen part's last report.
 Codex owns backend modules, `app/main.py`, API tests and docs. Antigravity owns
 template, CSS, JS and `tests/browser/test_combo_finder.py`. Private coordination:
 `data/local/COMBO-API-HANDOFF.md`; example responses:
-`data/local/combo-api-example-20261219T232402577323.json`. Full Combo Finder browser
-acceptance is pending Antigravity's frontend commits; do not claim it is verified.
-Antigravity confirmed the `#combos` frontend is NOT built yet. Its completed
-builder slice `f01e6b3` is integrated on `codex/combo-api` as `adf9933`: category
-pills/live counts, catalog sprites and I/II/III component cards. All 560 checks
-and visible actual-inventory acceptance passed. Its duplicate backend `bda02d3`
-and obsolete `tests/test_combo_repository.py` were NOT imported. Have Antigravity
-start a clean frontend branch from current `codex/combo-api` and follow the API
-contract instead of merging that obsolete backend. See `docs/NEXT-CODEX-HANDOFF.md`
-for the next-chat handoff, ownership and remaining acceptance work.
+`data/local/combo-api-example-20261219T232402577323.json`. The `#combos` frontend
+from Antigravity `d0a99ea` is now integrated with review fixes as `edbad75` on
+`codex/combo-api`. Full core Combo Finder/browser acceptance passed: alias and
+zero-evidence search, primary/secondary filters, pagination, dataset/window/sort,
+integrated/CX roles, Meta links, history and inventory/recommendations. Review
+fixed stale role/picker responses, deep-link filter carryover, silent secondary
+filter failures and proportional shares. All 567 checks passed. The visible
+browser preserved the CURRENT saved inventory, including the user's recent
+addition; three recommendations stayed within owned quantities after Finder
+navigation and reload. Builder slice `f01e6b3` was previously integrated as
+`adf9933`. Antigravity resolved duplicate backend `bda02d3` in `ec5c5ad`; current
+backend was preserved. See `docs/NEXT-CODEX-HANDOFF.md` for next-chat details.
 Full Blade details remain a later milestone.
 Private coordination and an example response are in `data/local/META-API-HANDOFF.md`
 and `data/local/meta-api-example.json`. Scoring and frozen artifacts are unchanged.
@@ -208,12 +210,12 @@ See `docs/SIMPLE-RATCHETS.md` for the compatibility matrix and sources.
   Ruff lint/format, JS syntax and staged secret checks passed.
   The earlier 518-check branch run also included six automatic-review tests;
   those changes and tests were excluded from the main merge at user request.
-- Combo Finder API/builder branch regression: 560 checks passed, no skips, two dependency
+- Combo Finder complete branch regression: 567 checks passed, no skips, two dependency
   warnings, PostgreSQL and existing Chromium flows enabled; Ruff lint/format passed.
   Actual-local-DB HTTP smoke checks returned 200 for picker/combos in all six roles.
-  Visible actual-CSV checks also passed builder category filtering, sprites/cards,
-  citations, owned quantities, Meta navigation and reload. These checks do not
-  verify the unbuilt Combo Finder frontend. The branch has not been merged to main.
+  Visible browser checks passed live Combo Finder filters/pagination/layouts/links,
+  current saved inventory preservation, three owned-only decks and reload.
+  The branch has not been merged to main.
 - The existing PostgreSQL server was confirmed accepting connections on 55432.
   Sandboxed connection/process checks can hide a running server; inspect status
   outside the sandbox before trying to start a second instance or changing locks.
