@@ -226,7 +226,10 @@ def write_snapshot(session: Session, snapshot: Snapshot) -> dict:
             for kind, external_id in observed.parts.items():
                 part_id = mapping.get((kind, external_id))
                 if part_id is None:
-                    raise ValueError(f"Unresolved catalog reference: {kind}:{external_id}.")
+                    raise ValueError(
+                        f"Unresolved catalog reference: {kind}:{external_id} "
+                        f"in event {entry.local_id!r}, row {observed.source_row_id!r}."
+                    )
                 composition.append((kind, part_id))
             composition.sort()
             key = "/".join(f"{role}:{part_id}" for role, part_id in composition)
@@ -289,6 +292,7 @@ def import_snapshot(factory: sessionmaker, data: dict, *, allow_synthetic: bool 
             run.completed_at, run.counts = utcnow(), counts
             run.parameters = {
                 "schema_version": snapshot.schema_version,
+                "source": snapshot.source,
                 "captured_at": snapshot.captured_at.isoformat(),
                 "verification_note": snapshot.verification_note,
                 "reuse_basis": snapshot.reuse_basis,

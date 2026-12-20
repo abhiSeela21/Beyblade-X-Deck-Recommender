@@ -5,7 +5,8 @@ from sqlalchemy import func, select
 
 from app.db import ComboRecord, Event, ImportRun, Observation, PartRecord, SourcePart
 from app.domain.inventory import read_inventory
-from app.imports.snapshot import import_snapshot
+from app.imports.review import review_snapshot
+from app.imports.snapshot import Snapshot, import_snapshot
 from app.repository import catalog_part, import_inventory, load_evidence, resolve_part
 
 
@@ -173,3 +174,69 @@ def test_source_namespace_cannot_relabel_non_wbo_as_wbo(factory, snapshot):
     snapshot["events"][0]["source_url"] = "https://bblovea.netlify.app/record/"
     with pytest.raises(ValueError, match="namespace"):
         import_snapshot(factory, snapshot, allow_synthetic=True)
+
+
+def test_review_simulates_exact_layouts_without_retaining_rows(factory, assembly_snapshot):
+    assembly_snapshot["synthetic"] = False  # Only used with an isolated test schema.
+    event = assembly_snapshot["events"][0]
+    event["observations"][1].update(first=False, finals=True)
+    event["finals_battle_type"] = 2
+    preview = review_snapshot(factory, Snapshot.model_validate(assembly_snapshot))
+    report = preview["events"][1]
+    assert report["local_id"] == event["local_id"]
+    assert report["stage_source_url"] == event["configuration_source_url"]
+    assert preview["would_create"]["observations_created"] == 5
+    standard, integrated, cx, cxe = report["observations"]
+    assert standard["eligible_3on3_stage"]
+    assert integrated["assembly_status"] == "integrated"
+    assert not integrated["eligible_3on3_stage"]
+    assert [part["role"] for part in integrated["components"]] == ["blade", "bit"]
+    assert {part["role"] for part in cx["components"]} == {
+        "lockChip",
+        "blade",
+        "assistBlade",
+        "ratchet",
+        "bit",
+    }
+    assert {part["role"] for part in cxe["components"]} == {
+        "lockChip",
+        "overBlade",
+        "blade",
+        "assistBlade",
+        "ratchet",
+        "bit",
+    }
+    with factory() as session:
+        for model in (ImportRun, Event, Observation, PartRecord):
+            assert count(session, model) == 0
+
+    applied = import_snapshot(factory, assembly_snapshot)
+    assert applied["observations_created"] == preview["would_create"]["observations_created"]
+    replay = review_snapshot(factory, Snapshot.model_validate(assembly_snapshot))
+    assert not any(replay["would_create"].values())
+
+
+def test_review_discloses_removal_and_preservation_without_applying_either(factory, snapshot):
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+    snapshot["synthetic"] = False
+    event = snapshot["events"][0]
+    event.update(combo_status="absent", observations=[])
+    preview = review_snapshot(factory, Snapshot.model_validate(snapshot))["events"][0]
+    assert preview["removed_source_row_ids"] == ["1"]
+    assert preview["observations"] == []
+    event["combo_status"] = "upstream_failure"
+    preview = review_snapshot(factory, Snapshot.model_validate(snapshot))["events"][0]
+    assert preview["incoming_status"] == "upstream_failure"
+    assert preview["combo_status"] == "available"
+    assert preview["removed_source_row_ids"] == []
+    assert preview["observations"][0]["source_row_id"] == "1"
+    with factory() as session:
+        assert count(session, ImportRun) == count(session, Observation) == 1
+
+
+def test_import_rejects_independent_batch_fields(factory, snapshot):
+    snapshot.update(synthetic=False, complete_window=True, discovery_log=[])
+    with pytest.raises(ValueError, match="Extra inputs"):
+        import_snapshot(factory, snapshot)
+    with factory() as session:
+        assert count(session, Observation) == count(session, Event) == 0

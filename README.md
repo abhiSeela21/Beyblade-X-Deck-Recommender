@@ -96,14 +96,19 @@ Legacy API links such as `Thread-Rippers-Riot-II--130208` resolve against `https
 
 When eligible data is available, the UI offers **Rank my lineups** and shows per-combo event counts. The composition result applies the base rules to catalog-backed parts. Physical condition and any event-level optional rules are checked at the tournament. Zero-evidence ties are explicitly labeled. The forty-event dataset is a small selected sample.
 
-To author a normalized, manually verified snapshot instead:
+To author a normalized, manually verified WBO or Ai no Athlete Cup snapshot:
 
 ```sh
 uv run python -m app.cli snapshot-schema data/local/snapshot.schema.json
+uv run --env-file .env python -m app.cli review-snapshot data/local/verified-snapshot.json
 uv run --env-file .env python -m app.cli import-snapshot data/local/verified-snapshot.json
 ```
 
-The schema requires provenance and a reuse basis. Synthetic evidence is rejected by the public import command; test fixtures stay in isolated test databases.
+The schema requires provenance and a reuse basis. The review shows the resulting
+stages and exact physical roles, including any rows that would be removed from an
+existing report. It rolls back the rehearsal. See the
+[tournament report ingestion guide](docs/TOURNAMENT-INGESTION.md) for the WBO
+capture-to-review workflow, corrections, and the separate frozen evaluation.
 
 ## How results are calculated
 

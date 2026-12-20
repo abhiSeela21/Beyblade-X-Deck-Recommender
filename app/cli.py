@@ -9,6 +9,7 @@ from pathlib import Path
 from app.db import ImportRun, make_session_factory, utcnow
 from app.domain.evaluation import evaluate_holdout, evaluate_organizers
 from app.domain.inventory import read_inventory
+from app.imports.review import review_snapshot
 from app.imports.snapshot import Snapshot, import_snapshot
 from app.repository import import_inventory, load_evidence, parts_list, resolve_part
 from app.wbo.capture import capture_page
@@ -124,6 +125,8 @@ def main():
         "import-snapshot", help="Import an operator-verified real evidence snapshot"
     )
     snapshot.add_argument("path", type=Path)
+    review = sub.add_parser("review-snapshot", help="Preview import results without keeping rows")
+    review.add_argument("path", type=Path)
     schema = sub.add_parser("snapshot-schema", help="Write the normalized snapshot JSON schema")
     schema.add_argument("path", type=Path)
     capture = sub.add_parser("capture-wbo", help="Make a small, private live API capture")
@@ -133,12 +136,18 @@ def main():
     capture.add_argument(
         "--search", help="Documented WBO tournament title filter (maximum 100 chars)"
     )
-    replay = sub.add_parser("import-wbo-capture", help="Replay a local live API capture")
-    replay.add_argument("path", type=Path)
-    replay.add_argument("--reuse-basis", required=True)
-    replay.add_argument(
-        "--stages", type=Path, help="Optional source-verified battle configurations"
-    )
+    for name, help_text in (
+        ("prepare-wbo-snapshot", "Normalize a local WBO capture to a new reviewable snapshot"),
+        ("import-wbo-capture", "Replay a local live API capture"),
+    ):
+        wbo = sub.add_parser(name, help=help_text)
+        wbo.add_argument("path", type=Path)
+        wbo.add_argument("--reuse-basis", required=True)
+        wbo.add_argument(
+            "--stages", type=Path, help="Optional source-verified battle configurations"
+        )
+        if name == "prepare-wbo-snapshot":
+            wbo.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "snapshot-schema":
         args.path.parent.mkdir(parents=True, exist_ok=True)
@@ -156,8 +165,18 @@ def main():
         print(f"Captured public API records locally: {path}")
         print("No database changes. Captures are excluded from Git; reuse terms remain unverified.")
         return
-    factory = make_session_factory()
     try:
+        if args.command in {"prepare-wbo-snapshot", "import-wbo-capture"}:
+            stages = json.loads(args.stages.read_text()) if args.stages else None
+            normalized = snapshot_from_capture(
+                args.path, reuse_basis=args.reuse_basis, stages=stages
+            )
+            if args.command == "prepare-wbo-snapshot":
+                with args.output.open("x", encoding="utf-8") as output:
+                    output.write(normalized.model_dump_json(indent=2) + "\n")
+                print(f"Wrote snapshot: {args.output}")
+                return
+        factory = make_session_factory()
         if args.command == "evaluate-holdout":
             cutoffs = sorted(set(args.cutoff))
             if (args.disjoint_windows or args.organizers) and args.through is None:
@@ -204,15 +223,20 @@ def main():
             print(json.dumps(results[0] if len(results) == 1 else {"splits": results}, indent=2))
             return
         if args.command == "import-wbo-capture":
-            stages = json.loads(args.stages.read_text()) if args.stages else None
-            snapshot = snapshot_from_capture(args.path, reuse_basis=args.reuse_basis, stages=stages)
-            result = import_snapshot(factory, snapshot.model_dump(mode="json"))
+            result = import_snapshot(factory, normalized.model_dump(mode="json"))
             print(json.dumps(result, indent=2))
             return
-        if args.command == "import-snapshot":
+        if args.command in {"review-snapshot", "import-snapshot"}:
             if args.path.stat().st_size > 20_000_000:
                 raise ValueError("Snapshot exceeds the 20 MB local import limit.")
-            result = import_snapshot(factory, json.loads(args.path.read_text(encoding="utf-8")))
+            data = json.loads(args.path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("A tournament snapshot must be a JSON object.")
+            result = (
+                review_snapshot(factory, Snapshot.model_validate(data))
+                if args.command == "review-snapshot"
+                else import_snapshot(factory, data)
+            )
             print(json.dumps(result, indent=2))
             return
         path = (
@@ -239,6 +263,8 @@ def main():
     except (ValueError, OSError) as exc:
         if args.command == "evaluate-holdout":
             parser.exit(1, f"Evaluation failed: {exc}\n")
+        if args.command == "review-snapshot":
+            parser.exit(1, f"Review failed: {exc}\n")
         parser.exit(1, f"Import failed: {exc}\n")
 
 
