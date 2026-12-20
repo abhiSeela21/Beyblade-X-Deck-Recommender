@@ -2,10 +2,9 @@
 
 ## Start here
 
-The latest verified product commit is `9680644` on local `main`. At this
-checkpoint, the local tracking ref `origin/main` was `0b7a5f3`. Check the current
-Git status and worktrees before editing. Follow [AGENTS.md](../AGENTS.md) for
-working rules and the historical research record.
+The latest verified product commit is `9680644` on local `main`. Check the
+current Git status, tracking ref and worktrees before editing. Follow
+[AGENTS.md](../AGENTS.md) for working rules and the historical research record.
 
 Antigravity has a separate `codex/next-ui-polish` checkout at
 `data/local/worktrees/next-ui-polish`. It was clean at `9680644` when checked.
