@@ -93,6 +93,15 @@ button:disabled{cursor:default}
 .catalog-category-pills{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px}
 .catalog-category-pills .pill-button{padding:6px 11px;font-size:12px}
 .part-row-main{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.build-inspection{margin:18px 0 10px}
+.build-inspection-header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.build-inspection-header h3{font-size:17px;margin:0;overflow-wrap:anywhere}
+.build-inspection .small-note{margin:4px 0 0}
+.part-row.inspection-part{margin-bottom:6px;padding:9px 10px;border:1px solid #e5c9ac;border-left:4px solid #ad6037;border-radius:8px;background:#fcf5e8}
+.part-row.inspection-part.owned{border-color:#c7d8b7;border-left-color:var(--green);background:#f0f5e9}
+.inspection-status{flex-shrink:0;color:#80391f;font-size:12px;font-weight:600}
+.inspection-part.owned .inspection-status{color:var(--green)}
+.inspect-build-button{align-self:flex-start}
 .lineup-beys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
 .combo-row.bey-card{display:flex;flex-direction:column;gap:10px;border-right:1px solid #eeeee7;min-width:0}
 .combo-row.bey-card:last-child{border-right:0}

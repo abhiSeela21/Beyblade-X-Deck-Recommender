@@ -31,6 +31,7 @@ const SPRITE_PALETTES = {
 };
 let activeTab = "builder";
 let catalogCategory = "all";
+let inspectedBuild = null;
 const CX_ROLES = new Set(["lockChip", "overBlade", "assistBlade"]);
 const ROMAN_SLOTS = ["I", "II", "III"];
 const metaState = {
@@ -226,9 +227,46 @@ function updateCount() {
     ? `Excluded from lineups: ${unsupported.map((part) => part.name).join(", ")}. Their assembly metadata is unsupported or incomplete.` : "";
 }
 
+function componentRoleLabel(component) {
+  const role = ROLE_LABELS[component.role] || component.role;
+  const configurations = { simple: "Simple", simple_only: "Simple only", combined: "Combined" };
+  const configuration = configurations[component.configuration];
+  return configuration ? `${role} · ${configuration}` : role;
+}
+
+function renderInspectedBuild(catalog) {
+  $("inspection-title").textContent = inspectedBuild.label;
+  let ownedCount = 0;
+  for (const component of inspectedBuild.components) {
+    const quantity = quantities.get(component.part_id) || 0;
+    if (quantity > 0) ownedCount += 1;
+    const row = element("div", `part-row inspection-part${quantity > 0 ? " owned" : ""}`);
+    row.dataset.partId = component.part_id;
+    row.dataset.role = component.role;
+    const main = element("div", "part-row-main");
+    const name = element("div", "part-name", component.name);
+    name.append(element("small", "", componentRoleLabel(component)));
+    main.append(renderPartSprite(component.role, component.name, 40), name);
+    const status = parts.length ? (quantity > 0 ? `Owned · ${quantity}` : "Missing") : "Unavailable";
+    row.append(main, element("span", "inspection-status", status));
+    catalog.append(row);
+  }
+  $("inspection-summary").textContent = parts.length
+    ? `${ownedCount} of ${inspectedBuild.components.length} components owned`
+    : "Inventory unavailable";
+}
+
 function renderCatalog() {
   const catalog = $("catalog");
   catalog.replaceChildren();
+  $("inventory-editing").hidden = Boolean(inspectedBuild);
+  $("build-inspection").hidden = !inspectedBuild;
+  catalog.setAttribute("aria-label", inspectedBuild ? "Inspected build components" : "Part catalog");
+  if (inspectedBuild) {
+    renderInspectedBuild(catalog);
+    updateCount();
+    return;
+  }
   const groups = [
     ["blade", "Blades"], ["ratchet", "Ratchets"], ["bit", "Bits"],
     ["lockChip", "Lock chips"], ["overBlade", "Over blades"], ["assistBlade", "Assist blades"],
@@ -292,6 +330,12 @@ function renderCatalog() {
   }
   updateCount();
 }
+
+$("close-inspection").addEventListener("click", () => {
+  inspectedBuild = null;
+  renderCatalog();
+  $("part-search").focus();
+});
 
 function invalidateResults(message = "Inventory changed. Run the builder again to update these results.") {
   inventoryRevision += 1;
@@ -999,6 +1043,16 @@ function renderCombos(data) {
     if (combo.events && combo.events.length) {
       card.append(evidenceDetails(combo.events, "Reported event evidence"));
     }
+    const inspect = element("button", "button secondary inspect-build-button", "Inspect in Builder");
+    inspect.type = "button";
+    inspect.setAttribute("aria-label", `Inspect ${combo.label} in Builder`);
+    inspect.addEventListener("click", () => {
+      inspectedBuild = combo;
+      setActiveTab("builder");
+      renderCatalog();
+      $("inspection-title").focus();
+    });
+    card.append(inspect);
     list.append(card);
   }
 

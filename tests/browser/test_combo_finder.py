@@ -425,3 +425,113 @@ def test_combo_small_shares_remain_proportional(page, combo_browser_app):
     card = page.locator(".combo-result-card").first
     expect(card.locator(".meta-combo-stats")).to_contain_text("0.5%")
     expect(card.locator(".meta-bar-fill")).to_have_attribute("style", "width: 0.5%;")
+
+
+@pytest.mark.parametrize("browser_app", ["assemblies", "simple"], indirect=True)
+def test_inspect_reported_assemblies_by_exact_component_id(page, browser_app, request):
+    simple = request.node.callspec.params["browser_app"] == "simple"
+    if simple:
+        csv = "ClockMirage,Blade,1\n9-65,Ratchet,2\n"
+        builds = [
+            ("ClockMirage", ["blade", "ratchet", "bit"], ["Owned · 1", "Owned · 2", "Missing"]),
+        ]
+    else:
+        csv = "BulletGriffon,Blade,1\nDran,Lock Chip,2\nWheel,Assist Blade,1\n"
+        builds = [
+            ("BulletGriffon", ["blade", "bit"], ["Owned · 1", "Missing"]),
+            (
+                "Brave",
+                ["blade", "lockChip", "assistBlade", "ratchet", "bit"],
+                ["Missing", "Owned · 2", "Missing", "Missing", "Missing"],
+            ),
+            (
+                "Blitz",
+                ["blade", "lockChip", "overBlade", "assistBlade", "ratchet", "bit"],
+                ["Missing", "Owned · 2", "Missing", "Owned · 1", "Missing", "Missing"],
+            ),
+        ]
+    page.set_viewport_size({"width": 375, "height": 900})
+    page.goto(browser_app)
+    import_csv(page, "Item,Type,Qty\n" + csv)
+    blade_ids = {
+        part["name"]: part["id"]
+        for part in page.request.get(f"{browser_app}/parts").json()["parts"]
+        if part["kind"] == "blade"
+    }
+    storage = "() => localStorage.getItem('deck-scout-inventory-v1')"
+    saved = page.evaluate(storage)
+    for name, roles, ownership in builds:
+        page.get_by_role("link", name="Combo Finder", exact=True).click()
+        page.get_by_role("searchbox", name="Search Combo Finder parts").fill(name)
+        picker = page.locator(".combo-picker-item")
+        expect(picker).to_have_count(1)
+        with page.expect_response(f"**/api/meta/combos?part_id={blade_ids[name]}&*") as response:
+            picker.click()
+        [combo] = response.value.json()["combos"]
+        page.get_by_role("button", name=f"Inspect {combo['label']} in Builder").click()
+        expect(page.get_by_role("heading", name=combo["label"], exact=True)).to_be_focused()
+        rows = page.get_by_role("region", name="Inspected build components").locator(
+            ".inspection-part"
+        )
+        assert rows.evaluate_all("(rows) => rows.map(row => Number(row.dataset.partId))") == [
+            component["part_id"] for component in combo["components"]
+        ]
+        assert rows.evaluate_all("(rows) => rows.map(row => row.dataset.role)") == roles
+        expect(rows.locator(".inspection-status")).to_have_text(ownership)
+        expect(page.locator("#owned-only")).to_be_hidden()
+        assert page.evaluate(storage) == saved
+        assert_no_overflow(page)
+        if simple:
+            expect(rows.nth(0)).to_contain_text("Blade · Simple only")
+            expect(rows.nth(1)).to_contain_text("Ratchet · Simple")
+
+
+def test_inspection_preserves_inventory_filters_and_recommendations(
+    page, browser_app, inventory_csv
+):
+    page.goto(browser_app)
+    import_csv(page, inventory_csv)
+    page.get_by_role("searchbox", name="Search parts", exact=True).fill("Test blade 3")
+    page.get_by_role("button", name="Blades (3)", exact=True).click()
+    storage = "() => localStorage.getItem('deck-scout-inventory-v1')"
+    saved = page.evaluate(storage)
+
+    with page.expect_response("**/recommendations") as before:
+        page.get_by_role("button", name="Rank my lineups").click()
+    original = before.value.json()
+    assert original["status"] == "ok"
+    expect(page.locator(".result-card")).to_have_count(3)
+
+    page.get_by_role("link", name="Combo Finder", exact=True).click()
+    page.get_by_role("searchbox", name="Search Combo Finder parts").fill("Test blade 1")
+    page.locator(".combo-picker-item").click()
+    page.get_by_role(
+        "button", name="Inspect Test blade 1 Test ratchet 1 Test bit 1 in Builder"
+    ).click()
+    expect(page.locator(".inspection-part .inspection-status")).to_have_text(["Owned · 1"] * 3)
+    expect(page.locator(".result-card")).to_have_count(3)
+    assert page.evaluate(storage) == saved
+
+    page.go_back()
+    expect(page.locator("#combos-view")).to_be_visible()
+    page.go_forward()
+    expect(page.get_by_role("region", name="Inspected build components")).to_be_visible()
+    page.get_by_role("button", name="Back to full inventory").click()
+    expect(page.locator("#owned-only")).to_be_checked()
+    expect(page.get_by_role("searchbox", name="Search parts", exact=True)).to_have_value(
+        "Test blade 3"
+    )
+    expect(page.get_by_role("button", name="Blades (3)", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.get_by_role("spinbutton", name="Test blade 3 quantity")).to_have_value("1")
+    assert page.evaluate(storage) == saved
+
+    page.reload()
+    expect(page.locator("#inventory-count")).to_have_text("9 parts")
+    assert page.evaluate(storage) == saved
+    with page.expect_response("**/recommendations") as after:
+        page.get_by_role("button", name="Rank my lineups").click()
+    reranked = after.value.json()
+    assert reranked["lineups"] == original["lineups"]
+    assert reranked["scoring_version"] == original["scoring_version"]
