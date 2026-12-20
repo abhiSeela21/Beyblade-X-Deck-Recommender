@@ -234,6 +234,21 @@ function componentRoleLabel(component) {
   return configuration ? `${role} · ${configuration}` : role;
 }
 
+function openBuildInspection(target) {
+  inspectedBuild = target;
+  setActiveTab("builder");
+  renderCatalog();
+  $("inspection-title").focus();
+}
+
+function makeInspectButton(target) {
+  const inspect = element("button", "button secondary inspect-build-button", "Inspect in Builder");
+  inspect.type = "button";
+  inspect.setAttribute("aria-label", `Inspect ${target.label} in Builder`);
+  inspect.addEventListener("click", () => openBuildInspection(target));
+  return inspect;
+}
+
 function renderInspectedBuild(catalog) {
   $("inspection-title").textContent = inspectedBuild.label;
   let ownedCount = 0;
@@ -247,13 +262,15 @@ function renderInspectedBuild(catalog) {
     const name = element("div", "part-name", component.name);
     name.append(element("small", "", componentRoleLabel(component)));
     main.append(renderPartSprite(component.role, component.name, 40), name);
-    const status = parts.length ? (quantity > 0 ? `Owned · ${quantity}` : "Missing") : "Unavailable";
+    const status = parts.length
+      ? (quantity > 0 ? `Owned · ${quantity}` : "Missing")
+      : (inventoryLoading ? "Loading…" : "Unavailable");
     row.append(main, element("span", "inspection-status", status));
     catalog.append(row);
   }
   $("inspection-summary").textContent = parts.length
     ? `${ownedCount} of ${inspectedBuild.components.length} components owned`
-    : "Inventory unavailable";
+    : (inventoryLoading ? "Loading inventory…" : "Inventory unavailable");
 }
 
 function renderCatalog() {
@@ -564,14 +581,18 @@ async function initialize() {
     const data = await api("/parts");
     parts = data.parts;
     restoreInventory();
-    $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
+    if (!inspectedBuild) {
+      $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
+    }
     renderCatalog();
     await refreshCoverage();
     ready = true;
     $("connection-status").hidden = true;
     $("build-button").disabled = working || inventoryLoading;
   } catch (error) {
-    if (!parts.length) $("catalog").replaceChildren(element("p", "notice", "Catalog unavailable. Retry the connection above."));
+    if (!parts.length && !inspectedBuild) {
+      $("catalog").replaceChildren(element("p", "notice", "Catalog unavailable. Retry the connection above."));
+    }
     $("connection-message").textContent = error.message;
     $("connection-status").hidden = false;
     $("build-button").textContent = "Connection needed";
@@ -583,6 +604,7 @@ async function initialize() {
     setInventoryLoading(false);
     $("retry-connection").disabled = false;
     $("catalog").setAttribute("aria-busy", "false");
+    if (inspectedBuild && !parts.length) renderCatalog();
   }
 }
 
@@ -1043,16 +1065,7 @@ function renderCombos(data) {
     if (combo.events && combo.events.length) {
       card.append(evidenceDetails(combo.events, "Reported event evidence"));
     }
-    const inspect = element("button", "button secondary inspect-build-button", "Inspect in Builder");
-    inspect.type = "button";
-    inspect.setAttribute("aria-label", `Inspect ${combo.label} in Builder`);
-    inspect.addEventListener("click", () => {
-      inspectedBuild = combo;
-      setActiveTab("builder");
-      renderCatalog();
-      $("inspection-title").focus();
-    });
-    card.append(inspect);
+    card.append(makeInspectButton(combo));
     list.append(card);
   }
 
@@ -1413,6 +1426,7 @@ function renderBladeDetails(data) {
   dl.append(sourcePair);
   specsInfo.append(dl);
 
+  const bladeActions = element("div", "meta-drawer-actions");
   const openFinder = element("a", "meta-combo-link", `Open ${blade.name} in Combo Finder →`);
   openFinder.href = "#combos";
   openFinder.addEventListener("click", (event) => {
@@ -1425,7 +1439,19 @@ function renderBladeDetails(data) {
       window: data.window,
     });
   });
-  specsInfo.append(openFinder);
+  bladeActions.append(
+    openFinder,
+    makeInspectButton({
+      label: blade.name,
+      components: [{
+        role: "blade",
+        part_id: blade.part_id,
+        name: blade.name,
+        configuration: blade.configuration,
+      }],
+    }),
+  );
+  specsInfo.append(bladeActions);
   specsCard.append(spriteBox, specsInfo);
 
   const kpiGrid = element("div", "blade-kpi-grid");
@@ -1541,6 +1567,7 @@ function renderBladeDetails(data) {
         partsWrap.append(chip);
       }
       card.append(partsWrap);
+      card.append(makeInspectButton(combo));
       if (combo.events && combo.events.length) {
         card.append(evidenceDetails(combo.events, "Reported event evidence"));
       }

@@ -523,3 +523,115 @@ def test_blade_details_dataset_badge_matches_pending_and_failed_request(blade_de
     expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "false")
     expect(page.locator("#blade-dataset-badge")).to_have_text("BROADER X REPORTS")
     page.unroute(f"**/api/meta/blades/{ids['rod']}?*dataset=broader*")
+
+
+def test_blade_details_inspect_keyboard_focus_roles_and_inventory(blade_details_app, page):
+    url, ids = blade_details_app
+    blast_build = page.request.get(f"{url}/api/meta/blades/{ids['blast']}").json()[
+        "build_breakdown"
+    ]["builds"][0]
+    expected_roles = [c["role"] for c in blast_build["components"]]
+    expected_part_ids = [str(c["part_id"]) for c in blast_build["components"]]
+
+    page.goto(url)
+    import_csv(page, "Item,Type,Qty\nWizard Rod,Blade,2\n1-60,Ratchet,1\n")
+    expect(page.locator("#inventory-count")).to_have_text("3 parts")
+    saved_before = page.evaluate("localStorage.getItem('deck-scout-inventory-v1')")
+    page.locator("#part-search").fill("Wizard")
+    page.locator("#owned-only").check()
+
+    # Single-Blade inspection from specs card activated with Enter.
+    page.goto(f"{url}/#blade/{ids['rod']}")
+    spec_inspect = page.locator(".blade-specs-info .inspect-build-button")
+    expect(spec_inspect).to_be_visible()
+    spec_inspect.focus()
+    spec_inspect.press("Enter")
+
+    expect(page.locator("#build-inspection")).to_be_visible()
+    expect(page.locator("#inspection-title")).to_be_focused()
+    expect(page.locator("#inspection-title")).to_have_text("Wizard Rod")
+    expect(page.locator("#inspection-summary")).to_have_text("1 of 1 components owned")
+    single_row = page.locator(".inspection-part")
+    expect(single_row).to_have_count(1)
+    expect(single_row).to_have_attribute("data-role", "blade")
+    expect(single_row).to_have_attribute("data-part-id", str(ids["rod"]))
+    expect(single_row.locator(".inspection-status")).to_have_text("Owned · 2")
+
+    # Dismissing preserves ordinary inventory filters and saved quantities.
+    page.get_by_role("button", name="Back to full inventory").click()
+    expect(page.locator("#inventory-editing")).to_be_visible()
+    expect(page.locator("#part-search")).to_have_value("Wizard")
+    expect(page.locator("#owned-only")).to_be_checked()
+    assert page.evaluate("localStorage.getItem('deck-scout-inventory-v1')") == saved_before
+
+    # Complete CX build inspection activated with Enter preserves all roles and IDs.
+    page.goto(f"{url}/#blade/{ids['blast']}")
+    build_inspect = page.locator(".combo-result-card .inspect-build-button")
+    expect(build_inspect).to_be_visible()
+    build_inspect.focus()
+    build_inspect.press("Enter")
+
+    expect(page.locator("#build-inspection")).to_be_visible()
+    expect(page.locator("#inspection-title")).to_be_focused()
+    expect(page.locator("#inspection-summary")).to_have_text("0 of 5 components owned")
+    rows = page.locator(".inspection-part")
+    expect(rows).to_have_count(5)
+    assert rows.evaluate_all("els => els.map(el => el.dataset.role)") == expected_roles
+    assert rows.evaluate_all("els => els.map(el => el.dataset.partId)") == expected_part_ids
+    expect(rows.locator(".inspection-status")).to_have_text(["Missing"] * 5)
+
+    # Dismiss and reload leave saved inventory byte-for-byte identical.
+    page.get_by_role("button", name="Back to full inventory").click()
+    page.reload()
+    expect(page.locator("#inventory-count")).to_have_text("3 parts")
+    assert page.evaluate("localStorage.getItem('deck-scout-inventory-v1')") == saved_before
+
+
+def test_blade_details_inspect_catalog_failure_and_retry(blade_details_app, page):
+    url, ids = blade_details_app
+    page.goto(url)
+    import_csv(page, "Item,Type,Qty\nWizard Rod,Blade,1\n1-60,Ratchet,1\n")
+    expect(page.locator("#inventory-count")).to_have_text("2 parts")
+    saved_before = page.evaluate("localStorage.getItem('deck-scout-inventory-v1')")
+
+    pending_parts = []
+    page.route("**/parts", lambda route: pending_parts.append(route))
+    page.goto(f"{url}/?fresh=1#blade/{ids['rod']}")
+    build_inspect = page.locator(".combo-result-card .inspect-build-button")
+    expect(build_inspect).to_be_visible()
+    build_inspect.focus()
+    build_inspect.press("Enter")
+
+    expect(page.locator("#build-inspection")).to_be_visible()
+    expect(page.locator("#inspection-title")).to_be_focused()
+    expect(page.locator("#inspection-summary")).to_have_text("Loading inventory…")
+    expect(page.locator(".inspection-part .inspection-status")).to_have_text(["Loading…"] * 3)
+    assert len(pending_parts) == 1
+
+    # Returning 503 replaces loading state with "Inventory unavailable" and keeps retry usable.
+    with page.expect_response(lambda res: res.url.endswith("/parts")) as failed:
+        pending_parts.pop().fulfill(
+            status=503,
+            content_type="application/json",
+            body=json.dumps({"detail": "Catalog offline"}),
+        )
+    failed.value.finished()
+    expect(page.locator("#inspection-summary")).to_have_text("Inventory unavailable")
+    expect(page.locator(".inspection-part .inspection-status")).to_have_text(["Unavailable"] * 3)
+    expect(page.locator("#connection-status")).to_be_visible()
+    expect(page.locator("#connection-message")).to_contain_text("Catalog offline")
+    retry_btn = page.get_by_role("button", name="Retry connection")
+    expect(retry_btn).to_be_enabled()
+
+    # Successful retry updates the same inspection with correct Owned and Missing labels.
+    page.unroute("**/parts")
+    retry_btn.click()
+    expect(page.locator("#connection-status")).to_be_hidden()
+    expect(page.locator("#inspection-summary")).to_have_text("2 of 3 components owned")
+    rows = page.locator(".inspection-part")
+    expect(rows.filter(has_text="Wizard Rod").locator(".inspection-status")).to_have_text(
+        "Owned · 1"
+    )
+    expect(rows.filter(has_text="1-60").locator(".inspection-status")).to_have_text("Owned · 1")
+    expect(rows.filter(has_text="Hexa").locator(".inspection-status")).to_have_text("Missing")
+    assert page.evaluate("localStorage.getItem('deck-scout-inventory-v1')") == saved_before
