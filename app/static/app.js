@@ -41,6 +41,16 @@ const metaState = {
   loadedKey: null,
   expandedBladeId: null,
 };
+const bladeDetailsState = {
+  partId: null,
+  window: "1m",
+  dataset: "eligible",
+  sort: "share",
+  interval: "auto",
+  requestSeq: 0,
+  loadedKey: null,
+  lastData: null,
+};
 const comboState = {
   roleTab: "blade",
   dataset: "eligible",
@@ -691,6 +701,18 @@ function renderMetaBlades(data) {
     }
 
     const actions = element("div", "meta-drawer-actions");
+    const openDetails = element("a", "meta-details-link", "View Blade details →");
+    openDetails.href = `#blade/${blade.part_id}`;
+    openDetails.addEventListener("click", (event) => {
+      event.preventDefault();
+      openBladeDetails({
+        partId: blade.part_id,
+        dataset: metaState.dataset,
+        window: metaState.window,
+        sort: metaState.sort,
+        interval: "auto",
+      });
+    });
     const openFinder = element("a", "meta-combo-link", `Open ${blade.name} in Combo Finder →`);
     openFinder.href = "#combos";
     openFinder.addEventListener("click", (event) => {
@@ -703,7 +725,7 @@ function renderMetaBlades(data) {
         window: metaState.window,
       });
     });
-    actions.append(openFinder);
+    actions.append(openDetails, openFinder);
     drawer.append(actions);
 
     btn.addEventListener("click", () => {
@@ -1063,21 +1085,505 @@ function openComboFinderForPart({ partId, name, role = "blade", dataset, window:
   setActiveTab("combos");
 }
 
+const BLADE_SORT_LABELS = {
+  share: "share",
+  events: "events",
+  first_place_count: "1st-place reports",
+};
+
+function boolSpecLabel(value) {
+  if (value === true) return "Yes";
+  if (value === false) return "No";
+  return "Unknown";
+}
+
+function formatSharePct(value) {
+  return value === null || value === undefined ? "—" : `${value}%`;
+}
+
+function formatPeriodLabel(point) {
+  const base = point.start_date === point.end_date
+    ? point.start_date
+    : `${point.start_date} – ${point.end_date}`;
+  return point.partial_period ? `${base} (partial)` : base;
+}
+
+function formatCoverageStatus(status) {
+  if (status === "no_reports") return "No reports";
+  if (status === "sparse") return "Sparse";
+  return "Sufficient";
+}
+
+function resolveTrendGranularity(trends, interval) {
+  if (interval === "weekly" || interval === "monthly") return interval;
+  const weekly = (trends && trends.weekly) || [];
+  return weekly.length > 0 && weekly.length <= 12 ? "weekly" : "monthly";
+}
+
+function renderTrendSparkline(data, interval = bladeDetailsState.interval) {
+  const trends = data.trends || {};
+  const granularity = resolveTrendGranularity(trends, interval);
+  const points = trends[granularity] || [];
+  const minEvents = trends.minimum_distinct_events ?? 2;
+  const minObs = trends.minimum_observations ?? 10;
+  const hasLimited = points.some((p) => p.coverage_status !== "sufficient");
+
+  const card = element("article", "panel blade-trend-card");
+  const head = element("div", "blade-trend-head");
+  head.append(element("h3", "", `Reported share trend (${granularity})`));
+  if (hasLimited) {
+    head.append(element("span", "meta-combo-badge blade-sparse-badge", "LIMITED COVERAGE"));
+  }
+  card.append(head);
+
+  const noteText = `Descriptive coverage thresholds: ≥${minEvents} dataset events and ≥${minObs} dataset observations per period. Periods with no qualifying reports appear as gaps; sparse periods retain observed shares for disclosure and do not establish direction or performance.`;
+
+  if (!points.length) {
+    card.append(
+      element("p", "small-note", "No qualifying observations in this window to plot."),
+      element("p", "small-note blade-trend-note", noteText),
+    );
+    return card;
+  }
+
+  const width = 640;
+  const height = 180;
+  const padL = 42;
+  const padR = 18;
+  const padT = 18;
+  const padB = 34;
+  const innerW = width - padL - padR;
+  const innerH = height - padT - padB;
+  const numericShares = points.map((p) => p.share_pct).filter((v) => v !== null && v !== undefined);
+  const maxShare = Math.max(10, ...numericShares);
+  const yMax = Math.min(100, Math.ceil(maxShare / 10) * 10);
+
+  const xPos = (idx) => (points.length === 1 ? padL + innerW / 2 : padL + (idx / (points.length - 1)) * innerW);
+  const yPos = (val) => padT + innerH - (Math.max(0, Math.min(yMax, val)) / yMax) * innerH;
+
+  const chartWrap = element("div", "blade-sparkline-wrap");
+  const svg = svgElement("svg", {
+    viewBox: `0 0 ${width} ${height}`,
+    class: "blade-sparkline",
+    role: "img",
+    "aria-label": `${granularity} reported observation share trend across ${points.length} periods`,
+  });
+
+  for (const frac of [0, 0.5, 1]) {
+    const val = Math.round(yMax * frac);
+    const y = yPos(val);
+    svg.append(svgElement("line", {
+      x1: padL, y1: y, x2: width - padR, y2: y,
+      stroke: "#e2e2d9", "stroke-width": 1, "stroke-dasharray": frac === 0 ? "none" : "4 4",
+    }));
+    const tick = svgElement("text", {
+      x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#59635d",
+      "font-size": 10, "font-family": "ui-monospace, SFMono-Regular, Consolas, monospace",
+    });
+    tick.textContent = `${val}%`;
+    svg.append(tick);
+  }
+
+  // Split into contiguous non-null segments so no_reports gaps break the line.
+  const segments = [];
+  let currentSegment = [];
+  points.forEach((p, idx) => {
+    if (p.share_pct === null || p.share_pct === undefined) {
+      if (currentSegment.length) {
+        segments.push(currentSegment);
+        currentSegment = [];
+      }
+      return;
+    }
+    currentSegment.push({ p, idx });
+  });
+  if (currentSegment.length) segments.push(currentSegment);
+
+  for (const seg of segments) {
+    if (seg.length < 2) continue;
+    const linePath = seg
+      .map((item, i) => `${i === 0 ? "M" : "L"}${xPos(item.idx).toFixed(1)},${yPos(item.p.share_pct).toFixed(1)}`)
+      .join(" ");
+    const firstX = xPos(seg[0].idx).toFixed(1);
+    const lastX = xPos(seg[seg.length - 1].idx).toFixed(1);
+    const areaPath = `${linePath} L${lastX},${(padT + innerH).toFixed(1)} L${firstX},${(padT + innerH).toFixed(1)} Z`;
+    svg.append(svgElement("path", { d: areaPath, fill: "#174f42", opacity: "0.1" }));
+    svg.append(svgElement("path", { d: linePath, fill: "none", stroke: "#174f42", "stroke-width": 2.4 }));
+  }
+
+  points.forEach((p, idx) => {
+    const cx = xPos(idx);
+    const periodLabel = formatPeriodLabel(p);
+    if (p.share_pct === null || p.share_pct === undefined) {
+      const gapLine = svgElement("line", {
+        x1: cx.toFixed(1),
+        y1: (padT + innerH - 6).toFixed(1),
+        x2: cx.toFixed(1),
+        y2: (padT + innerH).toFixed(1),
+        stroke: "#b5b8af",
+        "stroke-width": 2,
+        "stroke-dasharray": "2 2",
+      });
+      const tip = svgElement("title");
+      tip.textContent = `${periodLabel}: No reports (0 / 0 obs, 0 events)`;
+      gapLine.append(tip);
+      svg.append(gapLine);
+    } else {
+      const cy = yPos(p.share_pct);
+      const isSparse = p.coverage_status === "sparse";
+      const circle = svgElement("circle", {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: isSparse ? 5 : 4.5,
+        fill: isSparse ? "#fffefa" : "#174f42",
+        stroke: isSparse ? "#bd653e" : "#174f42",
+        "stroke-width": 2,
+      });
+      const tip = svgElement("title");
+      tip.textContent = `${periodLabel}: ${p.share_pct}% (${p.observation_count}/${p.denominator_observations} obs, ${p.distinct_events}/${p.denominator_distinct_events} events, ${formatCoverageStatus(p.coverage_status).toLowerCase()})`;
+      circle.append(tip);
+      svg.append(circle);
+    }
+
+    const step = Math.max(1, Math.ceil(points.length / 6));
+    if (idx === 0 || idx === points.length - 1 || idx % step === 0) {
+      const label = svgElement("text", {
+        x: cx.toFixed(1), y: height - 10, "text-anchor": "middle", fill: "#59635d",
+        "font-size": 10, "font-family": "ui-monospace, SFMono-Regular, Consolas, monospace",
+      });
+      label.textContent = p.start_date.slice(5);
+      svg.append(label);
+    }
+  });
+
+  chartWrap.append(svg);
+  card.append(chartWrap);
+  card.append(element("p", `small-note blade-trend-note${hasLimited ? " is-sparse" : ""}`, noteText));
+
+  const tableWrap = element("div", "blade-trend-table-wrap");
+  const table = element("table", "blade-trend-table");
+  const thead = element("thead");
+  const headRow = element("tr");
+  for (const h of ["Period", "Share", "Blade / Dataset obs", "Blade / Dataset events", "Coverage"]) {
+    headRow.append(element("th", "", h));
+  }
+  thead.append(headRow);
+  const tbody = element("tbody");
+  for (const p of points) {
+    const tr = element("tr");
+    const covClass = p.coverage_status === "sparse"
+      ? "blade-cell-sparse"
+      : (p.coverage_status === "no_reports" ? "blade-cell-gap" : "");
+    tr.append(
+      element("td", "", formatPeriodLabel(p)),
+      element("td", "", formatSharePct(p.share_pct)),
+      element("td", "", `${p.observation_count} / ${p.denominator_observations}`),
+      element("td", "", `${p.distinct_events} / ${p.denominator_distinct_events}`),
+      element("td", covClass, formatCoverageStatus(p.coverage_status)),
+    );
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  tableWrap.append(table);
+  card.append(tableWrap);
+  return card;
+}
+
+function renderBladeDetails(data) {
+  const body = $("blade-details-body");
+  const status = $("blade-details-status");
+  body.replaceChildren();
+  status.replaceChildren();
+
+  const blade = data.blade;
+  const rankScope = data.rank_scope;
+  const ws = data.window_stats;
+  const allStats = data.all_imported_stats;
+  const breakdown = data.build_breakdown;
+  const builds = breakdown.builds || [];
+
+  $("blade-details-title").textContent = blade.name;
+  $("blade-dataset-badge").textContent = data.dataset === "broader" ? "BROADER X REPORTS" : "ELIGIBLE 3ON3";
+  $("blade-date-bounds").textContent = data.window_start && data.window_end
+    ? `${data.dataset_label} · ${data.window_start} – ${data.window_end} (anchor ${data.anchor_date})`
+    : `${data.dataset_label} · No qualifying dates`;
+  $("blade-coverage-label").textContent = `Coverage: ${formatCoverageSummary(data.coverage)}`;
+
+  const topGrid = element("div", "blade-details-top");
+
+  const specsCard = element("article", "panel blade-specs-card");
+  const spriteBox = element("div", "blade-hero-sprite");
+  spriteBox.append(renderPartSprite("blade", blade.name, 150));
+  const specsInfo = element("div", "blade-specs-info");
+  specsInfo.append(element("p", "step-label", "BLADE SPECS"));
+  const badgeRow = element("div", "blade-spec-badges");
+  if (blade.system) badgeRow.append(element("span", "meta-sys-badge", blade.system));
+  badgeRow.append(element("span", "meta-sys-badge", (blade.configuration || "unknown").replaceAll("_", " ").toUpperCase()));
+  specsInfo.append(badgeRow);
+
+  const dl = element("dl", "blade-spec-list");
+  const rows = [
+    ["Aliases", blade.aliases && blade.aliases.length ? blade.aliases.join(", ") : "None recorded"],
+    ["Ratchet integrated", boolSpecLabel(blade.ratchet_integrated)],
+    ["Simple ratchets only", boolSpecLabel(blade.simple_ratchets_only)],
+    ["CX modular", boolSpecLabel(blade.cx_modular)],
+    [
+      "First observed in imported data",
+      allStats.first_observed_event_date
+        ? `${allStats.first_observed_event_date} (${data.dataset_label})`
+        : `None in ${data.dataset_label}`,
+    ],
+  ];
+  for (const [k, v] of rows) {
+    const pair = element("div", "blade-spec-row");
+    pair.append(element("dt", "", k), element("dd", "", v));
+    dl.append(pair);
+  }
+  const sourcePair = element("div", "blade-spec-row");
+  sourcePair.append(element("dt", "", "Catalog source"));
+  const sourceVal = element("dd", "");
+  if (blade.source_url && /^https?:\/\//.test(blade.source_url)) {
+    const link = element("a", "blade-spec-link", "WBO parts catalog");
+    link.href = blade.source_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    sourceVal.append(link);
+  } else {
+    sourceVal.textContent = "Unavailable";
+  }
+  sourcePair.append(sourceVal);
+  dl.append(sourcePair);
+  specsInfo.append(dl);
+
+  const openFinder = element("a", "meta-combo-link", `Open ${blade.name} in Combo Finder →`);
+  openFinder.href = "#combos";
+  openFinder.addEventListener("click", (event) => {
+    event.preventDefault();
+    openComboFinderForPart({
+      partId: blade.part_id,
+      name: blade.name,
+      role: "blade",
+      dataset: data.dataset,
+      window: data.window,
+    });
+  });
+  specsInfo.append(openFinder);
+  specsCard.append(spriteBox, specsInfo);
+
+  const kpiGrid = element("div", "blade-kpi-grid");
+  const sortLabel = BLADE_SORT_LABELS[rankScope.sort] || rankScope.sort;
+  const kpiCards = [
+    {
+      label: "WINDOW RANK & SHARE",
+      value: ws.rank !== null && ws.rank !== undefined
+        ? `#${ws.rank} · ${formatSharePct(ws.share_pct)}`
+        : `Unranked · ${formatSharePct(ws.share_pct)}`,
+      sub: ws.rank !== null && ws.rank !== undefined
+        ? `of ${rankScope.ranked_blades} blades (by ${sortLabel}) · ${ws.observation_count} / ${data.denominator_observations} qualifying obs`
+        : `${ws.observation_count} / ${data.denominator_observations} qualifying obs`,
+    },
+    {
+      label: "DISTINCT EVENTS",
+      value: String(ws.distinct_events),
+      sub: `of ${data.distinct_events} distinct events in window`,
+    },
+    {
+      label: "1ST-PLACE REPORTS",
+      value: ws.placement_known_observations > 0 ? String(ws.first_place_observations) : "—",
+      sub: ws.placement_known_observations > 0
+        ? `${ws.placement_known_observations} placed obs · finisher association`
+        : "Placement unrecorded in window",
+    },
+    {
+      label: "ALL IMPORTED (DATASET)",
+      value: `${allStats.observation_count} obs`,
+      sub: `${allStats.distinct_events} distinct events · ${data.dataset_label}`,
+    },
+  ];
+  for (const item of kpiCards) {
+    const c = element("article", "panel blade-kpi-card");
+    c.append(
+      element("span", "metric-label", item.label),
+      element("strong", "blade-kpi-value", item.value),
+      element("span", "small-note", item.sub),
+    );
+    kpiGrid.append(c);
+  }
+  topGrid.append(specsCard, kpiGrid);
+  body.append(topGrid);
+
+  const trendSlot = element("div", "blade-trend-slot");
+  trendSlot.id = "blade-trend-slot";
+  trendSlot.append(renderTrendSparkline(data, bladeDetailsState.interval));
+  body.append(trendSlot);
+
+  const buildsSection = element("section", "blade-builds-section");
+  const buildsHead = element("div", "panel blade-builds-header");
+  buildsHead.append(
+    element("p", "step-label", `COMPLETE REPORTED BUILDS (${builds.length})`),
+    element(
+      "p",
+      "small-note",
+      `Complete obs: ${breakdown.complete_observations} · excluded incomplete for this blade: ${breakdown.excluded_incomplete_observations} · Blade window denominator: ${breakdown.denominator_observations} obs. ${breakdown.denominator_definition}`,
+    ),
+  );
+  buildsSection.append(buildsHead);
+
+  if (!builds.length) {
+    const empty = element("div", "meta-empty-card");
+    empty.append(
+      element("h3", "", "No complete reported builds in this window."),
+      element("p", "small-note", "Try expanding the date window (e.g. 12 months or All imported) or switching to Broader imported X reports."),
+    );
+    buildsSection.append(empty);
+  } else {
+    const comboList = element("div", "meta-list");
+    builds.forEach((combo, idx) => {
+      const card = element("article", "combo-result-card");
+      const head = element("div", "combo-result-head");
+      const titleWrap = element("div", "combo-result-title");
+      titleWrap.append(
+        element("span", "meta-rank", `#${idx + 1}`),
+        element("h3", "", combo.label),
+      );
+      if (combo.assembly_status && combo.assembly_status !== "conventional") {
+        titleWrap.append(
+          element("span", "meta-combo-badge", combo.assembly_status.replaceAll("_", " ").toUpperCase()),
+        );
+      }
+      const placementText = combo.placement_known_observations > 0
+        ? `${combo.first_place_observations} 1st-place (${combo.placement_known_observations} placed)`
+        : "Placement unrecorded";
+      const sharePct = combo.within_blade_share_pct;
+      const statsText = `${combo.observation_count} obs (${formatSharePct(sharePct)} of blade) · ${combo.distinct_events} events · ${placementText}`;
+      const summary = element("div", "meta-combo-summary");
+      const track = element("div", "meta-bar-track");
+      const fill = element("div", "meta-bar-fill");
+      fill.style.width = `${sharePct === null || sharePct === undefined ? 0 : Math.max(0, Math.min(100, sharePct))}%`;
+      track.setAttribute("aria-hidden", "true");
+      track.append(fill);
+      summary.append(track, element("div", "meta-combo-stats", statsText));
+      head.append(titleWrap, summary);
+      card.append(head);
+
+      const partsWrap = element("div", "meta-combo-parts");
+      for (const comp of combo.components) {
+        const chip = element("span", "meta-part-chip");
+        chip.append(renderPartSprite(comp.role, comp.name, 34));
+        const textWrap = element("span");
+        const baseRole = ROLE_LABELS[comp.role] || comp.role;
+        const roleLabel = comp.role === "ratchet" && comp.configuration === "simple"
+          ? `${baseRole} · simple`
+          : (comp.role === "bit" && comp.configuration === "combined" ? `${baseRole} · combined` : baseRole);
+        textWrap.append(
+          element("small", "", roleLabel),
+          document.createTextNode(comp.name),
+        );
+        chip.append(textWrap);
+        partsWrap.append(chip);
+      }
+      card.append(partsWrap);
+      if (combo.events && combo.events.length) {
+        card.append(evidenceDetails(combo.events, "Reported event evidence"));
+      }
+      comboList.append(card);
+    });
+    buildsSection.append(comboList);
+  }
+  body.append(buildsSection);
+}
+
+async function loadBladeDetails(force = false) {
+  const partId = bladeDetailsState.partId;
+  if (!partId) {
+    bladeDetailsState.lastData = null;
+    $("blade-details-body").replaceChildren();
+    $("blade-details-status").replaceChildren(element("p", "notice error", "Invalid Blade ID."));
+    return;
+  }
+  const key = `${partId}|${bladeDetailsState.dataset}|${bladeDetailsState.window}|${bladeDetailsState.sort}`;
+  if (!force && bladeDetailsState.loadedKey === key) return;
+  const seq = ++bladeDetailsState.requestSeq;
+  bladeDetailsState.loadedKey = null;
+  bladeDetailsState.lastData = null;
+  const body = $("blade-details-body");
+  const status = $("blade-details-status");
+  body.replaceChildren();
+  body.setAttribute("aria-busy", "true");
+  $("blade-details-title").textContent = "Loading Blade…";
+  $("blade-date-bounds").textContent = "Loading…";
+  $("blade-coverage-label").textContent = "";
+  status.replaceChildren(element("p", "notice", "Loading Blade Details…"));
+  try {
+    const params = new URLSearchParams({
+      window: bladeDetailsState.window,
+      dataset: bladeDetailsState.dataset,
+      sort: bladeDetailsState.sort,
+    });
+    const data = await api(`/api/meta/blades/${encodeURIComponent(String(partId))}?${params.toString()}`);
+    if (seq !== bladeDetailsState.requestSeq) return;
+    bladeDetailsState.loadedKey = key;
+    bladeDetailsState.lastData = data;
+    renderBladeDetails(data);
+  } catch (error) {
+    if (seq !== bladeDetailsState.requestSeq) return;
+    bladeDetailsState.lastData = null;
+    body.replaceChildren();
+    $("blade-details-title").textContent = "Blade Details";
+    $("blade-date-bounds").textContent = "Unavailable";
+    const errBox = element("div", "notice error");
+    errBox.append(element("p", "", error.message));
+    const retry = element("button", "button secondary", "Retry Blade details");
+    retry.type = "button";
+    retry.addEventListener("click", () => loadBladeDetails(true));
+    errBox.append(retry);
+    status.replaceChildren(errBox);
+  } finally {
+    if (seq === bladeDetailsState.requestSeq) body.setAttribute("aria-busy", "false");
+  }
+}
+
+function syncBladeControls() {
+  $("blade-dataset").value = bladeDetailsState.dataset;
+  $("blade-window").value = bladeDetailsState.window;
+  for (const p of document.querySelectorAll(".blade-interval-pills .pill-button")) {
+    const active = p.dataset.bladeInterval === bladeDetailsState.interval;
+    p.classList.toggle("is-active", active);
+    p.setAttribute("aria-pressed", String(active));
+  }
+}
+
+function openBladeDetails({ partId, dataset, window: win, sort, interval = "auto" }) {
+  bladeDetailsState.partId = Number(partId);
+  if (dataset) bladeDetailsState.dataset = dataset;
+  if (win) bladeDetailsState.window = win;
+  if (sort) bladeDetailsState.sort = sort;
+  bladeDetailsState.interval = interval;
+  bladeDetailsState.loadedKey = null;
+  bladeDetailsState.lastData = null;
+  syncBladeControls();
+  setActiveTab("blade");
+}
+
 function setActiveTab(tab, { updateHash = true } = {}) {
-  const next = tab === "meta" ? "meta" : (tab === "combos" ? "combos" : "builder");
+  const next = tab === "meta" ? "meta"
+    : (tab === "combos" ? "combos" : (tab === "blade" ? "blade" : "builder"));
   activeTab = next;
   $("builder-view").hidden = next !== "builder";
   $("meta-view").hidden = next !== "meta";
   $("combos-view").hidden = next !== "combos";
+  $("blade-details-view").hidden = next !== "blade";
   for (const [id, name] of [["nav-builder", "builder"], ["nav-meta", "meta"], ["nav-combos", "combos"]]) {
     const link = $(id);
-    const active = next === name;
+    const active = next === name || (next === "blade" && name === "meta");
     link.classList.toggle("is-active", active);
-    if (active) link.setAttribute("aria-current", "page");
+    if (next === name) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (updateHash) {
-    const targetHash = next === "meta" ? "#meta" : (next === "combos" ? "#combos" : "#builder");
+    const targetHash = next === "meta" ? "#meta"
+      : (next === "combos" ? "#combos"
+        : (next === "blade" ? `#blade/${bladeDetailsState.partId}` : "#builder"));
     if (location.hash !== targetHash) history.pushState(null, "", targetHash);
   }
   if (next === "meta") loadMetaBlades();
@@ -1086,9 +1592,21 @@ function setActiveTab(tab, { updateHash = true } = {}) {
     loadComboPicker();
     loadCombos();
   }
+  if (next === "blade") {
+    syncBladeControls();
+    loadBladeDetails();
+  }
 }
 
 function syncTabFromHash() {
+  const bladeMatch = location.hash.match(/^#blade\/(\d+)$/);
+  if (bladeMatch) {
+    const id = Number(bladeMatch[1]);
+    if (bladeDetailsState.partId !== id) bladeDetailsState.loadedKey = null;
+    bladeDetailsState.partId = id;
+    setActiveTab("blade", { updateHash: false });
+    return;
+  }
   if (location.hash === "#meta") setActiveTab("meta", { updateHash: false });
   else if (location.hash === "#combos") setActiveTab("combos", { updateHash: false });
   else setActiveTab("builder", { updateHash: false });
@@ -1200,6 +1718,31 @@ for (const pill of document.querySelectorAll(".sort-pills .pill-button")) {
       p.setAttribute("aria-pressed", String(active));
     }
     loadMetaBlades(true);
+  });
+}
+
+$("blade-back-to-meta").addEventListener("click", (event) => {
+  event.preventDefault();
+  setActiveTab("meta");
+});
+$("blade-dataset").addEventListener("change", (event) => {
+  bladeDetailsState.dataset = event.target.value;
+  loadBladeDetails(true);
+});
+$("blade-window").addEventListener("change", (event) => {
+  bladeDetailsState.window = event.target.value;
+  loadBladeDetails(true);
+});
+for (const pill of document.querySelectorAll(".blade-interval-pills .pill-button")) {
+  pill.addEventListener("click", () => {
+    const nextInterval = pill.dataset.bladeInterval;
+    if (!nextInterval || bladeDetailsState.interval === nextInterval) return;
+    bladeDetailsState.interval = nextInterval;
+    syncBladeControls();
+    if (bladeDetailsState.lastData) {
+      const slot = $("blade-trend-slot");
+      if (slot) slot.replaceChildren(renderTrendSparkline(bladeDetailsState.lastData, nextInterval));
+    }
   });
 }
 
