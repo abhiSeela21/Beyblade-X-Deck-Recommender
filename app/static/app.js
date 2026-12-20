@@ -1091,6 +1091,10 @@ const BLADE_SORT_LABELS = {
   first_place_count: "1st-place reports",
 };
 
+function bladeDatasetBadgeText(dataset) {
+  return dataset === "broader" ? "BROADER X REPORTS" : "ELIGIBLE 3ON3";
+}
+
 function boolSpecLabel(value) {
   if (value === true) return "Yes";
   if (value === false) return "No";
@@ -1303,7 +1307,7 @@ function renderBladeDetails(data) {
   const builds = breakdown.builds || [];
 
   $("blade-details-title").textContent = blade.name;
-  $("blade-dataset-badge").textContent = data.dataset === "broader" ? "BROADER X REPORTS" : "ELIGIBLE 3ON3";
+  $("blade-dataset-badge").textContent = bladeDatasetBadgeText(data.dataset);
   $("blade-date-bounds").textContent = data.window_start && data.window_end
     ? `${data.dataset_label} · ${data.window_start} – ${data.window_end} (anchor ${data.anchor_date})`
     : `${data.dataset_label} · No qualifying dates`;
@@ -1495,10 +1499,19 @@ function renderBladeDetails(data) {
 
 async function loadBladeDetails(force = false) {
   const partId = bladeDetailsState.partId;
+  const body = $("blade-details-body");
+  const status = $("blade-details-status");
   if (!partId) {
+    ++bladeDetailsState.requestSeq;
+    bladeDetailsState.loadedKey = null;
     bladeDetailsState.lastData = null;
-    $("blade-details-body").replaceChildren();
-    $("blade-details-status").replaceChildren(element("p", "notice error", "Invalid Blade ID."));
+    body.replaceChildren();
+    body.setAttribute("aria-busy", "false");
+    $("blade-details-title").textContent = "Blade Details";
+    $("blade-dataset-badge").textContent = bladeDatasetBadgeText(bladeDetailsState.dataset);
+    $("blade-date-bounds").textContent = "Unavailable";
+    $("blade-coverage-label").textContent = "";
+    status.replaceChildren(element("p", "notice error", "Invalid Blade ID."));
     return;
   }
   const key = `${partId}|${bladeDetailsState.dataset}|${bladeDetailsState.window}|${bladeDetailsState.sort}`;
@@ -1506,11 +1519,10 @@ async function loadBladeDetails(force = false) {
   const seq = ++bladeDetailsState.requestSeq;
   bladeDetailsState.loadedKey = null;
   bladeDetailsState.lastData = null;
-  const body = $("blade-details-body");
-  const status = $("blade-details-status");
   body.replaceChildren();
   body.setAttribute("aria-busy", "true");
   $("blade-details-title").textContent = "Loading Blade…";
+  $("blade-dataset-badge").textContent = bladeDatasetBadgeText(bladeDetailsState.dataset);
   $("blade-date-bounds").textContent = "Loading…";
   $("blade-coverage-label").textContent = "";
   status.replaceChildren(element("p", "notice", "Loading Blade Details…"));
@@ -1546,6 +1558,7 @@ async function loadBladeDetails(force = false) {
 function syncBladeControls() {
   $("blade-dataset").value = bladeDetailsState.dataset;
   $("blade-window").value = bladeDetailsState.window;
+  $("blade-dataset-badge").textContent = bladeDatasetBadgeText(bladeDetailsState.dataset);
   for (const p of document.querySelectorAll(".blade-interval-pills .pill-button")) {
     const active = p.dataset.bladeInterval === bladeDetailsState.interval;
     p.classList.toggle("is-active", active);

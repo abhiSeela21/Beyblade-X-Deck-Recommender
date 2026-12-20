@@ -415,21 +415,25 @@ def test_blade_details_errors_retry_stale_guard_mobile_and_inventory(blade_detai
     page.unroute(f"**/api/meta/blades/{ids['rod']}**")
 
     # Stale response guard: slow 'all' response must not overwrite fast '1m' response.
-    release_all = threading.Event()
-
-    def delay_all(route):
-        if "window=all" in route.request.url:
-            release_all.wait(timeout=5)
-        route.continue_()
-
-    page.route(f"**/api/meta/blades/{ids['rod']}**", delay_all)
+    pending_all = []
+    page.route(
+        f"**/api/meta/blades/{ids['rod']}?window=all*",
+        lambda route: pending_all.append((route, route.fetch())),
+    )
     page.locator("#blade-window").select_option("all")
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
     page.locator("#blade-window").select_option("1m")
     expect(page.locator("#blade-date-bounds")).to_contain_text("2026-11-10")
-    release_all.set()
-    page.wait_for_timeout(150)
+    assert len(pending_all) == 1
+    held_route, held_response = pending_all.pop()
+    with page.expect_response(lambda res: "window=all" in res.url) as released:
+        held_route.fulfill(response=held_response)
+    released.value.finished()
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
     expect(page.locator("#blade-date-bounds")).to_contain_text("2026-11-10")
-    page.unroute(f"**/api/meta/blades/{ids['rod']}**")
+    page.unroute(f"**/api/meta/blades/{ids['rod']}?window=all*")
 
     # Mobile 375px layout check.
     page.set_viewport_size({"width": 375, "height": 812})
@@ -441,3 +445,81 @@ def test_blade_details_errors_retry_stale_guard_mobile_and_inventory(blade_detai
     expect(page.locator("#inventory-count")).to_have_text("3 parts")
     saved_after = page.evaluate("localStorage.getItem('deck-scout-inventory-v1')")
     assert saved_after == saved_before
+
+
+def test_blade_details_invalid_id_ignores_delayed_response(blade_details_app, page):
+    url, ids = blade_details_app
+    page.goto(f"{url}/#blade/{ids['rod']}")
+    expect(page.locator("#blade-details-title")).to_have_text("Wizard Rod")
+    expect(page.locator("#blade-date-bounds")).to_contain_text("2026-11-10")
+
+    pending = []
+    page.route(
+        f"**/api/meta/blades/{ids['rod']}?window=all*",
+        lambda route: pending.append((route, route.fetch())),
+    )
+    page.locator("#blade-window").select_option("all")
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+
+    # Navigating to #blade/0 clears prior blade metadata and invalidates the pending request.
+    page.goto(f"{url}/#blade/0")
+    expect(page.locator("#blade-details-status .notice.error")).to_have_text("Invalid Blade ID.")
+    expect(page.locator("#blade-details-title")).to_have_text("Blade Details")
+    expect(page.locator("#blade-date-bounds")).to_have_text("Unavailable")
+    expect(page.locator("#blade-coverage-label")).to_have_text("")
+    expect(page.locator("#blade-details-body")).to_be_empty()
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "false")
+    assert len(pending) == 1
+
+    # Releasing the stale 200 response must not replace the invalid-ID state.
+    held_route, held_response = pending.pop()
+    with page.expect_response(
+        lambda res: f"/api/meta/blades/{ids['rod']}" in res.url and "window=all" in res.url
+    ) as released:
+        held_route.fulfill(response=held_response)
+    released.value.finished()
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    )
+    expect(page.locator("#blade-details-status .notice.error")).to_have_text("Invalid Blade ID.")
+    expect(page.locator("#blade-details-title")).to_have_text("Blade Details")
+    expect(page.locator("#blade-date-bounds")).to_have_text("Unavailable")
+    expect(page.locator("#blade-coverage-label")).to_have_text("")
+    expect(page.locator("#blade-details-body")).to_be_empty()
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "false")
+    page.unroute(f"**/api/meta/blades/{ids['rod']}?window=all*")
+
+
+def test_blade_details_dataset_badge_matches_pending_and_failed_request(blade_details_app, page):
+    url, ids = blade_details_app
+    page.goto(f"{url}/#blade/{ids['rod']}")
+    expect(page.locator("#blade-details-title")).to_have_text("Wizard Rod")
+    expect(page.locator("#blade-dataset-badge")).to_have_text("ELIGIBLE 3ON3")
+
+    pending = []
+    page.route(
+        f"**/api/meta/blades/{ids['rod']}?*dataset=broader*",
+        lambda route: pending.append(route),
+    )
+    page.locator("#blade-dataset").select_option("broader")
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+    expect(page.locator("#blade-details-status")).to_contain_text("Loading Blade Details")
+    expect(page.locator("#blade-dataset-badge")).to_have_text("BROADER X REPORTS")
+    assert len(pending) == 1
+
+    # Even after a forced failure, the badge still reflects the selected Broader filter.
+    with page.expect_response(
+        lambda res: f"/api/meta/blades/{ids['rod']}" in res.url and "dataset=broader" in res.url
+    ) as released:
+        pending.pop().fulfill(
+            status=503,
+            content_type="application/json",
+            body=json.dumps({"detail": "Broader temporarily unavailable"}),
+        )
+    released.value.finished()
+    expect(page.locator("#blade-details-status .notice.error")).to_contain_text(
+        "Broader temporarily unavailable"
+    )
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "false")
+    expect(page.locator("#blade-dataset-badge")).to_have_text("BROADER X REPORTS")
+    page.unroute(f"**/api/meta/blades/{ids['rod']}?*dataset=broader*")
