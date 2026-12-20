@@ -59,6 +59,7 @@ const comboState = {
   sort: "observations",
   partId: null,
   partName: "",
+  search: "",
   role: "blade",
   ratchetId: "",
   bitId: "",
@@ -679,6 +680,7 @@ function renderMetaBlades(data) {
 
   for (const blade of data.blades) {
     const card = element("article", "meta-card");
+    card.dataset.bladeId = blade.part_id;
     const isExpanded = metaState.expandedBladeId === blade.part_id;
     const btn = element("button", "meta-row-btn");
     btn.type = "button";
@@ -795,17 +797,9 @@ function renderMetaBlades(data) {
     drawer.append(actions);
 
     btn.addEventListener("click", () => {
-      const next = metaState.expandedBladeId === blade.part_id ? null : blade.part_id;
-      metaState.expandedBladeId = next;
-      for (const other of list.querySelectorAll(".meta-card")) {
-        const b = other.querySelector(".meta-row-btn");
-        const d = other.querySelector(".meta-drawer");
-        const open = other === card && next !== null;
-        b.setAttribute("aria-expanded", String(open));
-        d.hidden = !open;
-        const chev = b.querySelector(".meta-chevron");
-        if (chev) chev.textContent = open ? "▲" : "▼";
-      }
+      metaState.expandedBladeId = metaState.expandedBladeId === blade.part_id ? null : blade.part_id;
+      saveExplorerLocation("meta");
+      syncMetaDrawers();
     });
 
     card.append(btn, drawer);
@@ -813,9 +807,22 @@ function renderMetaBlades(data) {
   }
 }
 
+function syncMetaDrawers() {
+  for (const card of $("meta-list").querySelectorAll(".meta-card")) {
+    const open = Number(card.dataset.bladeId) === metaState.expandedBladeId;
+    const button = card.querySelector(".meta-row-btn");
+    button.setAttribute("aria-expanded", String(open));
+    button.querySelector(".meta-chevron").textContent = open ? "▲" : "▼";
+    card.querySelector(".meta-drawer").hidden = !open;
+  }
+}
+
 async function loadMetaBlades(force = false) {
   const key = `${metaState.dataset}|${metaState.window}|${metaState.sort}`;
-  if (!force && metaState.loadedKey === key) return;
+  if (!force && metaState.loadedKey === key) {
+    syncMetaDrawers();
+    return;
+  }
   const seq = ++metaState.requestSeq;
   metaState.loadedKey = null;
   const list = $("meta-list");
@@ -866,7 +873,7 @@ function renderComboPicker() {
   if (comboState.pickerLoadedKey !== `${comboState.roleTab}|${comboState.dataset}`) return;
   const list = $("combo-picker-list");
   list.replaceChildren();
-  const query = normalize($("combo-part-search").value);
+  const query = normalize(comboState.search);
   const matches = comboState.pickerParts.filter((part) => {
     if (!query) return true;
     if (normalize(part.name).includes(query)) return true;
@@ -895,6 +902,7 @@ function renderComboPicker() {
       comboState.partName = part.name;
       comboState.role = part.role;
       comboState.offset = 0;
+      saveExplorerLocation("combos");
       renderComboPicker();
       loadCombos();
     });
@@ -912,7 +920,18 @@ function fillSecondarySelect(selectEl, items, anyLabel, currentValue) {
     opt.value = String(part.part_id);
     selectEl.append(opt);
   }
-  selectEl.value = items.some((p) => String(p.part_id) === String(currentValue)) ? String(currentValue) : "";
+  selectSecondaryValue(selectEl, currentValue);
+}
+
+function selectSecondaryValue(selectEl, value) {
+  selectEl.querySelector("[data-unavailable]")?.remove();
+  if (value && !Array.from(selectEl.options).some((option) => option.value === value)) {
+    const option = element("option", "", "Unavailable saved part");
+    option.value = value;
+    option.dataset.unavailable = "";
+    selectEl.append(option);
+  }
+  selectEl.value = value;
 }
 
 async function loadComboSecondaryFilters(force = false) {
@@ -932,8 +951,6 @@ async function loadComboSecondaryFilters(force = false) {
     comboState.secondaryLoadedDataset = dataset;
     fillSecondarySelect($("combo-filter-ratchet"), ratchetsData.parts || [], "Any ratchet", comboState.ratchetId);
     fillSecondarySelect($("combo-filter-bit"), bitsData.parts || [], "Any bit", comboState.bitId);
-    comboState.ratchetId = $("combo-filter-ratchet").value;
-    comboState.bitId = $("combo-filter-bit").value;
     $("combo-filter-ratchet").disabled = false;
     $("combo-filter-bit").disabled = false;
     $("combo-filter-status").replaceChildren();
@@ -951,7 +968,10 @@ async function loadComboSecondaryFilters(force = false) {
 
 async function loadComboPicker(force = false) {
   const key = `${comboState.roleTab}|${comboState.dataset}`;
-  if (!force && comboState.pickerLoadedKey === key) return;
+  if (!force && comboState.pickerLoadedKey === key) {
+    renderComboPicker();
+    return;
+  }
   const seq = ++comboState.pickerSeq;
   comboState.pickerLoadedKey = null;
   comboState.pickerParts = [];
@@ -998,6 +1018,7 @@ function renderCombos(data) {
   const pagination = $("combo-pagination");
   list.replaceChildren();
   status.replaceChildren();
+  if (data.part) comboState.partName = data.part.name;
 
   $("combo-dataset-badge").textContent = data.dataset === "broader" ? "BROADER X REPORTS" : "ELIGIBLE 3ON3";
   $("combo-selected-label").textContent = data.part
@@ -1112,6 +1133,13 @@ async function loadCombos() {
     if (comboState.bitId) params.set("bit_id", comboState.bitId);
     const data = await api(`/api/meta/combos?${params.toString()}`);
     if (seq !== comboState.combosSeq) return;
+    const lastOffset = Math.max(0, Math.ceil(data.total_combos / comboState.limit) - 1)
+      * comboState.limit;
+    if (activeTab === "combos" && comboState.offset > lastOffset) {
+      comboState.offset = lastOffset;
+      saveExplorerLocation("combos", { replace: true });
+      return loadCombos();
+    }
     renderCombos(data);
   } catch (error) {
     if (seq !== comboState.combosSeq) return;
@@ -1138,17 +1166,8 @@ function openComboFinderForPart({ partId, name, role = "blade", dataset, window:
   comboState.partName = name || "Selected part";
   comboState.ratchetId = "";
   comboState.bitId = "";
-  $("combo-filter-ratchet").value = "";
-  $("combo-filter-bit").value = "";
-  $("combo-part-search").value = "";
+  comboState.search = "";
   comboState.offset = 0;
-  $("combo-dataset").value = comboState.dataset;
-  $("combo-window").value = comboState.window;
-  for (const p of document.querySelectorAll(".combo-role-pills .pill-button")) {
-    const active = p.dataset.roleTab === comboState.roleTab;
-    p.classList.toggle("is-active", active);
-    p.setAttribute("aria-pressed", String(active));
-  }
   setActiveTab("combos");
 }
 
@@ -1659,6 +1678,100 @@ function openBladeDetails({ partId, dataset, window: win, sort, interval = "auto
   setActiveTab("blade");
 }
 
+function enumParam(params, key, allowed, fallback) {
+  const value = params.get(key);
+  return allowed.includes(value) ? value : fallback;
+}
+
+function positiveInt(value) {
+  if (!/^[1-9]\d*$/.test(value || "")) return null;
+  const number = Number(value);
+  return number <= 2147483647 ? number : null;
+}
+
+function restoreExplorerLocation(tab, params) {
+  const dataset = enumParam(params, "dataset", ["eligible", "broader"], "eligible");
+  const window = enumParam(params, "window", ["1m", "3m", "6m", "12m", "all"], "1m");
+  if (tab === "meta") {
+    Object.assign(metaState, {
+      dataset,
+      window,
+      sort: enumParam(params, "sort", ["share", "events", "first_place_count"], "share"),
+      expandedBladeId: positiveInt(params.get("blade_id")),
+    });
+    return;
+  }
+
+  const role = enumParam(params, "role", [...Object.keys(ROLE_LABELS), "cx"], "blade");
+  const partId = role === "cx" ? null : positiveInt(params.get("part_id"));
+  const page = partId ? positiveInt(params.get("page")) || 1 : 1;
+  Object.assign(comboState, {
+    dataset,
+    window,
+    role: role === "cx" ? "lockChip" : role,
+    roleTab: role === "cx" || CX_ROLES.has(role) ? "cx" : role,
+    partId,
+    partName: partId === comboState.partId && role === comboState.role ? comboState.partName : "",
+    ratchetId: String(positiveInt(params.get("ratchet_id")) || ""),
+    bitId: String(positiveInt(params.get("bit_id")) || ""),
+    sort: enumParam(params, "sort", ["observations", "events"], "observations"),
+    offset: (page - 1) * comboState.limit,
+    search: params.get("q") || "",
+  });
+}
+
+function explorerHash(tab) {
+  const state = tab === "meta" ? metaState : comboState;
+  const params = new URLSearchParams();
+  if (state.dataset !== "eligible") params.set("dataset", state.dataset);
+  if (state.window !== "1m") params.set("window", state.window);
+  if (tab === "meta") {
+    if (state.sort !== "share") params.set("sort", state.sort);
+    if (state.expandedBladeId) params.set("blade_id", state.expandedBladeId);
+  } else {
+    const role = state.partId ? state.role : state.roleTab;
+    if (role !== "blade") params.set("role", role);
+    if (state.partId) params.set("part_id", state.partId);
+    if (state.ratchetId) params.set("ratchet_id", state.ratchetId);
+    if (state.bitId) params.set("bit_id", state.bitId);
+    if (state.sort !== "observations") params.set("sort", state.sort);
+    if (state.offset) params.set("page", state.offset / state.limit + 1);
+    if (state.search) params.set("q", state.search);
+  }
+  return params.size ? `#${tab}?${params}` : `#${tab}`;
+}
+
+function saveExplorerLocation(tab, { replace = false } = {}) {
+  const hash = explorerHash(tab);
+  if (location.hash === hash) return;
+  if (replace) history.replaceState(null, "", hash);
+  else history.pushState(null, "", hash);
+}
+
+function syncPressedPills(selector, key, value) {
+  for (const pill of document.querySelectorAll(selector)) {
+    const active = pill.dataset[key] === value;
+    pill.classList.toggle("is-active", active);
+    pill.setAttribute("aria-pressed", String(active));
+  }
+}
+
+function syncMetaControls() {
+  $("meta-dataset").value = metaState.dataset;
+  $("meta-window").value = metaState.window;
+  syncPressedPills(".sort-pills .pill-button", "sort", metaState.sort);
+}
+
+function syncComboControls() {
+  $("combo-dataset").value = comboState.dataset;
+  $("combo-window").value = comboState.window;
+  $("combo-part-search").value = comboState.search;
+  selectSecondaryValue($("combo-filter-ratchet"), comboState.ratchetId);
+  selectSecondaryValue($("combo-filter-bit"), comboState.bitId);
+  syncPressedPills(".combo-role-pills .pill-button", "roleTab", comboState.roleTab);
+  syncPressedPills(".combo-sort-pills .pill-button", "comboSort", comboState.sort);
+}
+
 function setActiveTab(tab, { updateHash = true } = {}) {
   const next = tab === "meta" ? "meta"
     : (tab === "combos" ? "combos" : (tab === "blade" ? "blade" : "builder"));
@@ -1675,13 +1788,18 @@ function setActiveTab(tab, { updateHash = true } = {}) {
     else link.removeAttribute("aria-current");
   }
   if (updateHash) {
-    const targetHash = next === "meta" ? "#meta"
-      : (next === "combos" ? "#combos"
-        : (next === "blade" ? `#blade/${bladeDetailsState.partId}` : "#builder"));
-    if (location.hash !== targetHash) history.pushState(null, "", targetHash);
+    if (next === "meta" || next === "combos") saveExplorerLocation(next);
+    else {
+      const targetHash = next === "blade" ? `#blade/${bladeDetailsState.partId}` : "#builder";
+      if (location.hash !== targetHash) history.pushState(null, "", targetHash);
+    }
   }
-  if (next === "meta") loadMetaBlades();
+  if (next === "meta") {
+    syncMetaControls();
+    loadMetaBlades();
+  }
   if (next === "combos") {
+    syncComboControls();
     loadComboSecondaryFilters();
     loadComboPicker();
     loadCombos();
@@ -1701,9 +1819,13 @@ function syncTabFromHash() {
     setActiveTab("blade", { updateHash: false });
     return;
   }
-  if (location.hash === "#meta") setActiveTab("meta", { updateHash: false });
-  else if (location.hash === "#combos") setActiveTab("combos", { updateHash: false });
-  else setActiveTab("builder", { updateHash: false });
+  const [tab, query] = location.hash.slice(1).split("?", 2);
+  if (tab === "meta" || tab === "combos") {
+    restoreExplorerLocation(tab, new URLSearchParams(query));
+    setActiveTab(tab, { updateHash: false });
+  } else {
+    setActiveTab("builder", { updateHash: false });
+  }
 }
 
 $("nav-builder").addEventListener("click", (event) => {
@@ -1723,12 +1845,17 @@ document.querySelector(".skip-link").addEventListener("click", () => {
 });
 window.addEventListener("hashchange", syncTabFromHash);
 
-$("combo-part-search").addEventListener("input", renderComboPicker);
+$("combo-part-search").addEventListener("input", (event) => {
+  comboState.search = event.target.value;
+  saveExplorerLocation("combos", { replace: true });
+  renderComboPicker();
+});
 $("combo-dataset").addEventListener("change", (event) => {
   comboState.dataset = event.target.value;
   comboState.offset = 0;
   comboState.pickerLoadedKey = null;
   comboState.secondaryLoadedDataset = null;
+  saveExplorerLocation("combos");
   loadComboSecondaryFilters(true);
   loadComboPicker(true);
   loadCombos();
@@ -1736,16 +1863,21 @@ $("combo-dataset").addEventListener("change", (event) => {
 $("combo-window").addEventListener("change", (event) => {
   comboState.window = event.target.value;
   comboState.offset = 0;
+  saveExplorerLocation("combos");
   loadCombos();
 });
 $("combo-filter-ratchet").addEventListener("change", (event) => {
   comboState.ratchetId = event.target.value;
+  selectSecondaryValue(event.target, comboState.ratchetId);
   comboState.offset = 0;
+  saveExplorerLocation("combos");
   loadCombos();
 });
 $("combo-filter-bit").addEventListener("change", (event) => {
   comboState.bitId = event.target.value;
+  selectSecondaryValue(event.target, comboState.bitId);
   comboState.offset = 0;
+  saveExplorerLocation("combos");
   loadCombos();
 });
 for (const pill of document.querySelectorAll(".combo-role-pills .pill-button")) {
@@ -1758,11 +1890,8 @@ for (const pill of document.querySelectorAll(".combo-role-pills .pill-button")) 
     comboState.role = nextRole === "cx" ? "lockChip" : nextRole;
     comboState.offset = 0;
     comboState.pickerLoadedKey = null;
-    for (const p of document.querySelectorAll(".combo-role-pills .pill-button")) {
-      const active = p === pill;
-      p.classList.toggle("is-active", active);
-      p.setAttribute("aria-pressed", String(active));
-    }
+    saveExplorerLocation("combos");
+    syncPressedPills(".combo-role-pills .pill-button", "roleTab", nextRole);
     loadComboPicker(true);
     loadCombos();
   });
@@ -1773,31 +1902,32 @@ for (const pill of document.querySelectorAll(".combo-sort-pills .pill-button")) 
     if (!nextSort || comboState.sort === nextSort) return;
     comboState.sort = nextSort;
     comboState.offset = 0;
-    for (const p of document.querySelectorAll(".combo-sort-pills .pill-button")) {
-      const active = p === pill;
-      p.classList.toggle("is-active", active);
-      p.setAttribute("aria-pressed", String(active));
-    }
+    saveExplorerLocation("combos");
+    syncPressedPills(".combo-sort-pills .pill-button", "comboSort", nextSort);
     loadCombos();
   });
 }
 $("combo-prev").addEventListener("click", () => {
   comboState.offset = Math.max(0, comboState.offset - comboState.limit);
+  saveExplorerLocation("combos");
   loadCombos();
 });
 $("combo-next").addEventListener("click", () => {
   comboState.offset += comboState.limit;
+  saveExplorerLocation("combos");
   loadCombos();
 });
 
 $("meta-dataset").addEventListener("change", (event) => {
   metaState.dataset = event.target.value;
   metaState.expandedBladeId = null;
+  saveExplorerLocation("meta");
   loadMetaBlades(true);
 });
 $("meta-window").addEventListener("change", (event) => {
   metaState.window = event.target.value;
   metaState.expandedBladeId = null;
+  saveExplorerLocation("meta");
   loadMetaBlades(true);
 });
 for (const pill of document.querySelectorAll(".sort-pills .pill-button")) {
@@ -1806,11 +1936,8 @@ for (const pill of document.querySelectorAll(".sort-pills .pill-button")) {
     if (!nextSort || metaState.sort === nextSort) return;
     metaState.sort = nextSort;
     metaState.expandedBladeId = null;
-    for (const p of document.querySelectorAll(".sort-pills .pill-button")) {
-      const active = p === pill;
-      p.classList.toggle("is-active", active);
-      p.setAttribute("aria-pressed", String(active));
-    }
+    saveExplorerLocation("meta");
+    syncPressedPills(".sort-pills .pill-button", "sort", nextSort);
     loadMetaBlades(true);
   });
 }

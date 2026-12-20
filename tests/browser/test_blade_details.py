@@ -327,7 +327,7 @@ def test_open_blade_details_from_meta_controls_and_history(blade_details_app, pa
 
     # Browser Back returns to Blade Meta.
     page.go_back()
-    expect(page).to_have_url(f"{url}/#meta")
+    expect(page).to_have_url(f"{url}/#meta?sort=events&blade_id={ids['rod']}")
     expect(page.locator("#meta-view")).to_be_visible()
     page.go_forward()
     expect(page).to_have_url(f"{url}/#blade/{ids['rod']}")
@@ -374,7 +374,7 @@ def test_blade_details_integrated_cx_simple_zero_and_combo_handoff(blade_details
 
     # Handoff to Combo Finder keeps the selected Blade.
     page.get_by_role("link", name="Open ZeroBlade in Combo Finder").click()
-    expect(page).to_have_url(f"{url}/#combos")
+    expect(page).to_have_url(f"{url}/#combos?part_id={ids['zero']}")
     expect(page.locator("#combo-selected-label")).to_contain_text("ZeroBlade")
 
 

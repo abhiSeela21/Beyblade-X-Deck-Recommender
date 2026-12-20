@@ -360,6 +360,43 @@ def test_meta_tabs_support_browser_back_and_forward(page, browser_app):
     assert page.url.endswith("#builder")
 
 
+def test_meta_bookmark_restores_filters_sort_and_open_blade(page, browser_app, inventory_csv):
+    page.goto(browser_app)
+    import_csv(page, inventory_csv)
+    storage = "() => localStorage.getItem('deck-scout-inventory-v1')"
+    saved = page.evaluate(storage)
+    page.get_by_role("link", name="Blade Meta", exact=True).click()
+    page.get_by_label("Meta dataset").select_option("broader")
+    page.get_by_label("Meta date window").select_option("12m")
+    page.locator("[data-sort=events]").click()
+    blade = page.locator(".meta-card").filter(has_text="Test blade 2")
+    blade.locator(".meta-row-btn").click()
+    bookmark = (
+        f"{browser_app}/#meta?dataset=broader&window=12m&sort=events"
+        f"&blade_id={blade.get_attribute('data-blade-id')}"
+    )
+    expect(page).to_have_url(bookmark)
+    page.reload()
+    expect(page.get_by_label("Meta dataset")).to_have_value("broader")
+    expect(page.get_by_label("Meta date window")).to_have_value("12m")
+    expect(page.locator("[data-sort=events]")).to_have_attribute("aria-pressed", "true")
+    expect(blade.locator(".meta-drawer")).to_be_visible()
+    assert page.evaluate(storage) == saved
+
+    page.go_back()
+    expect(blade.locator(".meta-drawer")).to_be_hidden()
+    page.go_back()
+    expect(page.locator("[data-sort=share]")).to_have_attribute("aria-pressed", "true")
+    page.go_forward()
+    expect(page.locator("[data-sort=events]")).to_have_attribute("aria-pressed", "true")
+    page.go_forward()
+    expect(page).to_have_url(bookmark)
+    expect(blade.locator(".meta-drawer")).to_be_visible()
+    page.get_by_role("link", name="Inventory & Deck Builder", exact=True).click()
+    expect(page.locator("#inventory-count")).to_have_text("9 parts")
+    assert page.evaluate(storage) == saved
+
+
 def test_meta_filter_failure_clears_old_summary_and_recovers(page, meta_browser_app):
     page.goto(meta_browser_app + "#meta")
     expect(page.locator("#meta-denominator")).to_have_text("3")

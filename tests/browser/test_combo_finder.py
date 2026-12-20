@@ -3,6 +3,7 @@ import socket
 import threading
 import time
 from datetime import UTC, datetime
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import uvicorn
@@ -272,7 +273,7 @@ def test_combo_finder_deeplink_states_and_inventory_preservation(page, browser_a
     expect(page.locator(".meta-card")).to_have_count(3)
     page.locator(".meta-card").first.locator(".meta-row-btn").click()
     page.locator(".meta-card").first.locator(".meta-combo-link").click()
-    assert page.url.endswith("#combos")
+    assert urlsplit(page.url).fragment.startswith("combos?part_id=")
     expect(page.locator("#combos-view")).to_be_visible()
     expect(page.locator(".combo-result-card").first).to_be_visible()
 
@@ -535,3 +536,88 @@ def test_inspection_preserves_inventory_filters_and_recommendations(
     reranked = after.value.json()
     assert reranked["lineups"] == original["lineups"]
     assert reranked["scoring_version"] == original["scoring_version"]
+
+
+def test_combo_bookmark_restores_filters_selection_and_page(page, combo_browser_app):
+    parts = page.request.get(f"{combo_browser_app}/parts").json()["parts"]
+    rod = next(part for part in parts if part["kind"] == "blade" and part["name"] == "Wizard Rod")
+    page.goto(f"{combo_browser_app}#combos")
+    search = page.get_by_role("searchbox", name="Search Combo Finder parts")
+    search.fill("Wand Wizard")
+    page.locator(".combo-picker-item").click()
+    page.get_by_label("Combo Finder dataset").select_option("broader")
+    page.get_by_label("Combo Finder date window").select_option("all")
+    page.locator("[data-combo-sort=events]").click()
+    ratchet = page.get_by_label("Filter by ratchet")
+    ratchet.select_option(label="1-60 (13 obs)")
+    page.get_by_role("button", name="Next →", exact=True).click()
+    expect(page.locator("#combo-page-info")).to_have_text("Showing 11–12 of 12 matching builds")
+    bookmark = page.url
+    query = parse_qs(urlsplit(bookmark).fragment.split("?", 1)[1])
+    assert query == {
+        "dataset": ["broader"],
+        "window": ["all"],
+        "sort": ["events"],
+        "part_id": [str(rod["id"])],
+        "ratchet_id": [ratchet.input_value()],
+        "page": ["2"],
+        "q": ["Wand Wizard"],
+    }
+
+    page.reload()
+    expect(page.get_by_label("Combo Finder dataset")).to_have_value("broader")
+    expect(page.get_by_label("Combo Finder date window")).to_have_value("all")
+    expect(page.locator("[data-combo-sort=events]")).to_have_attribute("aria-pressed", "true")
+    expect(ratchet).to_have_value(query["ratchet_id"][0])
+    expect(search).to_have_value("Wand Wizard")
+    expect(page.locator(".combo-picker-item")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#combo-page-info")).to_have_text("Showing 11–12 of 12 matching builds")
+    expect(page.locator(".combo-result-card")).to_have_count(2)
+
+    bit = page.get_by_label("Filter by bit")
+    bit.select_option(label="ExtraBit01 (2 obs)")
+    expect(page.locator(".combo-result-card")).to_have_count(1)
+    expect(page.locator(".combo-result-card")).to_contain_text("ExtraBit01")
+    bit_bookmark = page.url
+    assert "bit_id=" in bit_bookmark and "page=" not in bit_bookmark
+    page.go_back()
+    expect(page).to_have_url(bookmark)
+    expect(bit).to_have_value("")
+    expect(page.locator("#combo-page-info")).to_have_text("Showing 11–12 of 12 matching builds")
+    page.go_forward()
+    expect(page).to_have_url(bit_bookmark)
+    expect(bit).not_to_have_value("")
+    expect(page.locator(".combo-result-card")).to_contain_text("ExtraBit01")
+    page.reload()
+    expect(bit).not_to_have_value("")
+    expect(page.locator(".combo-result-card")).to_contain_text("ExtraBit01")
+
+    page.goto(bookmark.replace("page=2", "page=999"))
+    expect(page).to_have_url(bookmark)
+    expect(page.locator("#combo-page-info")).to_have_text("Showing 11–12 of 12 matching builds")
+
+
+def test_combo_bookmark_cx_role_and_unavailable_filter_recovery(page, combo_browser_app):
+    parts = page.request.get(f"{combo_browser_app}/parts").json()["parts"]
+    wheel = next(
+        part for part in parts if part["kind"] == "assistBlade" and part["name"] == "Wheel"
+    )
+    bookmark = f"{combo_browser_app}/#combos?role=assistBlade&part_id={wheel['id']}"
+    page.goto(f"{bookmark}&ratchet_id=2147483647")
+    ratchet = page.get_by_label("Filter by ratchet")
+    expect(ratchet).to_have_value("2147483647")
+    expect(page.locator("#combo-status .error")).to_contain_text("unknown part")
+    expect(page.locator("[data-role-tab=cx]")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".combo-picker-item.is-selected")).to_contain_text("Wheel")
+    ratchet.select_option("")
+    expect(page).to_have_url(bookmark)
+    expect(page.locator(".combo-result-card")).to_contain_text("CX MODULAR")
+    page.go_back()
+    expect(ratchet).to_have_value("2147483647")
+    expect(page.locator("#combo-status .error")).to_contain_text("unknown part")
+
+    page.goto(f"{combo_browser_app}#combos?role=typo&part_id=-1&window=2m&sort=invalid")
+    expect(page.get_by_label("Combo Finder date window")).to_have_value("1m")
+    expect(page.locator("[data-role-tab=blade]")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("[data-combo-sort=observations]")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#combo-status")).to_contain_text("Select a physical part")
