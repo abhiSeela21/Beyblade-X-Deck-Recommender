@@ -2,9 +2,9 @@
 
 ## Start here
 
-**The base app is complete.** The verified product baseline is local `main` at
-merge `08261fa`. The first reviewed production import and replay passed with
-Baes With Blades. Check the current Git status, tracking ref and
+**The local base app is complete.** The verified product baseline is local
+`main` at merge `08261fa`. The hosted product roadmap is below. Check the
+current Git status, tracking ref and
 worktrees before editing. Follow [AGENTS.md](../AGENTS.md) for working rules
 and the historical research record.
 
@@ -61,19 +61,42 @@ and [organizer announcement](https://community.worldbeyblade.org/t/ybe-x-neo-bae
   `data/local/ingestion/baes-with-blades-130595/`. Scoring and the frozen
   evaluation inputs were unchanged.
 
-## Left
+Two subsequent approved WBO batches added seven events and 63 observations.
+Runs `62` and `64` applied them, and replays `63` and `65` created zero
+duplicate rows. Combo Finder and Blade Details date, source, and stage
+citations matched all 63 rows. The latest verified local checkpoint was
+**60 events, 519 observations, and 242 exact build records**, with **58 events
+and 512 observations** in the eligible Explorer dataset. Private receipts are
+under `data/local/ingestion/wbo-dec10-11-five/` and
+`data/local/ingestion/wbo-dec06-holiday/`.
 
-- **Routine ingestion.** For future production batches, use the
-  [ingestion workflow](TOURNAMENT-INGESTION.md). Review proposed changes
-  before applying, then verify counts, citations and duplicate-free replay.
-- **Independent evaluation.** The frozen rankers still await a verified complete
-  post-freeze batch. Read the [freeze protocol](RECOMMENDATION-FREEZE.md) for
-  collection and [runner guide](FROZEN-EVALUATION.md) for validation, the
-  once-only receipt, and report verification. Recheck the date and timezone
-  before giving collection instructions. Keep collected evidence, receipts and
-  owner profiles under `data/local/` and preserve the frozen training snapshot.
-- **Optional polish.** Theme changes and sourced sprites remain outside the
-  completed base app. Verify asset reuse rights before adding a sprite pack.
+## Post-base-app roadmap
+
+1. **Maintain tournament evidence.** Use the reviewed ingestion workflow.
+   Review changes before applying each batch, then verify source and stage
+   citations and confirm that replay creates zero duplicates.
+   [Ingestion guide](TOURNAMENT-INGESTION.md).
+2. **Complete the independent evaluation.** The frozen rankers still await a
+   complete verified post-freeze batch across several organizers. Recheck the
+   date and timezone before giving collection instructions. Keep the batch out
+   of production training, validate it, and run the three frozen methods once.
+   Retain the current exact-combo ranker as the production default unless the
+   independent results establish a consistent improvement. Keep collected
+   evidence, receipts, and owner profiles under `data/local/`.
+   [Freeze protocol](RECOMMENDATION-FREEZE.md) · [Runner guide](FROZEN-EVALUATION.md).
+3. **Add accounts and cross-device inventory.** Implement sign-in, private
+   inventory ownership, server-side saving, and synchronization. This gives a
+   user the same saved inventory across devices.
+4. **Prepare hosting.** Choose the smallest architecture that supports the
+   app, database, authentication, backups, and monitoring. The previously
+   discussed AWS services remain a proposal. Resolve the hard $0 constraint
+   before starting AWS implementation.
+5. **Integrate a read-only agent.** Give it access to the signed-in user's
+   inventory, recommendations, legality results, and cited tournament evidence.
+   Start with questions such as “Why this deck?” and “What can I build with
+   this Blade?” The existing ranker and legality validator remain authoritative.
+6. **Polish for release.** Improve onboarding and product presentation, then
+   consider theme options and part sprites with documented reuse rights.
 
 ## Decisions to carry forward
 
