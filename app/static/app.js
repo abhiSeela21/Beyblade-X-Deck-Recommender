@@ -770,7 +770,13 @@ function renderMetaBlades(data) {
 
     const actions = element("div", "meta-drawer-actions");
     const openDetails = element("a", "meta-details-link", "View Blade details →");
-    openDetails.href = `#blade/${blade.part_id}`;
+    openDetails.href = bladeDetailsHash({
+      partId: blade.part_id,
+      dataset: metaState.dataset,
+      window: metaState.window,
+      sort: metaState.sort,
+      interval: "auto",
+    });
     openDetails.addEventListener("click", (event) => {
       event.preventDefault();
       openBladeDetails({
@@ -1597,6 +1603,12 @@ function renderBladeDetails(data) {
   body.append(buildsSection);
 }
 
+function renderBladeTrendSlot() {
+  if (!bladeDetailsState.lastData) return;
+  const slot = $("blade-trend-slot");
+  if (slot) slot.replaceChildren(renderTrendSparkline(bladeDetailsState.lastData, bladeDetailsState.interval));
+}
+
 async function loadBladeDetails(force = false) {
   const partId = bladeDetailsState.partId;
   const body = $("blade-details-body");
@@ -1615,7 +1627,10 @@ async function loadBladeDetails(force = false) {
     return;
   }
   const key = `${partId}|${bladeDetailsState.dataset}|${bladeDetailsState.window}|${bladeDetailsState.sort}`;
-  if (!force && bladeDetailsState.loadedKey === key) return;
+  if (!force && bladeDetailsState.loadedKey === key) {
+    renderBladeTrendSlot();
+    return;
+  }
   const seq = ++bladeDetailsState.requestSeq;
   bladeDetailsState.loadedKey = null;
   bladeDetailsState.lastData = null;
@@ -1668,14 +1683,39 @@ function syncBladeControls() {
 
 function openBladeDetails({ partId, dataset, window: win, sort, interval = "auto" }) {
   bladeDetailsState.partId = Number(partId);
-  if (dataset) bladeDetailsState.dataset = dataset;
-  if (win) bladeDetailsState.window = win;
-  if (sort) bladeDetailsState.sort = sort;
-  bladeDetailsState.interval = interval;
+  bladeDetailsState.dataset = dataset || "eligible";
+  bladeDetailsState.window = win || "1m";
+  bladeDetailsState.sort = sort || "share";
+  bladeDetailsState.interval = interval || "auto";
   bladeDetailsState.loadedKey = null;
   bladeDetailsState.lastData = null;
   syncBladeControls();
   setActiveTab("blade");
+}
+
+function bladeDetailsHash(state = bladeDetailsState) {
+  const params = new URLSearchParams();
+  if (state.dataset !== "eligible") params.set("dataset", state.dataset);
+  if (state.window !== "1m") params.set("window", state.window);
+  if (state.sort !== "share") params.set("sort", state.sort);
+  if (state.interval !== "auto") params.set("interval", state.interval);
+  const base = `#blade/${state.partId}`;
+  return params.size ? `${base}?${params}` : base;
+}
+
+function restoreBladeLocation(rawId, params) {
+  const partId = positiveInt(rawId);
+  if (bladeDetailsState.partId !== partId) {
+    bladeDetailsState.loadedKey = null;
+    bladeDetailsState.lastData = null;
+  }
+  Object.assign(bladeDetailsState, {
+    partId,
+    dataset: enumParam(params, "dataset", ["eligible", "broader"], "eligible"),
+    window: enumParam(params, "window", ["1m", "3m", "6m", "12m", "all"], "1m"),
+    sort: enumParam(params, "sort", ["share", "events", "first_place_count"], "share"),
+    interval: enumParam(params, "interval", ["auto", "weekly", "monthly"], "auto"),
+  });
 }
 
 function enumParam(params, key, allowed, fallback) {
@@ -1721,6 +1761,7 @@ function restoreExplorerLocation(tab, params) {
 }
 
 function explorerHash(tab) {
+  if (tab === "blade") return bladeDetailsHash(bladeDetailsState);
   const state = tab === "meta" ? metaState : comboState;
   const params = new URLSearchParams();
   if (state.dataset !== "eligible") params.set("dataset", state.dataset);
@@ -1742,6 +1783,7 @@ function explorerHash(tab) {
 }
 
 function saveExplorerLocation(tab, { replace = false } = {}) {
+  if (tab === "blade" && !bladeDetailsState.partId) return;
   const hash = explorerHash(tab);
   if (location.hash === hash) return;
   if (replace) history.replaceState(null, "", hash);
@@ -1788,11 +1830,8 @@ function setActiveTab(tab, { updateHash = true } = {}) {
     else link.removeAttribute("aria-current");
   }
   if (updateHash) {
-    if (next === "meta" || next === "combos") saveExplorerLocation(next);
-    else {
-      const targetHash = next === "blade" ? `#blade/${bladeDetailsState.partId}` : "#builder";
-      if (location.hash !== targetHash) history.pushState(null, "", targetHash);
-    }
+    if (next === "meta" || next === "combos" || next === "blade") saveExplorerLocation(next);
+    else if (location.hash !== "#builder") history.pushState(null, "", "#builder");
   }
   if (next === "meta") {
     syncMetaControls();
@@ -1811,15 +1850,13 @@ function setActiveTab(tab, { updateHash = true } = {}) {
 }
 
 function syncTabFromHash() {
-  const bladeMatch = location.hash.match(/^#blade\/(\d+)$/);
+  const [tab, query] = location.hash.slice(1).split("?", 2);
+  const bladeMatch = tab.match(/^blade\/(\d+)$/);
   if (bladeMatch) {
-    const id = Number(bladeMatch[1]);
-    if (bladeDetailsState.partId !== id) bladeDetailsState.loadedKey = null;
-    bladeDetailsState.partId = id;
+    restoreBladeLocation(bladeMatch[1], new URLSearchParams(query));
     setActiveTab("blade", { updateHash: false });
     return;
   }
-  const [tab, query] = location.hash.slice(1).split("?", 2);
   if (tab === "meta" || tab === "combos") {
     restoreExplorerLocation(tab, new URLSearchParams(query));
     setActiveTab(tab, { updateHash: false });
@@ -1948,10 +1985,12 @@ $("blade-back-to-meta").addEventListener("click", (event) => {
 });
 $("blade-dataset").addEventListener("change", (event) => {
   bladeDetailsState.dataset = event.target.value;
+  saveExplorerLocation("blade");
   loadBladeDetails(true);
 });
 $("blade-window").addEventListener("change", (event) => {
   bladeDetailsState.window = event.target.value;
+  saveExplorerLocation("blade");
   loadBladeDetails(true);
 });
 for (const pill of document.querySelectorAll(".blade-interval-pills .pill-button")) {
@@ -1959,11 +1998,9 @@ for (const pill of document.querySelectorAll(".blade-interval-pills .pill-button
     const nextInterval = pill.dataset.bladeInterval;
     if (!nextInterval || bladeDetailsState.interval === nextInterval) return;
     bladeDetailsState.interval = nextInterval;
+    saveExplorerLocation("blade");
     syncBladeControls();
-    if (bladeDetailsState.lastData) {
-      const slot = $("blade-trend-slot");
-      if (slot) slot.replaceChildren(renderTrendSparkline(bladeDetailsState.lastData, nextInterval));
-    }
+    renderBladeTrendSlot();
   });
 }
 
