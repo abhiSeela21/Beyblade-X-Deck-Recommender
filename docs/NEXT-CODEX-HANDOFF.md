@@ -3,8 +3,8 @@
 ## Start here
 
 **The base app is complete.** The verified product baseline is local `main` at
-merge `08261fa`. The next work is operating and validating tournament ingestion
-with a fresh reviewed batch. Check the current Git status, tracking ref and
+merge `08261fa`. The first reviewed production import and replay passed with
+Baes With Blades. Check the current Git status, tracking ref and
 worktrees before editing. Follow [AGENTS.md](../AGENTS.md) for working rules
 and the historical research record.
 
@@ -36,24 +36,36 @@ after history traversal and after a Builder reload. Earlier visible checks
 covered Blade Meta and Combo Finder bookmarks, inspection with exact physical
 parts, and three owned-only lineups.
 
+### Verified production import
+
+YBE x Neo – Baes With Blades #1 (WBO `130595`, source event `1376`) took
+place December 11, 2026 in Edmonton, before the independent evaluation window
+opened December 18. The snapshot used the organizer's scheduled 6:30 p.m.
+Edmonton start and preserved the WBO list API's original Toronto timestamp
+in its raw metadata. [Official WBO report](https://worldbeyblade.org/tournaments/ybe-x-neo-baes-with-blades-1/)
+and [organizer announcement](https://community.worldbeyblade.org/t/ybe-x-neo-baes-with-blades-1/21723).
+
+- Approved import run `60` added one tournament, nine observations and four
+  exact build records, with zero new catalog parts and zero removals. The nine
+  rows comprise six conventional, two integrated and one CX Expand build.
+- PostgreSQL totals after import and replay were **53 events, 456 observations,
+  and 220 exact build records**. The eligible Explorer dataset contained
+  **51 events and 449 observations**.
+- Verified source and stage citations for all nine rows in Combo Finder and
+  Blade Details and for the six rows shown in Blade Meta's top-build lists.
+  Each row cited the WBO event and reported both 3on3 stages, with 5-point
+  Swiss first and 7-point single elimination in finals.
+- Replay run `61` created zero event, observation, build or catalog records.
+  The event and all observation IDs matched before and after replay. The approved
+  snapshot, rehearsal, and verification receipt are under
+  `data/local/ingestion/baes-with-blades-130595/`. Scoring and the frozen
+  evaluation inputs were unchanged.
+
 ## Left
 
-- **Tournament ingestion.** Rehearsals covered replay. The next acceptance
-  case is a genuinely new or corrected production batch outside the reserved
-  independent evaluation window. Use a supported source and the manual
-  [ingestion workflow](TOURNAMENT-INGESTION.md).
-  1. Capture and normalize into a new file under `data/local/`. Verify the
-     canonical event and stage sources, event-local date and timezone, stable
-     source IDs, placements, and exact reported components. Keep uncertain
-     stage and assembly fields explicit.
-  2. Run `review-snapshot` and reconcile its expected additions, changes,
-     removals, eligibility and assembly status with the source. Review a
-     correction against the complete report before approving any removed rows.
-     Apply with `import-snapshot` after operator review and authorization.
-  3. Verify the resulting counts and source/stage citations in the Explorer,
-     and replay the same snapshot to confirm zero duplicate report rows.
-     Confirm that unverified stages remain in broader reports and that the
-     recommendation scoring formula stays fixed.
+- **Routine ingestion.** For future production batches, use the
+  [ingestion workflow](TOURNAMENT-INGESTION.md). Review proposed changes
+  before applying, then verify counts, citations and duplicate-free replay.
 - **Independent evaluation.** The frozen rankers still await a verified complete
   post-freeze batch. Read the [freeze protocol](RECOMMENDATION-FREEZE.md) for
   collection and [runner guide](FROZEN-EVALUATION.md) for validation, the
