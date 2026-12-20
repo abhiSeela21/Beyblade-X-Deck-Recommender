@@ -1,53 +1,83 @@
 # Next Codex chat handoff
 
+## Start here
+
+The latest verified product commit is `9680644` on local `main`. At this
+checkpoint, the local tracking ref `origin/main` was `0b7a5f3`. Check the current
+Git status and worktrees before editing. Follow [AGENTS.md](../AGENTS.md) for
+working rules and the historical research record.
+
+Antigravity has a separate `codex/next-ui-polish` checkout at
+`data/local/worktrees/next-ui-polish`. It was clean at `9680644` when checked.
+Confirm the user's assignment and Antigravity's current commits before taking
+frontend work. For a review, inspect that branch in its worktree, rerun the
+relevant Chromium checks, and report findings before an authorized integration.
+
 ## Done
 
-- Active branch: `main`; the verified `codex/combo-api` branch is merged locally
-  at user request, with automatic review-loop code excluded. Nothing pushed.
-  Backend: `cd968d5`, `6a8ebc2`, `187c3fc`;
-  builder UI: `adf9933`; verified Combo Finder frontend/fixes: `edbad75`.
-- Combo Finder APIs and `#combos` frontend are implemented. Antigravity resolved
-  its duplicate backend in `ec5c5ad`; only frontend/test paths from `d0a99ea` were
-  integrated here, preserving current backend and handoff docs.
-- Picker search/aliases/zero-evidence parts, all primary roles, secondary filters,
-  dataset/window/sort, pagination, exact component sprites, citations, Meta links,
-  empty/error/retry states, and inventory preservation passed acceptance.
-- Review fixed old responses after role changes, stale picker entries, filters
-  carried into Meta links, silent secondary-filter failures, and minimum-width
-  share bars. Delayed-response/error regressions cover these cases.
-- **567 checks passed**, PostgreSQL and Chromium, no skips, two dependency
-  warnings. Ruff lint/format, JS syntax and staged secrets passed.
-- Visible browser checked real imported reports and CURRENT saved inventory,
-  including the user's recent addition (old CSV was not reimported). Finder
-  navigation and reload preserved quantities; three generated decks used only
-  owned parts within quantities. Results were left open locally.
+| Product slice | Integrated commits and result |
+| --- | --- |
+| Blade Meta and Combo Finder | `0973aa6` integrated the read-only Explorer and Builder UI. Both browse imported reports with dataset and date-window filters. Finder supports all six physical roles, secondary filters, aliases, zero-evidence parts, citations, and pagination. |
+| Blade Details | Backend `a6a3030`, frontend `9753a5d`, and stale-response and dataset-badge fixes `ca4d123`. The endpoint and panel show sourced specs and aliases, scoped KPIs, complete builds, and weekly and monthly reporting coverage. |
+| Builder inspection | `5bc3457` added inspection from Combo Finder. `0b7a5f3` added Blade Details actions for the single Blade and each complete build using the same view. Inspection moves focus to its heading, shows exact part IDs and ownership, and updates after a successful catalog retry. |
+| Explorer bookmarks | `9680644` stores filters in URL fragments. `#meta` restores dataset, window, sort and open Blade. `#combos` restores selected physical role and part, search, dataset, window, secondary filters, sort and page. Default links still work. Search typing updates the current history entry, and filter, selection and page changes create navigable entries. A stale page is clamped to the last matching page. |
+
+The full suite at `9680644` passed **590 checks** with PostgreSQL and Chromium,
+with zero skips and two dependency warnings. Ruff lint and format, JavaScript
+syntax, diff and staged secret checks passed. After the fast-forward to
+`9680644`, the visible app verified reload and Back/Forward across both
+Explorer tabs, including changed filters and Blade selections, Finder page two,
+secondary filters, and a Blade-to-ratchet selection change. Every saved inventory
+quantity matched before and after. Earlier visible checks also verified both
+Blade Details inspection actions, integrated layouts, and three owned-only
+recommended decks. Use the existing browser collection for any future live check.
 
 ## Left
 
-- Core Combo Finder acceptance is complete. Full Blade Details (endpoint, specs,
-  KPI panel, coverage-aware trends) remains a larger planned milestone.
-  The user explicitly reserved that implementation for the next Codex chat;
-  no Blade Details code was started during this merge.
-- Finder-to-builder inspection/highlighting links, selected-part bookmark state,
-  verified image assets and optional dark theme are not implemented. Inspection
-  must never silently add inventory. Rank deltas/trend claims need coverage rules.
-- Automatic review-loop changes remain excluded. Never replace the current backend
-  with old `bda02d3`. Preserve the existing feature branches and history.
-- Independent frozen evaluation still waits for a verified complete batch. Do
-  not run real evaluation or remove receipts as part of product UI work.
+- **Product work.** The requested Explorer milestones above are complete. Check
+  what the user assigned to Antigravity in `codex/next-ui-polish` before choosing
+  another change. Optional items include Blade Details filter bookmarks under
+  `#blade/<id>`, theme polish, and sourced sprite assets with documented reuse
+  rights. Current Blade Details links identify the Blade and the panel keeps
+  its filters in memory.
+- **Independent evaluation.** The frozen rankers still await a verified complete
+  post-freeze batch. Read the [freeze protocol](RECOMMENDATION-FREEZE.md) for
+  collection and [runner guide](FROZEN-EVALUATION.md) for validation, the
+  once-only receipt, and report verification. Recheck the date and timezone
+  before giving collection instructions. Keep collected evidence, receipts and
+  owner profiles under `data/local/` and preserve the frozen training snapshot.
 
-## Decisions and files
+## Decisions to carry forward
 
-- Read-only exploration; scoring/frozen artifacts unchanged. Date anchors precede
-  part filtering; matching denominators precede pagination. Keep exact assembly
-  roles, including integrated/CX/Simple; reporting/placement are not battle wins.
-- Frontend: `app/templates/index.html`, `app/static/app.js`, `app/static/style.css`.
-- Backend: `app/main.py`, `app/combo_repository.py`, `app/explorer_repository.py`,
-  `app/meta_repository.py`. Tests: `tests/test_combo_api.py`,
-  `tests/browser/test_combo_finder.py`, `tests/browser/test_builder_ui.py`.
-- Read [API contract](COMBO-FINDER-API.md). Private examples and coordination live
-  under `data/local/COMBO-API-HANDOFF.md` and `data/local/combo-api-example-*.json`.
-- Prefix shell commands with `rtk`; use `apply_patch`; test before each logical
-  commit; no pushes/history rewrites. Preserve unrelated `caveman/`.
-- Verify runtime first: DB port 55432, local app port 8000. Use `.venv` tools and
-  `TEST_DATABASE_URL` for isolated schemas. Do not assume old sessions survive.
+- Keep the exact-combo ranker as the production default. Explorer work reads
+  imported evidence, and Builder inspection reads saved quantities by physical
+  part ID. The regular inventory view retains its filters after inspection.
+- Event-local dates and dataset-level anchors determine reporting windows.
+  Blade Meta and Details share leaderboard rank rules. Finder denominators
+  count all matching complete reports before pagination. Preserve integrated,
+  CX, CX Expand, and Simple roles, including layouts without a separate ratchet.
+  Period coverage labels describe the available reports. Placement counts
+  describe finisher association.
+- Integrate future work on top of current `main`. The duplicate Blade Details
+  backend `b037313`, the parallel inspection implementation `1186602`, and the
+  automatic review-loop branch remain outside the integrated history. Keep the
+  API contracts and research protocols in tracked `docs/`. Keep private
+  handoffs, captures and inventory data in ignored `data/local/`.
+
+## Files and verification
+
+| Area | Files |
+| --- | --- |
+| Explorer and Builder frontend | `app/templates/index.html`, `app/static/app.js`, `app/static/style.css` |
+| Explorer API | `app/main.py`, `app/explorer_repository.py`, `app/meta_repository.py`, `app/combo_repository.py`, `app/blade_details_repository.py` |
+| API contracts | [Blade Meta](META-API.md), [Combo Finder](COMBO-FINDER-API.md), [Blade Details](BLADE-DETAILS-API.md) |
+| Tests | `tests/test_meta_api.py`, `tests/test_combo_api.py`, `tests/test_blade_details_api.py`, `tests/browser/test_meta_explorer.py`, `tests/browser/test_combo_finder.py`, `tests/browser/test_blade_details.py`, `tests/browser/test_builder_ui.py` |
+| Private coordination and examples | `data/local/BLADE-DETAILS-HANDOFF.md`, `data/local/blade-details-api-examples.json`, `data/local/COMBO-API-HANDOFF.md` |
+
+At this checkpoint PostgreSQL accepted connections on port 55432 and the app
+responded at `http://127.0.0.1:8000/health`. Use the same app origin for saved
+inventory acceptance. Recheck both services when resuming. Run PostgreSQL
+tests with `TEST_DATABASE_URL=postgresql+psycopg://scout@127.0.0.1:55432/scout`
+and use `rtk proxy .venv/bin/python -m pytest -q --run-browser` for the full suite.
+Browser tests use isolated profiles, so the visible saved-inventory check is a
+separate verification step.

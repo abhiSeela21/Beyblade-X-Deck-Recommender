@@ -5,6 +5,10 @@
 Last updated: December 19, 2026. Treat the dates and counts below as a historical
 checkpoint; verify current runtime and repository state before making claims.
 
+For the latest product checkpoint, Antigravity coordination, and remaining work,
+read [the next-chat handoff](docs/NEXT-CODEX-HANDOFF.md) before acting on the
+historical milestones below.
+
 ## Working rules
 
 - Prefix every shell command with `rtk`; use `rtk proxy` for unsupported commands.
