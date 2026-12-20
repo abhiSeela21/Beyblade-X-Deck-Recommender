@@ -827,3 +827,76 @@ def test_blade_details_bookmark_fresh_page_reload_and_history(blade_details_app,
         assert fresh.evaluate(storage) == saved_before
     finally:
         fresh.close()
+
+
+def test_blade_details_reuses_inflight_request_across_interval_history(blade_details_app, page):
+    url, ids = blade_details_app
+    storage = "() => localStorage.getItem('deck-scout-inventory-v1')"
+    page.goto(url)
+    import_csv(page, "Item,Type,Qty\nWizard Rod,Blade,1\n1-60,Ratchet,1\nHexa,Bit,1\n")
+    expect(page.locator("#inventory-count")).to_have_text("3 parts")
+    saved_before = page.evaluate(storage)
+
+    pending = []
+    requests_seen = []
+
+    def hold_blade(route):
+        requests_seen.append(route.request.url)
+        pending.append(route)
+
+    page.route(f"**/api/meta/blades/{ids['rod']}*", hold_blade)
+    weekly_url = f"{url}/#blade/{ids['rod']}?interval=weekly"
+    monthly_url = f"{url}/#blade/{ids['rod']}?interval=monthly"
+
+    page.goto(weekly_url)
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+    expect(page.locator("[data-blade-interval='weekly']")).to_have_attribute("aria-pressed", "true")
+    assert len(requests_seen) == 1
+    assert len(pending) == 1
+
+    # Switching interval and stepping Back/Forward while loading reuses the held request.
+    page.get_by_role("button", name="Monthly").click()
+    expect(page).to_have_url(monthly_url)
+    expect(page.locator("[data-blade-interval='monthly']")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+
+    page.go_back()
+    expect(page).to_have_url(weekly_url)
+    expect(page.locator("[data-blade-interval='weekly']")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+
+    page.go_forward()
+    expect(page).to_have_url(monthly_url)
+    expect(page.locator("[data-blade-interval='monthly']")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+
+    # Wait for two animation frames to prove no extra async request was queued before release.
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    )
+    assert len(requests_seen) == 1
+    assert len(pending) == 1
+    assert "interval=" not in requests_seen[0]
+
+    # Releasing the single held response renders Wizard Rod using the final Monthly interval.
+    held_route = pending.pop()
+    with page.expect_response(lambda res: f"/api/meta/blades/{ids['rod']}" in res.url) as released:
+        held_route.continue_()
+    assert released.value.status == 200
+    released.value.finished()
+
+    expect(page.locator("#blade-details-title")).to_have_text("Wizard Rod")
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "false")
+    expect(page.locator("[data-blade-interval='monthly']")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.locator(".blade-trend-card h3")).to_contain_text("(monthly)")
+    expect(page.locator(".blade-trend-table tbody tr")).to_have_count(2)
+    assert len(requests_seen) == 1
+    assert "interval=" not in requests_seen[0]
+    assert page.evaluate(storage) == saved_before
+    page.unroute(f"**/api/meta/blades/{ids['rod']}*")

@@ -49,6 +49,7 @@ const bladeDetailsState = {
   sort: "share",
   interval: "auto",
   requestSeq: 0,
+  pendingKey: null,
   loadedKey: null,
   lastData: null,
 };
@@ -1615,6 +1616,7 @@ async function loadBladeDetails(force = false) {
   const status = $("blade-details-status");
   if (!partId) {
     ++bladeDetailsState.requestSeq;
+    bladeDetailsState.pendingKey = null;
     bladeDetailsState.loadedKey = null;
     bladeDetailsState.lastData = null;
     body.replaceChildren();
@@ -1631,7 +1633,9 @@ async function loadBladeDetails(force = false) {
     renderBladeTrendSlot();
     return;
   }
+  if (!force && bladeDetailsState.pendingKey === key) return;
   const seq = ++bladeDetailsState.requestSeq;
+  bladeDetailsState.pendingKey = key;
   bladeDetailsState.loadedKey = null;
   bladeDetailsState.lastData = null;
   body.replaceChildren();
@@ -1649,11 +1653,13 @@ async function loadBladeDetails(force = false) {
     });
     const data = await api(`/api/meta/blades/${encodeURIComponent(String(partId))}?${params.toString()}`);
     if (seq !== bladeDetailsState.requestSeq) return;
+    bladeDetailsState.pendingKey = null;
     bladeDetailsState.loadedKey = key;
     bladeDetailsState.lastData = data;
     renderBladeDetails(data);
   } catch (error) {
     if (seq !== bladeDetailsState.requestSeq) return;
+    bladeDetailsState.pendingKey = null;
     bladeDetailsState.lastData = null;
     body.replaceChildren();
     $("blade-details-title").textContent = "Blade Details";
@@ -1666,7 +1672,10 @@ async function loadBladeDetails(force = false) {
     errBox.append(retry);
     status.replaceChildren(errBox);
   } finally {
-    if (seq === bladeDetailsState.requestSeq) body.setAttribute("aria-busy", "false");
+    if (seq === bladeDetailsState.requestSeq) {
+      bladeDetailsState.pendingKey = null;
+      body.setAttribute("aria-busy", "false");
+    }
   }
 }
 
