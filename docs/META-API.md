@@ -35,6 +35,9 @@ Each top combo includes `combo_id`, ordered `components` (each has `role`,
 unsupported or incomplete layouts are omitted from `top_combos`, while their
 observations remain in the reported-observation totals. Preserve the exact
 component roles, including integrated two-part and CX/CX Expand builds.
+Each top build's `events` includes source and stage citations for the report
+rows in the selected dataset and window. See [Combo Finder](COMBO-FINDER-API.md)
+for citation fields.
 
 No qualifying observations returns HTTP 200 with `blades: []`, null date bounds,
 and zero observation/event totals. Imported-event coverage may still be nonzero.

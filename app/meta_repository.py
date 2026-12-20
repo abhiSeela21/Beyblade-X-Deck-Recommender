@@ -9,9 +9,11 @@ from app.db import PartRecord
 from app.explorer_repository import (
     VALID_DATASETS,
     WINDOW_DAYS,
+    Reports,
     combo_components_map,
     combo_flags,
     load_report_window,
+    report_citations,
 )
 
 VALID_SORTS = {"share", "events", "first_place_count"}
@@ -70,6 +72,7 @@ def blade_statistics(
     blade_combo_obs: dict[int, Counter[int]] = defaultdict(Counter)
     blade_combo_events: dict[int, dict[int, set[int]]] = defaultdict(lambda: defaultdict(set))
     blade_combo_first_place: dict[int, Counter[int]] = defaultdict(Counter)
+    combo_reports: dict[int, Reports] = defaultdict(list)
 
     for ev, obs in qualifying:
         comps = combo_components.get(obs.combo_id, [])
@@ -85,6 +88,7 @@ def blade_statistics(
                 blade_first_place[bid] += 1
         blade_combo_obs[bid][obs.combo_id] += 1
         blade_combo_events[bid][obs.combo_id].add(ev.id)
+        combo_reports[obs.combo_id].append((ev, obs))
         if obs.placement == 1:
             blade_combo_first_place[bid][obs.combo_id] += 1
 
@@ -110,6 +114,7 @@ def blade_statistics(
                     "distinct_events": len(blade_combo_events[bid][combo_id]),
                     "within_blade_share_pct": round(c_count / count * 100, 1),
                     "first_place_observations": blade_combo_first_place[bid][combo_id],
+                    "events": report_citations(combo_reports[combo_id]),
                 }
             )
             if len(top_combos) >= top_combos_limit:

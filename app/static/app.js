@@ -382,19 +382,49 @@ async function refreshCoverage() {
 }
 
 function evidenceDetails(events, label) {
-  const details = element("details");
+  const details = element("details", "report-evidence");
   details.append(element("summary", "", `${label} (${events.length})`));
   for (const event of events) {
-    const link = element("a", "source-link", `${event.title} · ${dateLabel(event.date)}`);
+    const source = { wbo: "WBO", "ai-athlete-cup": "Ai no Athlete Cup" }[event.source] || event.source;
+    const link = element("a", "source-link", [
+      event.title, event.event_date || dateLabel(event.date), source,
+    ].filter(Boolean).join(" · "));
     link.href = event.url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     details.append(link);
-    if (event.stage_verification) {
-      details.append(element("p", "", `3on3 stage formats verified ${event.stage_verification.verified_on}.`));
+    if (event.observations?.length) {
+      if (event.stage_source_url && event.stage_source_url !== event.url) {
+        const stageLink = element("a", "report-stage-link", "Stage format source");
+        stageLink.href = event.stage_source_url;
+        stageLink.target = "_blank";
+        stageLink.rel = "noopener noreferrer";
+        details.append(stageLink);
+      }
+      const rows = element("ul", "report-observations");
+      for (const observation of event.observations) {
+        const stages = [];
+        if (observation.first) {
+          stages.push(reportStageLabel(event, "First stage", event.first_battle_type, event.stage_verification?.first_stage_label));
+        }
+        if (observation.finals) {
+          stages.push(reportStageLabel(event, "Finals", event.finals_battle_type, event.stage_verification?.finals_stage_label));
+        }
+        const placement = observation.placement == null ? "Placement unreported" : `Place ${observation.placement}`;
+        rows.append(element("li", "", `Row ${observation.source_row_id} · ${placement} · ${stages.join(" / ") || "Stage usage unreported"}`));
+      }
+      details.append(rows);
+    } else if (event.stage_verification?.verified_on) {
+      details.append(element("p", "", `Stage formats reviewed ${event.stage_verification.verified_on}.`));
     }
   }
   return details;
+}
+
+function reportStageLabel(event, stage, battleType, sourceLabel) {
+  if (!event.stage_source_url || battleType == null) return `${stage} (format unverified)`;
+  const format = sourceLabel || (battleType === 1 ? "3on3" : "non-3on3");
+  return `${stage} (${format})`;
 }
 
 function renderResults(data) {
@@ -763,6 +793,9 @@ function renderMetaBlades(data) {
         shareTrack.append(shareFill);
         summary.append(shareTrack, element("div", "meta-combo-stats", statsText));
         item.append(partsWrap, summary);
+        if (combo.events?.length) {
+          item.append(evidenceDetails(combo.events, "Reported event evidence"));
+        }
         comboList.append(item);
       }
       drawer.append(comboList);

@@ -47,8 +47,9 @@ reports return 200.
   `role`, `part_id`, `name`, `configuration`), `integrated`,
   `cx_modular`, `assembly_status`, `observation_count`, `distinct_events`,
   `within_blade_share_pct`, `first_place_observations`, and
-  `placement_known_observations`. Integrated builds omit a separate ratchet
-  where applicable. CX/CX Expand preserve all roles, and a source-confirmed
+  `placement_known_observations`, and `events` with row-level source and stage
+  citations as in [Combo Finder](COMBO-FINDER-API.md). Integrated builds omit a
+  separate ratchet where applicable. CX/CX Expand preserve all roles, and a source-confirmed
   Simple ratchet is labeled `simple` on its component.
 - `trends` contains `minimum_distinct_events`, `minimum_observations`,
   `weekly`, and `monthly`. Each point contains `start_date`, `end_date`,

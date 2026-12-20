@@ -46,7 +46,13 @@ Each combo contains `rank`, `combo_id`, `label`, ordered `part_ids`, and
 `components` (`role`, `part_id`, `name`, `configuration`), plus `integrated`,
 `cx_modular`, `assembly_status`, `observation_count`, `distinct_events`, `share_pct`,
 `first_place_observations`, `placement_known_observations`, and deduplicated
-public `events` citations. Layouts preserve conventional, integrated, combined-bit,
+public `events` citations. Each citation identifies the source namespace and its
+event ID, the event-local date, the source URL, the stage verification URL and the
+two stage battle types (null when unknown). Its `observations` list contains
+`source_row_id`, `placement`, `first`, `finals`, and `eligible_3on3_stage` for
+each report row in the selected scope. A row used in both stages still counts
+once. An eligible row can include another use in a non-3on3 or unverified stage.
+Layouts preserve conventional, integrated, combined-bit,
 CX, CX Expand and source-confirmed Simple components without invented ratchets.
 Unresolved/incomplete layouts are excluded, not converted to conventional builds.
 These are reporting/completeness statistics, not current ownership, tournament

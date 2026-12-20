@@ -7,8 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.db import PartRecord
 from app.domain.assemblies import ROLES
-from app.explorer_repository import combo_components_map, combo_flags, load_report_window
-from app.repository import application_parts, event_dict
+from app.explorer_repository import (
+    Reports,
+    combo_components_map,
+    combo_flags,
+    load_report_window,
+    report_citations,
+)
+from app.repository import application_parts
 
 
 def explorer_catalog(session: Session):
@@ -120,7 +126,8 @@ def combo_statistics(
         )
     }
     counts: Counter[int] = Counter()
-    events: dict[int, dict] = defaultdict(dict)
+    events: dict[int, set] = defaultdict(set)
+    observations: dict[int, Reports] = defaultdict(list)
     first_places: Counter[int] = Counter()
     known_placements: Counter[int] = Counter()
     matching_events = set()
@@ -129,7 +136,8 @@ def combo_statistics(
             continue
         cid = obs.combo_id
         counts[cid] += 1
-        events[cid][event.id] = event_dict(event)
+        events[cid].add(event.id)
+        observations[cid].append((event, obs))
         matching_events.add(event.id)
         known_placements[cid] += obs.placement is not None
         first_places[cid] += obs.placement == 1
@@ -143,7 +151,6 @@ def combo_statistics(
             "share_pct": round(100 * count / denominator, 1),
             "first_place_observations": first_places[cid],
             "placement_known_observations": known_placements[cid],
-            "events": [events[cid][eid] for eid in sorted(events[cid])],
         }
         for cid, count in counts.items()
     ]
@@ -171,7 +178,10 @@ def combo_statistics(
         "limit": limit,
         "offset": offset,
         "has_more": offset + limit < len(combos),
-        "combos": combos[offset : offset + limit],
+        "combos": [
+            {**combo, "events": report_citations(observations[combo["combo_id"]])}
+            for combo in combos[offset : offset + limit]
+        ],
     }
 
 

@@ -94,6 +94,56 @@ def test_combo_counts_scope_local_dates_sorting_and_pagination(finder):
     assert pages[1]["combos"][0]["rank"] == 2
 
 
+def test_citations_keep_individual_rows_and_stage_scope_across_explorer(factory, snapshot):
+    event = snapshot["events"][0]
+    event["finals_battle_type"] = 2
+    first = event["observations"][0]
+    first["finals"] = True
+    event["observations"] += [
+        {**first, "source_row_id": "final-only", "first": False},
+        {**first, "source_row_id": "unreported", "first": False, "finals": False},
+    ]
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+
+    organizer = deepcopy(snapshot)
+    organizer["source"] = "ai-athlete-cup"
+    cup = organizer["events"][0]
+    cup.update(
+        wbo_event_id=None,
+        source_url="https://bblovea.netlify.app/record/",
+        configuration_source_url="https://bblovea.netlify.app/",
+        observations=[{**first, "finals": False}],
+    )
+    import_snapshot(factory, organizer, allow_synthetic=True)
+
+    with TestClient(create_app(factory)) as client:
+        blade = next(p for p in client.get("/parts").json()["parts"] if p["name"] == "Test blade 1")
+        params = {"part_id": blade["id"], "window": "all"}
+        [eligible] = client.get("/api/meta/combos", params=params).json()["combos"]
+        for citation in eligible["events"]:
+            assert [row["source_row_id"] for row in citation["observations"]] == ["1"]
+        [broader] = client.get("/api/meta/combos", params={**params, "dataset": "broader"}).json()[
+            "combos"
+        ]
+        wbo, cup = broader["events"]
+        assert [wbo["source"], cup["source"]] == ["wbo", "ai-athlete-cup"]
+        assert wbo["source_event_id"] == event["local_id"]
+        assert wbo["stage_source_url"] == event["configuration_source_url"]
+        assert (wbo["first_battle_type"], wbo["finals_battle_type"]) == (1, 2)
+        rows = wbo["observations"]
+        assert [(row["first"], row["finals"], row["eligible_3on3_stage"]) for row in rows] == [
+            (True, True, True),
+            (False, True, False),
+            (False, False, False),
+        ]
+        scope = {"window": "all", "dataset": "broader"}
+        details = client.get(f"/api/meta/blades/{blade['id']}", params=scope).json()
+        [build] = details["build_breakdown"]["builds"]
+        meta = client.get("/api/meta/blades", params=scope).json()
+        [top_build] = meta["blades"][0]["top_combos"]
+        assert build["events"] == top_build["events"] == broader["events"]
+
+
 @pytest.mark.parametrize("role", ROLES)
 def test_every_component_role_can_be_primary_and_preserves_layout(finder, role):
     picker = finder.get("/api/meta/parts", params={"role": role})

@@ -8,14 +8,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.combo_repository import complete_combo_descriptors, explorer_catalog, explorer_part
-from app.db import Event, Observation, PartRecord, SourcePart
-from app.explorer_repository import combo_components_map, event_local_date, load_report_window
+from app.db import PartRecord, SourcePart
+from app.explorer_repository import (
+    Reports,
+    combo_components_map,
+    event_local_date,
+    load_report_window,
+    report_citations,
+)
 from app.meta_repository import REPORT_SHARE_DEFINITION, blade_rank_key
 
 CATALOG_URL = "https://leagues.worldbeyblade.org/api/parts/x"
 MINIMUM_TREND_EVENTS = 2
 MINIMUM_TREND_OBSERVATIONS = 10
-Reports = list[tuple[Event, Observation]]
 
 
 def _blade_specs(session: Session, record: PartRecord, descriptor: dict) -> dict:
@@ -78,6 +83,7 @@ def _build_breakdown(reports: Reports, complete: dict) -> dict:
             **complete[combo_id],
             **_report_counts(group),
             "within_blade_share_pct": _share(len(group), len(reports)),
+            "events": report_citations(group),
         }
         for combo_id, group in groups.items()
     ]

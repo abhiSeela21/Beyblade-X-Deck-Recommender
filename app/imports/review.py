@@ -5,9 +5,8 @@ from sqlalchemy.orm import sessionmaker
 
 from app.combo_repository import complete_combo_descriptors, explorer_catalog
 from app.db import Event, Observation
-from app.explorer_repository import combo_components_map, event_local_date
+from app.explorer_repository import combo_components_map, event_local_date, observation_provenance
 from app.imports.snapshot import Snapshot, write_snapshot
-from app.repository import observation_eligible
 
 
 def review_snapshot(factory: sessionmaker, snapshot: Snapshot) -> dict:
@@ -56,11 +55,7 @@ def review_snapshot(factory: sessionmaker, snapshot: Snapshot) -> dict:
                 build = complete.get(row.combo_id)
                 events[event.local_id]["observations"].append(
                     {
-                        "source_row_id": row.source_row_id,
-                        "placement": row.placement,
-                        "first": row.first,
-                        "finals": row.finals,
-                        "eligible_3on3_stage": observation_eligible(event, row),
+                        **observation_provenance(event, row),
                         "assembly_status": build["assembly_status"] if build else "incomplete",
                         "components": [
                             {"role": component["role"], "name": component["name"]}

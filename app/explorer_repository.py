@@ -10,17 +10,18 @@ from sqlalchemy.orm import Session
 
 from app.db import Component, Event, Observation, PartRecord
 from app.domain.assemblies import ROLES
-from app.repository import observation_eligible
+from app.repository import event_dict, observation_eligible
 
 WINDOW_DAYS = {"1m": 30, "3m": 90, "6m": 180, "12m": 365, "all": None}
 VALID_DATASETS = {"eligible", "broader"}
+Reports = list[tuple[Event, Observation]]
 
 
 @dataclass
 class ReportWindow:
-    observations: list[tuple[Event, Observation]]
+    observations: Reports
     metadata: dict
-    all_imported_observations: list[tuple[Event, Observation]]
+    all_imported_observations: Reports
 
 
 def combo_components_map(session: Session) -> dict[int, list[dict]]:
@@ -61,6 +62,34 @@ def event_local_date(event: Event) -> date:
     except ZoneInfoNotFoundError:
         tz = UTC
     return dt.astimezone(tz).date()
+
+
+def observation_provenance(event: Event, row: Observation) -> dict:
+    return {
+        "source_row_id": row.source_row_id,
+        "placement": row.placement,
+        "first": row.first,
+        "finals": row.finals,
+        "eligible_3on3_stage": observation_eligible(event, row),
+    }
+
+
+def report_citations(reports: Reports) -> list[dict]:
+    """Group citations by event while retaining each row in the requested scope."""
+    events = {}
+    for event, row in reports:
+        if event.id not in events:
+            events[event.id] = {
+                **event_dict(event),
+                "event_date": event_local_date(event).isoformat(),
+                "source": event.source,
+                "source_event_id": event.local_id,
+                "first_battle_type": event.first_battle_type,
+                "finals_battle_type": event.finals_battle_type,
+                "observations": [],
+            }
+        events[event.id]["observations"].append(observation_provenance(event, row))
+    return [events[event_id] for event_id in sorted(events)]
 
 
 def combo_flags(components: list[dict], parts_by_id: dict[int, PartRecord]) -> dict[str, object]:

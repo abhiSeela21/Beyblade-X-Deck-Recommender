@@ -32,6 +32,10 @@ button:disabled{cursor:default}
 .source-link,.combo-row summary{overflow-wrap:anywhere}
 .combo-row summary{min-height:44px;padding:12px 0}
 .source-link{padding:7px 0}
+.report-evidence{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.meta-combo-item>.report-evidence{flex-basis:100%}
+.report-stage-link{font-size:12px}
+.report-observations{margin:4px 0 10px;padding-inline-start:20px}
 .result-heading{flex-wrap:wrap;gap:10px}
 .result-status.verified{background:#edf4e5;color:#31543a;border-color:#c7d8b7}
 .coverage-note{max-width:240px}

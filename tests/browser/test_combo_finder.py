@@ -261,6 +261,19 @@ def test_combo_finder_picker_filters_pagination_and_layouts(page, combo_browser_
     page.get_by_label("Combo Finder dataset").select_option("broader")
     expect(page.locator("#combo-dataset-badge")).to_have_text("BROADER X REPORTS")
     expect(page.locator("#combo-denominator")).to_have_text("2")
+    evidence = page.locator(".combo-result-card .report-evidence")
+    evidence.locator("summary").click()
+    expect(evidence.get_by_role("link", name="Combo Finder 3on3 #1", exact=False)).to_have_text(
+        "Combo Finder 3on3 #1 · 2026-12-10 · WBO"
+    )
+    expect(evidence.get_by_role("listitem").filter(has_text="First stage (3on3)")).to_be_visible()
+    expect(
+        evidence.get_by_role("listitem").filter(has_text="First stage (non-3on3)")
+    ).to_be_visible()
+    expect(evidence.get_by_role("link", name="Stage format source").last).to_have_attribute(
+        "href", "https://example.com/cf2/post"
+    )
+    assert_no_overflow(page)
 
 
 def test_combo_finder_deeplink_states_and_inventory_preservation(page, browser_app, inventory_csv):
