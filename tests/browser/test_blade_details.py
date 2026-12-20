@@ -281,9 +281,11 @@ def test_open_blade_details_from_meta_controls_and_history(blade_details_app, pa
     expect(rod_btn).to_be_visible()
     rod_btn.click()
     drawer = page.locator(".meta-drawer:not([hidden])")
-    drawer.locator(".meta-details-link").click()
+    details_link = drawer.locator(".meta-details-link")
+    expect(details_link).to_have_attribute("href", f"#blade/{ids['rod']}?sort=events")
+    details_link.click()
 
-    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}")
+    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}?sort=events")
     expect(page.locator("#blade-details-view")).to_be_visible()
     expect(page.locator("#blade-details-title")).to_have_text("Wizard Rod")
     expect(page.locator(".blade-hero-sprite svg")).to_have_attribute("width", "150")
@@ -311,26 +313,48 @@ def test_open_blade_details_from_meta_controls_and_history(blade_details_app, pa
     # Switching weekly -> monthly happens client-side with zero extra API calls.
     count_before_toggle = len(requests_seen)
     page.get_by_role("button", name="Monthly").click()
+    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}?sort=events&interval=monthly")
     expect(page.locator(".blade-trend-card h3")).to_contain_text("(monthly)")
     expect(page.locator(".blade-trend-table tbody tr")).to_have_count(2)
     assert len(requests_seen) == count_before_toggle
 
     # Expand window to all (Sep..Dec -> 4 monthly periods).
     page.locator("#blade-window").select_option("all")
+    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}?window=all&sort=events&interval=monthly")
     expect(page.locator(".blade-trend-table tbody tr")).to_have_count(4)
     expect(page.locator("#blade-details-body")).to_contain_text("2026-09-10")
 
     # Switch to broader dataset -> anchor shifts to broader event date.
     page.locator("#blade-dataset").select_option("broader")
+    expect(page).to_have_url(
+        f"{url}/#blade/{ids['rod']}?dataset=broader&window=all&sort=events&interval=monthly"
+    )
     expect(page.locator("#blade-dataset-badge")).to_have_text("BROADER X REPORTS")
     expect(page.locator("#blade-date-bounds")).to_contain_text("anchor 2026-12-14")
 
-    # Browser Back returns to Blade Meta.
+    # Browser Back steps through dataset -> window -> interval -> Blade Meta.
+    page.go_back()
+    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}?window=all&sort=events&interval=monthly")
+    expect(page.locator("#blade-dataset")).to_have_value("eligible")
+    expect(page.locator("#blade-date-bounds")).to_contain_text("anchor 2026-12-10")
+
+    page.go_back()
+    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}?sort=events&interval=monthly")
+    expect(page.locator("#blade-window")).to_have_value("1m")
+    expect(page.locator(".blade-trend-table tbody tr")).to_have_count(2)
+
+    count_before_interval_back = len(requests_seen)
+    page.go_back()
+    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}?sort=events")
+    expect(page.locator("[data-blade-interval='auto']")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".blade-trend-card h3")).to_contain_text("(weekly)")
+    assert len(requests_seen) == count_before_interval_back
+
     page.go_back()
     expect(page).to_have_url(f"{url}/#meta?sort=events&blade_id={ids['rod']}")
     expect(page.locator("#meta-view")).to_be_visible()
     page.go_forward()
-    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}")
+    expect(page).to_have_url(f"{url}/#blade/{ids['rod']}?sort=events")
     expect(page.locator("#blade-details-view")).to_be_visible()
 
 
@@ -635,3 +659,244 @@ def test_blade_details_inspect_catalog_failure_and_retry(blade_details_app, page
     expect(rows.filter(has_text="1-60").locator(".inspection-status")).to_have_text("Owned · 1")
     expect(rows.filter(has_text="Hexa").locator(".inspection-status")).to_have_text("Missing")
     assert page.evaluate("localStorage.getItem('deck-scout-inventory-v1')") == saved_before
+
+
+def test_blade_details_bookmark_fresh_page_reload_and_history(blade_details_app, page):
+    url, ids = blade_details_app
+    storage = "() => localStorage.getItem('deck-scout-inventory-v1')"
+    page.goto(url)
+    import_csv(page, "Item,Type,Qty\nWizard Rod,Blade,1\n1-60,Ratchet,1\nHexa,Bit,1\n")
+    expect(page.locator("#inventory-count")).to_have_text("3 parts")
+    saved_before = page.evaluate(storage)
+
+    # Open a copied non-default Blade Details URL in a fresh page sharing browser storage.
+    bookmark = f"{url}/#blade/{ids['rod']}?dataset=broader&window=all&sort=events&interval=monthly"
+    fresh = page.context.new_page()
+    try:
+        requests_seen = []
+        fresh.on(
+            "request",
+            lambda req: requests_seen.append(req.url) if "/api/meta/blades/" in req.url else None,
+        )
+
+        fresh.goto(bookmark)
+        expect(fresh).to_have_url(bookmark)
+        expect(fresh.locator("#blade-details-title")).to_have_text("Wizard Rod")
+        expect(fresh.locator("#blade-dataset")).to_have_value("broader")
+        expect(fresh.locator("#blade-window")).to_have_value("all")
+        expect(fresh.locator("#blade-dataset-badge")).to_have_text("BROADER X REPORTS")
+        expect(fresh.locator("#blade-date-bounds")).to_contain_text("anchor 2026-12-14")
+        expect(fresh.locator("[data-blade-interval='monthly']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(fresh.locator(".blade-kpi-grid")).to_contain_text("by events")
+        expect(fresh.locator(".blade-trend-card h3")).to_contain_text("(monthly)")
+        expect(fresh.locator(".blade-trend-table tbody tr")).to_have_count(4)
+        assert requests_seen
+        assert all("interval=" not in req for req in requests_seen)
+        assert any(
+            "dataset=broader" in req and "window=all" in req and "sort=events" in req
+            for req in requests_seen
+        )
+
+        # Reload preserves the exact Blade, controls, rank sort, and trend interval.
+        fresh.reload()
+        expect(fresh).to_have_url(bookmark)
+        expect(fresh.locator("#blade-details-title")).to_have_text("Wizard Rod")
+        expect(fresh.locator("#blade-dataset")).to_have_value("broader")
+        expect(fresh.locator("#blade-window")).to_have_value("all")
+        expect(fresh.locator("[data-blade-interval='monthly']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(fresh.locator(".blade-kpi-grid")).to_contain_text("by events")
+        expect(fresh.locator(".blade-trend-card h3")).to_contain_text("(monthly)")
+        assert all("interval=" not in req for req in requests_seen)
+
+        # Interval-only pill changes update the URL without issuing new API requests.
+        count_before = len(requests_seen)
+        fresh.get_by_role("button", name="Weekly").click()
+        weekly_bookmark = (
+            f"{url}/#blade/{ids['rod']}?dataset=broader&window=all&sort=events&interval=weekly"
+        )
+        expect(fresh).to_have_url(weekly_bookmark)
+        expect(fresh.locator(".blade-trend-card h3")).to_contain_text("(weekly)")
+        fresh.get_by_role("button", name="Auto").click()
+        auto_bookmark = f"{url}/#blade/{ids['rod']}?dataset=broader&window=all&sort=events"
+        expect(fresh).to_have_url(auto_bookmark)
+        expect(fresh.locator("[data-blade-interval='auto']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(fresh.locator(".blade-trend-card h3")).to_contain_text("(monthly)")
+        assert len(requests_seen) == count_before
+
+        # History Back/Forward across interval-only steps issues no new API requests.
+        fresh.go_back()
+        expect(fresh).to_have_url(weekly_bookmark)
+        expect(fresh.locator("[data-blade-interval='weekly']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(fresh.locator(".blade-trend-card h3")).to_contain_text("(weekly)")
+        fresh.go_back()
+        expect(fresh).to_have_url(bookmark)
+        expect(fresh.locator("[data-blade-interval='monthly']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(fresh.locator(".blade-trend-card h3")).to_contain_text("(monthly)")
+        assert len(requests_seen) == count_before
+
+        # Navigate to a second Blade with distinct sort & interval, then a plain default Blade URL.
+        glory_url = f"{url}/#blade/{ids['glory']}?sort=first_place_count&interval=weekly"
+        fresh.goto(glory_url)
+        expect(fresh.locator("#blade-details-title")).to_have_text("GloryValkyrie")
+        expect(fresh.locator("#blade-dataset")).to_have_value("eligible")
+        expect(fresh.locator("#blade-window")).to_have_value("1m")
+        expect(fresh.locator("[data-blade-interval='weekly']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(fresh.locator(".blade-kpi-grid")).to_contain_text("by 1st-place reports")
+        expect(fresh.locator(".blade-trend-card h3")).to_contain_text("(weekly)")
+
+        plain_blast_url = f"{url}/#blade/{ids['blast']}"
+        fresh.goto(plain_blast_url)
+        expect(fresh.locator("#blade-details-title")).to_have_text("Blast")
+        expect(fresh.locator("#blade-dataset")).to_have_value("eligible")
+        expect(fresh.locator("#blade-window")).to_have_value("1m")
+        expect(fresh.locator("[data-blade-interval='auto']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(fresh.locator(".blade-kpi-grid")).to_contain_text("by share")
+
+        # Back/Forward across distinct Blades and settings restores each state accurately.
+        fresh.go_back()
+        expect(fresh).to_have_url(glory_url)
+        expect(fresh.locator("#blade-details-title")).to_have_text("GloryValkyrie")
+        expect(fresh.locator(".blade-kpi-grid")).to_contain_text("by 1st-place reports")
+        expect(fresh.locator("[data-blade-interval='weekly']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+
+        fresh.go_back()
+        expect(fresh).to_have_url(bookmark)
+        expect(fresh.locator("#blade-details-title")).to_have_text("Wizard Rod")
+        expect(fresh.locator("#blade-dataset")).to_have_value("broader")
+        expect(fresh.locator("#blade-window")).to_have_value("all")
+        expect(fresh.locator(".blade-kpi-grid")).to_contain_text("by events")
+        expect(fresh.locator("[data-blade-interval='monthly']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+
+        fresh.go_forward()
+        expect(fresh).to_have_url(glory_url)
+        expect(fresh.locator("#blade-details-title")).to_have_text("GloryValkyrie")
+        fresh.go_forward()
+        expect(fresh).to_have_url(plain_blast_url)
+        expect(fresh.locator("#blade-details-title")).to_have_text("Blast")
+
+        # Invalid query parameters safely fall back to defaults.
+        fresh.goto(
+            f"{url}/#blade/{ids['rod']}?dataset=invalid&window=99y&sort=bogus&interval=daily"
+        )
+        expect(fresh.locator("#blade-details-title")).to_have_text("Wizard Rod")
+        expect(fresh.locator("#blade-dataset")).to_have_value("eligible")
+        expect(fresh.locator("#blade-window")).to_have_value("1m")
+        expect(fresh.locator("[data-blade-interval='auto']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(fresh.locator(".blade-kpi-grid")).to_contain_text("by share")
+
+        # Invalid Blade ID with query params stays safe and does not push #blade/null.
+        fresh.goto(f"{url}/#blade/0?dataset=broader&window=all&sort=events&interval=monthly")
+        expect(fresh.locator("#blade-details-status .notice.error")).to_have_text(
+            "Invalid Blade ID."
+        )
+        expect(fresh.locator("#blade-dataset")).to_have_value("broader")
+        expect(fresh.locator("#blade-window")).to_have_value("all")
+        expect(fresh.locator("[data-blade-interval='monthly']")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        fresh.locator("#blade-window").select_option("3m")
+        expect(fresh).to_have_url(
+            f"{url}/#blade/0?dataset=broader&window=all&sort=events&interval=monthly"
+        )
+        expect(fresh.locator("#blade-details-status .notice.error")).to_have_text(
+            "Invalid Blade ID."
+        )
+
+        # Saved inventory remains byte-for-byte identical.
+        assert all("interval=" not in req for req in requests_seen)
+        assert fresh.evaluate(storage) == saved_before
+    finally:
+        fresh.close()
+
+
+def test_blade_details_reuses_inflight_request_across_interval_history(blade_details_app, page):
+    url, ids = blade_details_app
+    storage = "() => localStorage.getItem('deck-scout-inventory-v1')"
+    page.goto(url)
+    import_csv(page, "Item,Type,Qty\nWizard Rod,Blade,1\n1-60,Ratchet,1\nHexa,Bit,1\n")
+    expect(page.locator("#inventory-count")).to_have_text("3 parts")
+    saved_before = page.evaluate(storage)
+
+    pending = []
+    requests_seen = []
+
+    def hold_blade(route):
+        requests_seen.append(route.request.url)
+        pending.append(route)
+
+    page.route(f"**/api/meta/blades/{ids['rod']}*", hold_blade)
+    weekly_url = f"{url}/#blade/{ids['rod']}?interval=weekly"
+    monthly_url = f"{url}/#blade/{ids['rod']}?interval=monthly"
+
+    page.goto(weekly_url)
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+    expect(page.locator("[data-blade-interval='weekly']")).to_have_attribute("aria-pressed", "true")
+    assert len(requests_seen) == 1
+    assert len(pending) == 1
+
+    # Switching interval and stepping Back/Forward while loading reuses the held request.
+    page.get_by_role("button", name="Monthly").click()
+    expect(page).to_have_url(monthly_url)
+    expect(page.locator("[data-blade-interval='monthly']")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+
+    page.go_back()
+    expect(page).to_have_url(weekly_url)
+    expect(page.locator("[data-blade-interval='weekly']")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+
+    page.go_forward()
+    expect(page).to_have_url(monthly_url)
+    expect(page.locator("[data-blade-interval='monthly']")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "true")
+
+    # Wait for two animation frames to prove no extra async request was queued before release.
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    )
+    assert len(requests_seen) == 1
+    assert len(pending) == 1
+    assert "interval=" not in requests_seen[0]
+
+    # Releasing the single held response renders Wizard Rod using the final Monthly interval.
+    held_route = pending.pop()
+    with page.expect_response(lambda res: f"/api/meta/blades/{ids['rod']}" in res.url) as released:
+        held_route.continue_()
+    assert released.value.status == 200
+    released.value.finished()
+
+    expect(page.locator("#blade-details-title")).to_have_text("Wizard Rod")
+    expect(page.locator("#blade-details-body")).to_have_attribute("aria-busy", "false")
+    expect(page.locator("[data-blade-interval='monthly']")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(page.locator(".blade-trend-card h3")).to_contain_text("(monthly)")
+    expect(page.locator(".blade-trend-table tbody tr")).to_have_count(2)
+    assert len(requests_seen) == 1
+    assert "interval=" not in requests_seen[0]
+    assert page.evaluate(storage) == saved_before
+    page.unroute(f"**/api/meta/blades/{ids['rod']}*")
