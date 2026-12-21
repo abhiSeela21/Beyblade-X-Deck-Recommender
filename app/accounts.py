@@ -91,6 +91,12 @@ class InventoryUpdate(BaseModel):
     rows: list[InventoryRow] = Field(max_length=10_000)
 
 
+class QuantityUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    row_version: int = Field(ge=0, lt=2**31 - 1)
+    quantity: int = Field(ge=0, le=99)
+
+
 def local_transport(request: Request):
     loopback = {"127.0.0.1", "localhost", "::1"}
     if request.url.scheme != "https" and (
@@ -150,6 +156,31 @@ def version_rows(rows, previous, version):
         unchanged = prior and row["quantity"] == prior["quantity"]
         row["version"] = prior["version"] if unchanged else version
     return rows
+
+
+def inventory_snapshot(account):
+    return {
+        "username": account.username,
+        "version": account.inventory_version,
+        "rows": account.inventory_rows,
+    }
+
+
+def store_inventory(session, account, rows, version):
+    changed = session.execute(
+        update(LocalAccount)
+        .where(
+            LocalAccount.id == account.id,
+            LocalAccount.inventory_version == account.inventory_version,
+        )
+        .values(inventory_rows=rows, inventory_version=version)
+        .execution_options(synchronize_session=False)
+    )
+    if changed.rowcount != 1:
+        session.rollback()
+        return False
+    session.commit()
+    return True
 
 
 def account_router(session_dependency):
@@ -229,11 +260,7 @@ def account_router(session_dependency):
     @router.get("/inventory")
     def inventory(request: Request, session: Session = db):
         account = session.get(LocalAccount, require_session(request, session).account_id)
-        return {
-            "username": account.username,
-            "version": account.inventory_version,
-            "rows": account.inventory_rows,
-        }
+        return inventory_snapshot(account)
 
     @router.put("/inventory")
     def save_inventory(payload: InventoryUpdate, request: Request, session: Session = db):
@@ -254,17 +281,61 @@ def account_router(session_dependency):
                 part = catalog[item.part_id]
                 row.update(kind=part.kind, name=part.name)
             rows.append(row)
+        # Keep matched removals as zero-quantity rows so a pre-removal edit
+        # cannot treat a previously seen part as a new row.
+        rows.extend(
+            {**row, "quantity": 0}
+            for row in account.inventory_rows
+            if row["part_id"] is not None and row["part_id"] not in catalog
+        )
         version = payload.version + 1
         version_rows(rows, account.inventory_rows, version)
-        changed = session.execute(
-            update(LocalAccount)
-            .where(LocalAccount.id == account.id, LocalAccount.inventory_version == payload.version)
-            .values(inventory_rows=rows, inventory_version=version)
-        )
-        if changed.rowcount != 1:
+        if not store_inventory(session, account, rows, version):
             raise HTTPException(409, "Account inventory changed. Reload it before saving.")
-        session.commit()
         return {"version": version, "rows": rows}
+
+    @router.patch("/inventory/{part_id}")
+    def set_quantity(
+        part_id: int, payload: QuantityUpdate, request: Request, session: Session = db
+    ):
+        account_id = authorize_write(request, session).account_id
+        if not 0 < part_id < 2**31:
+            raise HTTPException(404, "Part not found.")
+        part = session.get(PartRecord, part_id)
+        if part is None:
+            raise HTTPException(404, "Part not found.")
+        for _ in range(5):
+            account = session.get(LocalAccount, account_id)
+            current = next(
+                (row for row in account.inventory_rows if row["part_id"] == part_id), None
+            )
+            current_version = current["version"] if current else 0
+            current_quantity = current["quantity"] if current else 0
+            if current_version != payload.row_version:
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "detail": "This part changed on another device.",
+                        "current_quantity": current_quantity,
+                        "row_version": current_version,
+                        "inventory": inventory_snapshot(account),
+                    },
+                )
+            if current_quantity == payload.quantity:
+                return inventory_snapshot(account)
+            version = account.inventory_version + 1
+            updated = {
+                "part_id": part.id,
+                "kind": part.kind,
+                "name": part.name,
+                "quantity": payload.quantity,
+                "version": version,
+            }
+            rows = [row for row in account.inventory_rows if row["part_id"] != part_id]
+            rows.append(updated)
+            if store_inventory(session, account, rows, version):
+                return {"username": account.username, "version": version, "rows": rows}
+        raise HTTPException(409, "Inventory is busy. Reload it before trying again.")
 
     return router
 

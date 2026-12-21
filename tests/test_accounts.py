@@ -84,3 +84,66 @@ def test_private_inventory_csrf_versions_and_throttle(factory):
     limited = alice.post(URL + "login", headers=HEADERS, json=credentials)
     assert limited.status_code == 429
     assert limited.headers["Retry-After"] == "60"
+
+
+def test_row_edits_and_inventory_replacement_conflicts(factory):
+    with factory.begin() as session:
+        session.add(LocalAccount(username="alice", password_hash=password_hash(PASSWORD)))
+        session.add_all(
+            PartRecord(id=i, kind="blade", name=f"Fixture {i}", normalized_name=f"fixture{i}")
+            for i in (1, 2)
+        )
+    app = create_app(factory)
+    desktop = TestClient(app, base_url=ORIGIN)
+    phone = TestClient(app, base_url=ORIGIN)
+
+    def sign_in(client):
+        result = client.post(
+            URL + "login",
+            headers=HEADERS,
+            json={
+                "username": "alice",
+                "password": PASSWORD,
+            },
+        )
+        return {**HEADERS, "x-csrf-token": result.json()["csrf_token"]}
+
+    desktop_auth, phone_auth = sign_in(desktop), sign_in(phone)
+    row1 = URL + "inventory/1"
+    row2 = URL + "inventory/2"
+    assert (
+        desktop.patch(row1, headers=HEADERS, json={"row_version": 0, "quantity": 2}).status_code
+        == 403
+    )
+    assert (
+        desktop.patch(
+            row1, headers=desktop_auth, json={"row_version": 0, "quantity": 2}
+        ).status_code
+        == 200
+    )
+    assert (
+        phone.patch(row2, headers=phone_auth, json={"row_version": 0, "quantity": 3}).status_code
+        == 200
+    )
+    conflict = phone.patch(row1, headers=phone_auth, json={"row_version": 0, "quantity": 4})
+    assert conflict.status_code == 409
+    assert conflict.json()["current_quantity"] == 2
+    assert conflict.json()["row_version"] == 1
+    assert conflict.json()["inventory"]["version"] == 2
+    bulk = URL + "inventory"
+    assert (
+        desktop.put(bulk, headers=desktop_auth, json={"version": 1, "rows": []}).status_code == 409
+    )
+    result = desktop.put(bulk, headers=desktop_auth, json={"version": 2, "rows": []})
+    assert [(r["quantity"], r["version"]) for r in result.json()["rows"]] == [(0, 3), (0, 3)]
+    assert (
+        phone.patch(row1, headers=phone_auth, json={"row_version": 1, "quantity": 4}).status_code
+        == 409
+    )
+    assert (
+        phone.patch(row1, headers=phone_auth, json={"row_version": 0, "quantity": 4}).status_code
+        == 409
+    )
+    saved = phone.patch(row1, headers=phone_auth, json={"row_version": 3, "quantity": 4})
+    assert saved.json() == desktop.get(bulk).json()
+    assert saved.json()["version"] == 4
