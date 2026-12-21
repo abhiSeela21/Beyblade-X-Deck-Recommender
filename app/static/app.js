@@ -300,6 +300,118 @@ $("apply-backup").addEventListener("click", () => {
   inventoryFeedback("Guest inventory restored from backup.");
 });
 
+let accountSession = null;
+let accountInventory = null;
+let accountDraft = null;
+let accountBusy = false;
+
+async function accountRequest(path, method = "GET", body) {
+  const headers = { "X-Deck-Scout": "account" };
+  if (accountSession) headers["X-CSRF-Token"] = accountSession.csrf_token;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const result = await fetch(`/api/account/${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (result.status === 204) return null;
+  const data = await result.json();
+  if (!result.ok) {
+    if (result.status === 401 && path !== "login") showAccount(null);
+    throw new Error(typeof data.detail === "string" ? data.detail : "Check the account input and try again.");
+  }
+  return data;
+}
+
+function showAccount(login) {
+  accountSession = login?.username ? login : null;
+  accountInventory = null;
+  accountDraft = null;
+  $("account-login").hidden = Boolean(accountSession);
+  $("account-inventory").hidden = !accountSession;
+  $("account-name").textContent = accountSession ? `Signed in as ${accountSession.username}` : "";
+  renderAccountInventory();
+}
+
+function renderAccountInventory() {
+  const rows = accountDraft || accountInventory?.rows || [];
+  const total = rows.reduce((sum, row) => sum + row.quantity, 0);
+  const unresolved = rows.filter((row) => row.part_id === null).length;
+  const label = accountDraft ? "Guest copy preview" : "Saved account inventory";
+  $("account-summary").textContent = accountInventory
+    ? `${label} · ${total} copies · ${unresolved} unresolved rows` : "";
+  const list = $("account-rows");
+  list.replaceChildren();
+  for (const row of rows) {
+    list.append(element("li", "", `${row.name} · ${row.kind} × ${row.quantity}${row.part_id === null ? " (unresolved)" : ""}`));
+  }
+  $("account-save").disabled = !accountDraft;
+  $("account-save").textContent = accountInventory?.version
+    ? "Replace saved account inventory" : "Save inventory to account";
+}
+
+async function loadAccountInventory() {
+  const loaded = await accountRequest("inventory");
+  if (loaded.username !== accountSession?.username) {
+    showAccount(null);
+    throw new Error("The browser account changed. Reopen this section to reload sign-in.");
+  }
+  accountInventory = loaded;
+  accountDraft = null;
+  renderAccountInventory();
+}
+
+async function accountAction(action) {
+  if (accountBusy) return;
+  accountBusy = true;
+  const controls = $("account-controls");
+  controls.disabled = true;
+  $("account-feedback").textContent = "";
+  try { await action(); }
+  catch (error) { $("account-feedback").textContent = error.message; }
+  finally {
+    controls.disabled = false;
+    accountBusy = false;
+  }
+}
+
+$("local-account").addEventListener("toggle", () => {
+  if (!$("local-account").open) return;
+  accountAction(async () => {
+    showAccount(await accountRequest("session"));
+    if (accountSession) await loadAccountInventory();
+  });
+});
+$("account-login").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const password = $("account-password").value;
+  $("account-password").value = "";
+  accountAction(async () => {
+    showAccount(await accountRequest("login", "POST", { username: $("account-username").value, password }));
+    await loadAccountInventory();
+  });
+});
+$("account-reload").addEventListener("click", () => accountAction(loadAccountInventory));
+$("account-logout").addEventListener("click", () => accountAction(async () => {
+  await accountRequest("logout", "POST");
+  showAccount(null);
+}));
+$("account-copy").addEventListener("click", () => accountAction(() => {
+  if (!ready || inventoryLoading || !accountInventory) throw new Error("Wait for the catalog and account inventory to load.");
+  const guest = readInventoryRows(savedRows());
+  const matched = parts.filter((part) => guest.amounts.get(part.id) > 0).map((part) => ({
+    part_id: part.id, kind: part.kind, name: part.name, quantity: guest.amounts.get(part.id),
+  }));
+  const unresolved = guest.unresolved.map(({ kind, name, quantity }) => ({ part_id: null, kind, name, quantity }));
+  accountDraft = matched.concat(unresolved);
+  renderAccountInventory();
+}));
+$("account-save").addEventListener("click", () => accountAction(async () => {
+  if (!accountDraft || !accountInventory) return;
+  accountInventory = await accountRequest("inventory", "PUT", { version: accountInventory.version, rows: accountDraft });
+  accountDraft = null;
+  renderAccountInventory();
+  $("account-feedback").textContent = "Inventory saved to your account.";
+}));
+
 function updateCategoryCounts() {
   const counts = { all: 0, blade: 0, ratchet: 0, bit: 0, cx: 0 };
   for (const part of parts) {

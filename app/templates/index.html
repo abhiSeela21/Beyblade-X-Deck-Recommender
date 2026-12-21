@@ -68,6 +68,32 @@
             <p>These rows are saved with your backup and excluded from lineup generation.</p>
             <ul id="unresolved-list"></ul>
           </details>
+          <details id="local-account">
+            <summary>Local account inventory</summary>
+            <p class="small-note">Save a private inventory here. The Builder still uses your guest inventory.</p>
+            <fieldset id="account-controls" disabled>
+              <legend class="small-note">Account</legend>
+              <form id="account-login">
+                <label for="account-username">Username</label>
+                <input id="account-username" autocomplete="username" maxlength="64" required>
+                <label for="account-password">Password</label>
+                <input id="account-password" type="password" autocomplete="current-password" maxlength="256" required>
+                <button class="button secondary" type="submit">Sign in</button>
+              </form>
+              <div id="account-inventory" hidden>
+                <p id="account-name"></p>
+                <div class="inventory-actions">
+                  <button class="button secondary" id="account-copy" type="button">Review guest copy</button>
+                  <button class="button secondary" id="account-reload" type="button">Reload saved inventory</button>
+                  <button class="button secondary" id="account-logout" type="button">Sign out</button>
+                </div>
+                <p id="account-summary"></p>
+                <ul id="account-rows"></ul>
+                <button class="button secondary" id="account-save" type="button" disabled>Save inventory to account</button>
+              </div>
+            </fieldset>
+            <p id="account-feedback" role="status"></p>
+          </details>
           <p class="small-note">CSV columns: Item, Type, Qty. Saved in this browser.</p>
           <p id="inventory-feedback" class="notice" role="status" hidden></p>
           <div class="catalog-filters"><input id="part-search" type="search" placeholder="Search parts…" aria-label="Search parts"><label><input id="owned-only" type="checkbox"> Owned only</label></div>

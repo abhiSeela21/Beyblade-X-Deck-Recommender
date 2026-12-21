@@ -17,7 +17,9 @@ def test_collection_results_and_evidence_fit_viewport(page, browser_app, invento
     expect(page.locator("#eligible-count")).to_have_text("1")
     assert_no_overflow(page)
     import_csv(page, inventory_csv)
-    controls = page.locator(".quantity button, .quantity input, .inventory-actions button")
+    controls = page.locator(".quantity button, .quantity input, .inventory-actions button").filter(
+        visible=True
+    )
     assert controls.evaluate_all(
         "nodes => nodes.every(n => {const r = n.getBoundingClientRect();"
         " return r.width >= 36 && r.height >= 44;})"

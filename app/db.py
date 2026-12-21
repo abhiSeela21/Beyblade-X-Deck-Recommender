@@ -125,6 +125,23 @@ class RecommendationRecord(Base):
     output: Mapped[dict] = mapped_column(JSON)
 
 
+class LocalAccount(Base):
+    __tablename__ = "local_accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    inventory_version: Mapped[int] = mapped_column(default=0)
+    inventory_rows: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class LocalSession(Base):
+    __tablename__ = "local_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("local_accounts.id", ondelete="CASCADE"))
+    csrf_token: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 def make_session_factory(url: str | None = None):
     engine = create_engine(url or database_url(), pool_pre_ping=True)
     return sessionmaker(engine, expire_on_commit=False)

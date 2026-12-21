@@ -11,7 +11,8 @@ import uvicorn
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.db import Base
+from app.accounts import password_hash
+from app.db import Base, LocalAccount
 from app.domain.inventory import read_inventory
 from app.imports.snapshot import import_snapshot
 from app.main import SAMPLE, create_app
@@ -41,6 +42,12 @@ def browser_app(tmp_path, snapshot, request):
     factory = sessionmaker(engine, expire_on_commit=False)
     with factory.begin() as session:
         import_inventory(session, read_inventory(SAMPLE.read_text()))
+        if getattr(request, "param", "") == "accounts":
+            session.add(
+                LocalAccount(
+                    username="browser-owner", password_hash=password_hash("fixture password")
+                )
+            )
     for part in snapshot["parts"]:
         part.setdefault("raw", {}).update({"Name": part["name"], "Lifecycle": "available"})
     template = snapshot["events"][0]["observations"][0]

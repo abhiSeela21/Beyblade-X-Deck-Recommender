@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.accounts import account_router
 from app.blade_details_repository import blade_details
 from app.combo_repository import combo_statistics, explorer_parts
 from app.db import Event, ImportRun, RecommendationRecord, make_session_factory
@@ -81,6 +82,14 @@ def create_app(factory=None) -> FastAPI:
             yield session
 
     DbSession = Annotated[Session, Depends(session_dependency)]
+    app.include_router(account_router(session_dependency))
+
+    @app.middleware("http")
+    async def private_account_responses(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/account/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request: Request, exc: SQLAlchemyError):
