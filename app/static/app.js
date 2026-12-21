@@ -5,6 +5,8 @@ const draftRules = JSON.parse(document.getElementById("draft-rules-config").text
 const storageKey = "deck-scout-inventory-v1";
 let parts = [];
 let quantities = new Map();
+let unresolvedRows = [];
+let pendingBackup = null;
 let toastTimer;
 let working = false;
 let eligibleEvents = 0;
@@ -171,28 +173,132 @@ function inventoryFeedback(message, error = false) {
 function setInventoryLoading(value) {
   inventoryLoading = value;
   for (const id of ["load-sample", "import-csv", "clear-inventory"]) $(id).disabled = value;
+  $("import-backup").disabled = value || !ready;
   $("build-button").disabled = value || working || !ready;
 }
 
+function savedRows() {
+  return JSON.parse(localStorage.getItem(storageKey) || "[]");
+}
+
+function writeInventory(amounts, unresolved) {
+  const rows = parts.filter((part) => amounts.has(part.id)).map((part) => ({
+    kind: part.kind, name: part.name, quantity: amounts.get(part.id),
+  }));
+  localStorage.setItem(storageKey, JSON.stringify(rows.concat(unresolved)));
+}
+
 function saveInventory() {
-  try {
-    const stored = parts.map((part) => ({
-      kind: part.kind, name: part.name, quantity: quantities.get(part.id) || 0,
-    }));
-    localStorage.setItem(storageKey, JSON.stringify(stored));
-  } catch { toast("Browser storage is unavailable. Keep this tab open to retain your quantities."); }
+  try { writeInventory(quantities, unresolvedRows); }
+  catch { toast("Browser storage is unavailable. Keep this tab open to retain your quantities."); }
+}
+
+function readInventoryRows(rows) {
+  if (!Array.isArray(rows)) throw new Error("The backup must contain inventory rows.");
+  const amounts = new Map();
+  const unresolved = [];
+  const candidates = new Map();
+  for (const part of parts) {
+    const key = identity(part);
+    if (!candidates.has(key)) candidates.set(key, []);
+    candidates.get(key).push(part);
+  }
+  const matched = new Map();
+  for (const row of rows) {
+    if (!row || typeof row.kind !== "string" || !row.kind.trim() ||
+        typeof row.name !== "string" || !row.name.trim() ||
+        !Number.isInteger(row.quantity) || row.quantity < 0 || row.quantity > 99) {
+      throw new Error("Each inventory row needs a kind, a name and a whole quantity from 0 to 99.");
+    }
+    const possible = candidates.get(identity(row)) || [];
+    const exact = possible.filter((part) => part.name === row.name);
+    const matches = exact.length ? exact : normalize(row.name) ? possible : [];
+    if (row.unresolved || matches.length !== 1) {
+      unresolved.push(row);
+      continue;
+    }
+    const id = matches[0].id;
+    if (!matched.has(id)) matched.set(id, []);
+    matched.get(id).push(row);
+  }
+  for (const [id, entries] of matched) {
+    if (entries.length === 1) amounts.set(id, entries[0].quantity);
+    else for (const entry of entries) unresolved.push(entry);
+  }
+  return { amounts, unresolved: unresolved.map(({ kind, name, quantity }) => ({ kind, name, quantity, unresolved: true })) };
+}
+
+function renderUnresolvedRows(list, rows) {
+  list.replaceChildren();
+  for (const row of rows) list.append(element("li", "", `${row.name} · ${row.kind} × ${row.quantity}`));
+}
+
+function showInventoryRows(inventory) {
+  quantities = inventory.amounts;
+  unresolvedRows = inventory.unresolved;
+  $("unresolved-inventory").hidden = !unresolvedRows.length;
+  $("unresolved-count").textContent = `Unresolved rows (${unresolvedRows.length})`;
+  renderUnresolvedRows($("unresolved-list"), unresolvedRows);
 }
 
 function restoreInventory() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(storageKey) || "[]");
-    const byName = new Map(stored.map((row) => [identity(row), row.quantity]));
-    for (const part of parts) {
-      const amount = byName.get(identity(part));
-      if (Number.isInteger(amount) && amount >= 0 && amount <= 99) quantities.set(part.id, amount);
-    }
-  } catch { toast("The saved inventory could not be read. Load a sample or import your CSV."); }
+  try { showInventoryRows(readInventoryRows(savedRows())); }
+  catch { toast("The saved inventory could not be read. Load a sample or import your CSV."); }
 }
+
+$("export-backup").addEventListener("click", () => {
+  try {
+    const backup = { format: "deck-scout-guest-inventory", version: 1, rows: savedRows() };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "deck-scout-inventory.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch { inventoryFeedback("Could not read the saved inventory for export.", true); }
+});
+
+$("import-backup").addEventListener("click", () => $("backup-file").click());
+$("backup-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file || !ready || inventoryLoading) return;
+  setInventoryLoading(true);
+  try {
+    const backup = JSON.parse(await file.text());
+    if (backup?.format !== "deck-scout-guest-inventory" || backup.version !== 1) {
+      throw new Error("Choose a Deck Scout version 1 inventory backup.");
+    }
+    const inventory = readInventoryRows(backup.rows);
+    const owned = [...inventory.amounts.values()].filter((quantity) => quantity > 0);
+    const copies = backup.rows.reduce((total, row) => total + row.quantity, 0);
+    $("backup-summary").textContent = `${copies} total copies · ${owned.length} matched owned parts · ${inventory.unresolved.length} unresolved rows`;
+    $("backup-unresolved").hidden = !inventory.unresolved.length;
+    $("backup-unresolved").open = false;
+    renderUnresolvedRows($("backup-unresolved-list"), inventory.unresolved);
+    pendingBackup = inventory;
+    $("backup-review").showModal();
+  } catch (error) { inventoryFeedback(error.message, true); }
+  finally {
+    event.target.value = "";
+    setInventoryLoading(false);
+  }
+});
+$("cancel-backup").addEventListener("click", () => $("backup-review").close());
+$("backup-review").addEventListener("close", () => { pendingBackup = null; });
+$("apply-backup").addEventListener("click", () => {
+  if (!pendingBackup) return;
+  try { writeInventory(pendingBackup.amounts, pendingBackup.unresolved); }
+  catch {
+    $("backup-review").close();
+    inventoryFeedback("Could not save this backup in browser storage. Your previous inventory is still active.", true);
+    return;
+  }
+  showInventoryRows(pendingBackup);
+  $("backup-review").close();
+  renderCatalog();
+  invalidateResults();
+  inventoryFeedback("Guest inventory restored from backup.");
+});
 
 function updateCategoryCounts() {
   const counts = { all: 0, blade: 0, ratchet: 0, bit: 0, cx: 0 };
@@ -531,7 +637,7 @@ $("load-sample").addEventListener("click", async () => {
 });
 
 $("clear-inventory").addEventListener("click", () => {
-  quantities.clear();
+  showInventoryRows({ amounts: new Map(), unresolved: [] });
   $("owned-only").checked = false;
   renderCatalog();
   saveInventory();

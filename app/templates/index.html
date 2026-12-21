@@ -43,7 +43,31 @@
         <div class="panel-heading"><div><p class="step-label">01 / COLLECTION</p><h2 id="collection-title">Your inventory</h2></div><span id="inventory-count" class="count-badge" role="status">0 parts</span></div>
         <div id="inventory-editing">
           <p class="section-copy">Set quantities for the parts you own. Build three complete Beys, including integrated and CX components. Basic lock chips may repeat when you own enough copies.</p>
-          <div class="inventory-actions"><button type="button" id="load-sample" class="button secondary">Load sample</button><button type="button" id="import-csv" class="button secondary">Import CSV <span aria-hidden="true">↑</span></button><button type="button" id="clear-inventory" class="text-button">Clear</button><input id="csv-file" type="file" accept=".csv,text/csv" hidden></div>
+          <div class="inventory-actions">
+            <button type="button" id="load-sample" class="button secondary">Load sample</button>
+            <button type="button" id="import-csv" class="button secondary">Import CSV <span aria-hidden="true">↑</span></button>
+            <button type="button" id="export-backup" class="button secondary">Export backup</button>
+            <button type="button" id="import-backup" class="button secondary">Import backup</button>
+            <button type="button" id="clear-inventory" class="text-button">Clear</button>
+            <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
+            <input id="backup-file" type="file" accept=".json,application/json" hidden>
+          </div>
+          <dialog id="backup-review" aria-labelledby="backup-heading">
+            <h2 id="backup-heading">Review inventory backup</h2>
+            <p id="backup-summary"></p>
+            <details id="backup-unresolved" hidden>
+              <summary>Review unresolved rows</summary>
+              <ul id="backup-unresolved-list"></ul>
+            </details>
+            <p>Replace the guest inventory saved in this browser?</p>
+            <button type="button" id="cancel-backup" class="button secondary" autofocus>Cancel</button>
+            <button type="button" id="apply-backup" class="button secondary">Replace inventory</button>
+          </dialog>
+          <details id="unresolved-inventory" hidden>
+            <summary id="unresolved-count"></summary>
+            <p>These rows are saved with your backup and excluded from lineup generation.</p>
+            <ul id="unresolved-list"></ul>
+          </details>
           <p class="small-note">CSV columns: Item, Type, Qty. Saved in this browser.</p>
           <p id="inventory-feedback" class="notice" role="status" hidden></p>
           <div class="catalog-filters"><input id="part-search" type="search" placeholder="Search parts…" aria-label="Search parts"><label><input id="owned-only" type="checkbox"> Owned only</label></div>
