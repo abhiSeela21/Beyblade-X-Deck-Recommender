@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.db import LocalAccount, LocalSession, PartRecord, utcnow
+from app.domain.inventory import read_inventory
+from app.repository import resolve_part
 
 COOKIE = "__Host-deck-scout"
 SESSION_AGE = timedelta(days=7)
@@ -95,6 +97,11 @@ class QuantityUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     row_version: int = Field(ge=0, lt=2**31 - 1)
     quantity: int = Field(ge=0, le=99)
+
+
+class InventoryCsv(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    csv_text: str = Field(max_length=100_000)
 
 
 def local_transport(request: Request):
@@ -261,6 +268,33 @@ def account_router(session_dependency):
     def inventory(request: Request, session: Session = db):
         account = session.get(LocalAccount, require_session(request, session).account_id)
         return inventory_snapshot(account)
+
+    @router.post("/inventory/csv-preview")
+    def preview_csv(payload: InventoryCsv, request: Request, session: Session = db):
+        authorize_write(request, session)
+        try:
+            items = read_inventory(payload.csv_text)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        matches = []
+        for item in items:
+            try:
+                part = resolve_part(session, item.kind, item.name)
+            except ValueError:
+                part = None
+            matches.append(part.id if part is not None else None)
+        counts = Counter(matches)
+        return {
+            "rows": [
+                {
+                    "part_id": match if counts[match] == 1 else None,
+                    "kind": item.kind,
+                    "name": item.name,
+                    "quantity": item.quantity,
+                }
+                for item, match in zip(items, matches, strict=True)
+            ]
+        }
 
     @router.put("/inventory")
     def save_inventory(payload: InventoryUpdate, request: Request, session: Session = db):

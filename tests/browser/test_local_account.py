@@ -42,3 +42,50 @@ def test_copy_guest_inventory_into_private_account(page, browser_app):
     expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
     expect(page.locator("#account-rows")).to_be_empty()
     assert page.evaluate("JSON.parse(localStorage.getItem('deck-scout-inventory-v1'))") == rows
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("browser_app", ["accounts"], indirect=True)
+def test_two_device_sync_conflict_and_unconfirmed_save(page, browser, browser_app):
+    def sign_in(device):
+        device.goto(browser_app)
+        device.get_by_text("Local account inventory", exact=True).click()
+        device.get_by_label("Username", exact=True).fill("browser-owner")
+        device.get_by_label("Password", exact=True).fill("fixture password")
+        device.get_by_role("button", name="Sign in", exact=True).click()
+        expect(device.locator("#account-sync-status")).to_have_text(
+            "Account inventory is up to date."
+        )
+
+    sign_in(page)
+    other_context = browser.new_context()
+    try:
+        phone = other_context.new_page()
+        sign_in(phone)
+        page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+        expect(page.locator("#account-sync-status")).to_have_text("Saved to your account.")
+        phone.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+        expect(phone.locator("#account-conflict-summary")).to_contain_text(
+            "saved quantity 1 · your quantity 1"
+        )
+        phone.get_by_role("button", name="Keep saved value").click()
+        expect(phone.get_by_role("spinbutton", name="Test blade 1 quantity")).to_have_value("1")
+
+        def lose_response(route):
+            assert route.fetch().ok
+            route.abort()
+
+        route_pattern = "**/api/account/inventory/*"
+        phone.route(route_pattern, lose_response, times=1)
+        phone.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+        expect(phone.locator("#account-sync-status")).to_contain_text("Save unconfirmed")
+        phone.get_by_role("button", name="Check pending edit").click()
+        expect(phone.locator("#account-sync-status")).to_have_text(
+            "Quantity confirmed on your account."
+        )
+        expect(phone.get_by_role("spinbutton", name="Test blade 1 quantity")).to_have_value("2")
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(page.get_by_role("spinbutton", name="Test blade 1 quantity")).to_have_value("2")
+        assert page.evaluate("localStorage.getItem('deck-scout-inventory-v1')") is None
+    finally:
+        other_context.close()

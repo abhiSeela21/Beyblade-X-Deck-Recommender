@@ -52,6 +52,16 @@
             <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
             <input id="backup-file" type="file" accept=".json,application/json" hidden>
           </div>
+          <div id="account-sync" hidden>
+            <p id="account-sync-status" role="status"></p>
+            <button class="button secondary" id="account-retry" type="button" hidden>Check pending edit</button>
+          </div>
+          <dialog id="account-conflict" aria-labelledby="account-conflict-title">
+            <h2 id="account-conflict-title">Part changed on another device</h2>
+            <p id="account-conflict-summary"></p>
+            <button class="button secondary" id="account-keep-server" type="button" autofocus>Keep saved value</button>
+            <button class="button secondary" id="account-keep-mine" type="button">Save my value</button>
+          </dialog>
           <dialog id="backup-review" aria-labelledby="backup-heading">
             <h2 id="backup-heading">Review inventory backup</h2>
             <p id="backup-summary"></p>
@@ -70,7 +80,7 @@
           </details>
           <details id="local-account">
             <summary>Local account inventory</summary>
-            <p class="small-note">Save a private inventory here. The Builder still uses your guest inventory.</p>
+            <p class="small-note">Sign in to use your saved account inventory in the Builder.</p>
             <fieldset id="account-controls" disabled>
               <legend class="small-note">Account</legend>
               <form id="account-login">

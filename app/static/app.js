@@ -174,7 +174,12 @@ function setInventoryLoading(value) {
   inventoryLoading = value;
   for (const id of ["load-sample", "import-csv", "clear-inventory"]) $(id).disabled = value;
   $("import-backup").disabled = value || !ready;
-  $("build-button").disabled = value || working || !ready;
+  updateBuildAvailability();
+}
+
+function updateBuildAvailability() {
+  $("build-button").disabled = inventoryLoading || working || !ready
+    || Boolean(accountSession && (!accountInventory || accountBusy || pendingEdit));
 }
 
 function savedRows() {
@@ -304,6 +309,13 @@ let accountSession = null;
 let accountInventory = null;
 let accountDraft = null;
 let accountBusy = false;
+let pendingEdit = null;
+
+function syncStatus(message) {
+  $("account-sync-status").textContent = message;
+  $("account-retry").hidden = !pendingEdit || $("account-conflict").open;
+  updateBuildAvailability();
+}
 
 async function accountRequest(path, method = "GET", body) {
   const headers = { "X-Deck-Scout": "account" };
@@ -316,26 +328,43 @@ async function accountRequest(path, method = "GET", body) {
   const data = await result.json();
   if (!result.ok) {
     if (result.status === 401 && path !== "login") showAccount(null);
-    throw new Error(typeof data.detail === "string" ? data.detail : "Check the account input and try again.");
+    const error = new Error(typeof data.detail === "string" ? data.detail : "Check the account input and try again.");
+    error.status = result.status;
+    error.data = data;
+    throw error;
   }
   return data;
 }
 
 function showAccount(login) {
+  const wasSignedIn = Boolean(accountSession);
   accountSession = login?.username ? login : null;
   accountInventory = null;
   accountDraft = null;
+  pendingEdit = null;
   $("account-login").hidden = Boolean(accountSession);
   $("account-inventory").hidden = !accountSession;
   $("account-name").textContent = accountSession ? `Signed in as ${accountSession.username}` : "";
+  $("account-sync").hidden = !accountSession;
+  for (const id of ["load-sample", "export-backup", "import-backup"]) {
+    $(id).hidden = Boolean(accountSession);
+  }
+  if (wasSignedIn || accountSession) {
+    if (accountSession) showInventoryRows({ amounts: new Map(), unresolved: [] });
+    else restoreInventory();
+    renderCatalog();
+    invalidateResults();
+  }
   renderAccountInventory();
+  syncStatus(accountSession ? "Loading account inventory…" : "");
 }
 
 function renderAccountInventory() {
-  const rows = accountDraft || accountInventory?.rows || [];
+  const rows = (accountDraft?.rows || accountInventory?.rows || [])
+    .filter((row) => row.quantity > 0 || row.part_id === null);
   const total = rows.reduce((sum, row) => sum + row.quantity, 0);
   const unresolved = rows.filter((row) => row.part_id === null).length;
-  const label = accountDraft ? "Guest copy preview" : "Saved account inventory";
+  const label = accountDraft?.label || "Saved account inventory";
   $("account-summary").textContent = accountInventory
     ? `${label} · ${total} copies · ${unresolved} unresolved rows` : "";
   const list = $("account-rows");
@@ -350,13 +379,32 @@ function renderAccountInventory() {
 
 async function loadAccountInventory() {
   const loaded = await accountRequest("inventory");
+  applyAccountInventory(loaded);
+  syncStatus("Account inventory is up to date.");
+}
+
+function applyAccountInventory(loaded, keepDraft = false) {
   if (loaded.username !== accountSession?.username) {
     showAccount(null);
-    throw new Error("The browser account changed. Reopen this section to reload sign-in.");
+    throw new Error("The browser account changed. Reload the page to continue.");
   }
+  const firstLoad = !accountInventory;
+  const changed = firstLoad || accountInventory.version !== loaded.version;
   accountInventory = loaded;
-  accountDraft = null;
+  if (!keepDraft) accountDraft = null;
   renderAccountInventory();
+  if (!changed) return;
+  const known = new Set(parts.map((part) => part.id));
+  const amounts = new Map();
+  const unresolved = [];
+  for (const row of loaded.rows) {
+    if (known.has(row.part_id)) amounts.set(row.part_id, row.quantity);
+    else if (row.quantity > 0 || row.part_id === null) unresolved.push(row);
+  }
+  if (firstLoad) $("owned-only").checked = [...amounts.values()].some((quantity) => quantity > 0);
+  showInventoryRows({ amounts, unresolved });
+  invalidateResults();
+  renderCatalog();
 }
 
 async function accountAction(action) {
@@ -365,23 +413,19 @@ async function accountAction(action) {
   const controls = $("account-controls");
   controls.disabled = true;
   $("account-feedback").textContent = "";
+  updateBuildAvailability();
   try { await action(); }
   catch (error) { $("account-feedback").textContent = error.message; }
   finally {
     controls.disabled = false;
     accountBusy = false;
+    updateBuildAvailability();
   }
 }
 
-$("local-account").addEventListener("toggle", () => {
-  if (!$("local-account").open) return;
-  accountAction(async () => {
-    showAccount(await accountRequest("session"));
-    if (accountSession) await loadAccountInventory();
-  });
-});
 $("account-login").addEventListener("submit", (event) => {
   event.preventDefault();
+  if (accountBusy) return;
   const password = $("account-password").value;
   $("account-password").value = "";
   accountAction(async () => {
@@ -389,7 +433,10 @@ $("account-login").addEventListener("submit", (event) => {
     await loadAccountInventory();
   });
 });
-$("account-reload").addEventListener("click", () => accountAction(loadAccountInventory));
+$("account-reload").addEventListener("click", () => accountAction(async () => {
+  if (pendingEdit) await checkPendingEdit();
+  else await loadAccountInventory();
+}));
 $("account-logout").addEventListener("click", () => accountAction(async () => {
   await accountRequest("logout", "POST");
   showAccount(null);
@@ -401,16 +448,108 @@ $("account-copy").addEventListener("click", () => accountAction(() => {
     part_id: part.id, kind: part.kind, name: part.name, quantity: guest.amounts.get(part.id),
   }));
   const unresolved = guest.unresolved.map(({ kind, name, quantity }) => ({ part_id: null, kind, name, quantity }));
-  accountDraft = matched.concat(unresolved);
+  accountDraft = { rows: matched.concat(unresolved), version: accountInventory.version, label: "Guest copy preview" };
   renderAccountInventory();
 }));
 $("account-save").addEventListener("click", () => accountAction(async () => {
-  if (!accountDraft || !accountInventory) return;
-  accountInventory = await accountRequest("inventory", "PUT", { version: accountInventory.version, rows: accountDraft });
-  accountDraft = null;
-  renderAccountInventory();
+  if (!accountDraft || !accountInventory || pendingEdit) return;
+  await replaceAccountInventory(accountDraft.rows, accountDraft.version);
   $("account-feedback").textContent = "Inventory saved to your account.";
 }));
+
+async function replaceAccountInventory(rows, version) {
+  try {
+    const saved = await accountRequest("inventory", "PUT", { version, rows });
+    applyAccountInventory({ ...saved, username: accountSession.username });
+    syncStatus("Saved to your account.");
+  } catch (error) {
+    if (error.status === 409) {
+      await loadAccountInventory();
+      syncStatus("Another device changed the inventory. Review the current inventory before replacing it.");
+    } else if (!error.status || error.status >= 500) {
+      syncStatus("Replacement unconfirmed. Reload saved inventory before trying again.");
+    }
+    throw error;
+  }
+}
+
+function showQuantityConflict(rowVersion, quantity) {
+  pendingEdit.rowVersion = rowVersion;
+  $("account-conflict-summary").textContent =
+    `${pendingEdit.part.name} · saved quantity ${quantity} · your quantity ${pendingEdit.quantity}`;
+  $("account-conflict").showModal();
+  syncStatus("Choose which quantity to keep.");
+}
+
+async function sendPendingEdit() {
+  const edit = pendingEdit;
+  syncStatus("Saving quantity…");
+  try {
+    const saved = await accountRequest(`inventory/${edit.part.id}`, "PATCH", {
+      row_version: edit.rowVersion, quantity: edit.quantity,
+    });
+    applyAccountInventory(saved, true);
+    pendingEdit = null;
+    syncStatus("Saved to your account.");
+  } catch (error) {
+    if (error.status === 409 && error.data.inventory && pendingEdit) {
+      applyAccountInventory(error.data.inventory, true);
+      showQuantityConflict(error.data.row_version, error.data.current_quantity);
+    } else if ((!error.status || error.status >= 500 || error.status === 409) && pendingEdit) {
+      syncStatus("Save unconfirmed. Check the pending edit when connected.");
+    } else {
+      pendingEdit = null;
+      syncStatus(error.message);
+    }
+  }
+}
+
+async function checkPendingEdit() {
+  if (!pendingEdit) return;
+  try {
+    applyAccountInventory(await accountRequest("inventory"), true);
+    const row = accountInventory.rows.find((entry) => entry.part_id === pendingEdit.part.id);
+    if ((row?.quantity || 0) === pendingEdit.quantity) {
+      pendingEdit = null;
+      syncStatus("Quantity confirmed on your account.");
+    } else if ((row?.version || 0) !== pendingEdit.rowVersion) {
+      showQuantityConflict(row?.version || 0, row?.quantity || 0);
+    } else await sendPendingEdit();
+  } catch (error) {
+    syncStatus(pendingEdit ? "Save unconfirmed. Check the pending edit when connected." : error.message);
+  }
+}
+
+$("account-retry").addEventListener("click", () => accountAction(checkPendingEdit));
+$("account-keep-mine").addEventListener("click", () => {
+  $("account-conflict").close();
+  accountAction(sendPendingEdit);
+});
+function keepSavedQuantity() {
+  pendingEdit = null;
+  syncStatus("Kept the saved quantity.");
+}
+$("account-keep-server").addEventListener("click", () => {
+  $("account-conflict").close();
+  keepSavedQuantity();
+});
+$("account-conflict").addEventListener("cancel", keepSavedQuantity);
+
+function refreshAccountOnReturn() {
+  if (!accountSession || !ready || accountDraft || $("account-conflict").open) return;
+  accountAction(async () => {
+    if (pendingEdit) await checkPendingEdit();
+    else {
+      try { await loadAccountInventory(); }
+      catch (error) { syncStatus(error.message); }
+    }
+  });
+}
+window.addEventListener("focus", refreshAccountOnReturn);
+window.addEventListener("online", refreshAccountOnReturn);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshAccountOnReturn();
+});
 
 function updateCategoryCounts() {
   const counts = { all: 0, blade: 0, ratchet: 0, bit: 0, cx: 0 };
@@ -545,6 +684,15 @@ function renderCatalog() {
       plus.disabled = amount === 99;
       const update = (next) => {
         const value = Math.max(0, Math.min(99, Math.floor(Number(next) || 0)));
+        if (accountSession) {
+          input.value = String(amount);
+          if (accountBusy || !accountInventory || pendingEdit) return;
+          const current = accountInventory.rows.find((entry) => entry.part_id === part.id);
+          if (value === amount) return;
+          pendingEdit = { part, quantity: value, rowVersion: current?.version || 0 };
+          accountAction(sendPendingEdit);
+          return;
+        }
         input.value = String(value);
         quantities.set(part.id, value);
         minus.disabled = value === 0;
@@ -749,6 +897,17 @@ $("load-sample").addEventListener("click", async () => {
 });
 
 $("clear-inventory").addEventListener("click", () => {
+  if (accountSession) {
+    if (accountBusy || !accountInventory || pendingEdit) return;
+    const version = accountInventory.version;
+    if (window.confirm("Clear the saved inventory on this account, including unresolved rows?")) {
+      accountAction(async () => {
+        try { await replaceAccountInventory([], version); }
+        catch (error) { inventoryFeedback(error.message, true); }
+      });
+    }
+    return;
+  }
   showInventoryRows({ amounts: new Map(), unresolved: [] });
   $("owned-only").checked = false;
   renderCatalog();
@@ -761,6 +920,19 @@ $("import-csv").addEventListener("click", () => $("csv-file").click());
 $("csv-file").addEventListener("change", async (event) => {
   const file = event.target.files[0];
   if (!file || inventoryLoading) return;
+  if (accountSession) {
+    event.target.value = "";
+    if (!accountInventory || accountBusy || pendingEdit) return;
+    const version = accountInventory.version;
+    $("local-account").open = true;
+    await accountAction(async () => {
+      if (file.size > 100_000) throw new Error("Inventory CSV must be smaller than 100 KB.");
+      const preview = await accountRequest("inventory/csv-preview", "POST", { csv_text: await file.text() });
+      accountDraft = { rows: preview.rows, version, label: "CSV replacement preview" };
+      renderAccountInventory();
+    });
+    return;
+  }
   setInventoryLoading(true);
   try {
     if (file.size > 100_000) throw new Error("Inventory CSV must be smaller than 100 KB.");
@@ -785,7 +957,7 @@ $("csv-file").addEventListener("change", async (event) => {
 
 $("build-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (working || inventoryLoading || !ready) return;
+  if ($("build-button").disabled) return;
   working = true;
   const revision = inventoryRevision;
   $("build-button").disabled = true;
@@ -794,14 +966,17 @@ $("build-form").addEventListener("submit", async (event) => {
   $("build-button").textContent = eligibleEvents ? "Ranking lineups…" : "Building previews…";
   try {
     const preview = $("preview-consent").checked;
-    const data = await api("/recommendations", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        inventory: [...quantities].filter(([, quantity]) => quantity > 0)
-          .map(([part_id, quantity]) => ({ part_id, quantity })),
-        ruleset: preview ? draftRules.id : rules.id, allow_provisional: preview,
-      }),
-    });
+    const request = {
+      inventory: [...quantities].filter(([, quantity]) => quantity > 0)
+        .map(([part_id, quantity]) => ({ part_id, quantity })),
+      ruleset: preview ? draftRules.id : rules.id, allow_provisional: preview,
+    };
+    const data = accountSession
+      ? await accountRequest("recommendations", "POST", request)
+      : await api("/recommendations", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      });
     eligibleEvents = data.evidence?.eligible_events ?? eligibleEvents;
     if (revision !== inventoryRevision) {
       $("result-message").replaceChildren(element("p", "notice", "Inventory or rule profile changed while building. Run the builder again for current results."));
@@ -817,7 +992,7 @@ $("build-form").addEventListener("submit", async (event) => {
   finally {
     working = false;
     $("results").setAttribute("aria-busy", "false");
-    $("build-button").disabled = inventoryLoading || !ready;
+    updateBuildAvailability();
     resetBuildButton();
   }
 });
@@ -830,7 +1005,11 @@ async function initialize() {
   try {
     const data = await api("/parts");
     parts = data.parts;
-    restoreInventory();
+    if (accountInventory) {
+      const existing = accountInventory;
+      accountInventory = null;
+      applyAccountInventory(existing, true);
+    } else if (!accountSession) restoreInventory();
     if (!inspectedBuild) {
       $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
     }
@@ -838,7 +1017,12 @@ async function initialize() {
     await refreshCoverage();
     ready = true;
     $("connection-status").hidden = true;
-    $("build-button").disabled = working || inventoryLoading;
+    if (!accountSession) {
+      await accountAction(async () => {
+        showAccount(await accountRequest("session"));
+        if (accountSession) await loadAccountInventory();
+      });
+    }
   } catch (error) {
     if (!parts.length && !inspectedBuild) {
       $("catalog").replaceChildren(element("p", "notice", "Catalog unavailable. Retry the connection above."));

@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.accounts import account_router
+from app.accounts import account_router, authorize_write
 from app.blade_details_repository import blade_details
 from app.combo_repository import combo_statistics, explorer_parts
 from app.db import Event, ImportRun, RecommendationRecord, make_session_factory
@@ -238,6 +238,18 @@ def create_app(factory=None) -> FastAPI:
 
     @app.post("/recommendations")
     def recommendations(payload: AppRecommendationRequest, session: DbSession):
+        return build_recommendations(payload, session, persist=True)
+
+    @app.post("/api/account/recommendations", include_in_schema=False)
+    def account_recommendations(
+        payload: AppRecommendationRequest, request: Request, session: DbSession
+    ):
+        authorize_write(request, session)
+        return build_recommendations(payload, session, persist=False)
+
+    def build_recommendations(
+        payload: AppRecommendationRequest, session: Session, *, persist: bool
+    ):
         all_parts, quantities = inventory_input(payload, session)
         rules = RULESETS.get(payload.ruleset)
         if rules is None:
@@ -262,15 +274,16 @@ def create_app(factory=None) -> FastAPI:
             "scope": "X reports with a source-confirmed 3on3 stage matching the observation flags",
         }
         result["scoring_version"] = "reported-coverage-then-distinct-events-v1"
-        result["recommendation_id"] = str(uuid.uuid4())
-        session.add(
-            RecommendationRecord(
-                id=result["recommendation_id"],
-                inputs=payload.model_dump(),
-                output=result,
+        if persist:
+            result["recommendation_id"] = str(uuid.uuid4())
+            session.add(
+                RecommendationRecord(
+                    id=result["recommendation_id"],
+                    inputs=payload.model_dump(),
+                    output=result,
+                )
             )
-        )
-        session.commit()
+            session.commit()
         return result
 
     @app.get("/recommendations/{recommendation_id}")

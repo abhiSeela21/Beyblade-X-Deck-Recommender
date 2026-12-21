@@ -1,7 +1,8 @@
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 
 from app.accounts import COOKIE, password_hash
-from app.db import LocalAccount, PartRecord
+from app.db import LocalAccount, PartRecord, RecommendationRecord
 from app.main import create_app
 
 ORIGIN = "https://testserver"
@@ -36,6 +37,19 @@ def test_private_inventory_csrf_versions_and_throttle(factory):
     assert login.headers["Cache-Control"] == "no-store"
     token = alice.cookies[COOKIE]
     auth = {**HEADERS, "x-csrf-token": login.json()["csrf_token"]}
+    csv = {"csv_text": "Item,Type,Qty\nFixture blade,Blade,2\nUnknown bit,Bit,3\n"}
+    assert alice.post(URL + "inventory/csv-preview", headers=HEADERS, json=csv).status_code == 403
+    preview = alice.post(URL + "inventory/csv-preview", headers=auth, json=csv)
+    assert [(row["part_id"], row["quantity"]) for row in preview.json()["rows"]] == [
+        (1, 2),
+        (None, 3),
+    ]
+    assert alice.get(URL + "inventory").json()["rows"] == []
+    assert (
+        alice.post(URL + "recommendations", headers=auth, json={"inventory": []}).status_code == 200
+    )
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(RecommendationRecord)) == 0
     items = [
         {"part_id": 1, "kind": "blade", "name": "Fixture blade", "quantity": 3},
         {"kind": "bit", "name": "Unlisted fixture", "quantity": 2},
