@@ -11,7 +11,7 @@
   <script id="draft-rules-config" type="application/json">{{ draft_rules | tojson }}</script>
   <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body{% if request.state.lan_sync %} data-lan-sync{% endif %}>
   <a class="skip-link" href="#workspace">Skip to collection</a>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Deck Scout home"><img src="/static/mark.svg" alt="" width="34" height="34"><span>DECK SCOUT<small>BEYBLADE X</small></span></a>
@@ -44,11 +44,11 @@
         <div id="inventory-editing">
           <p class="section-copy">Set quantities for the parts you own. Build three complete Beys, including integrated and CX components. Basic lock chips may repeat when you own enough copies.</p>
           <div class="inventory-actions">
-            <button type="button" id="load-sample" class="button secondary">Load sample</button>
-            <button type="button" id="import-csv" class="button secondary">Import CSV <span aria-hidden="true">↑</span></button>
-            <button type="button" id="export-backup" class="button secondary">Export backup</button>
-            <button type="button" id="import-backup" class="button secondary">Import backup</button>
-            <button type="button" id="clear-inventory" class="text-button">Clear</button>
+            <button type="button" id="load-sample" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Load sample</button>
+            <button type="button" id="import-csv" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Import CSV <span aria-hidden="true">↑</span></button>
+            <button type="button" id="export-backup" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Export backup</button>
+            <button type="button" id="import-backup" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Import backup</button>
+            <button type="button" id="clear-inventory" class="text-button"{% if request.state.lan_sync %} hidden{% endif %}>Clear</button>
             <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
             <input id="backup-file" type="file" accept=".json,application/json" hidden>
           </div>
@@ -78,7 +78,7 @@
             <p>These rows are saved with your backup and excluded from lineup generation.</p>
             <ul id="unresolved-list"></ul>
           </details>
-          <details id="local-account">
+          <details id="local-account"{% if request.state.lan_sync %} open{% endif %}>
             <summary>Local account inventory</summary>
             <p class="small-note">Sign in to use your saved account inventory in the Builder.</p>
             <fieldset id="account-controls" disabled>
@@ -93,18 +93,21 @@
               <div id="account-inventory" hidden>
                 <p id="account-name"></p>
                 <div class="inventory-actions">
-                  <button class="button secondary" id="account-copy" type="button">Review guest copy</button>
+                  <button class="button secondary" id="account-copy" type="button"{% if request.state.lan_sync %} hidden{% endif %}>Review guest copy</button>
                   <button class="button secondary" id="account-reload" type="button">Reload saved inventory</button>
                   <button class="button secondary" id="account-logout" type="button">Sign out</button>
                 </div>
                 <p id="account-summary"></p>
-                <ul id="account-rows"></ul>
+                <details id="account-row-details">
+                  <summary>View inventory rows</summary>
+                  <ul id="account-rows"></ul>
+                </details>
                 <button class="button secondary" id="account-save" type="button" disabled>Save inventory to account</button>
               </div>
             </fieldset>
             <p id="account-feedback" role="status"></p>
           </details>
-          <p class="small-note">CSV columns: Item, Type, Qty. Saved in this browser.</p>
+          <p id="guest-inventory-note" class="small-note"{% if request.state.lan_sync %} hidden{% endif %}>CSV columns: Item, Type, Qty. Saved in this browser.</p>
           <p id="inventory-feedback" class="notice" role="status" hidden></p>
           <div class="catalog-filters"><input id="part-search" type="search" placeholder="Search parts…" aria-label="Search parts"><label><input id="owned-only" type="checkbox"> Owned only</label></div>
           <div class="catalog-category-pills" role="group" aria-label="Part categories">

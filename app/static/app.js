@@ -3,6 +3,7 @@
 const rules = JSON.parse(document.getElementById("rules-config").textContent);
 const draftRules = JSON.parse(document.getElementById("draft-rules-config").textContent);
 const storageKey = "deck-scout-inventory-v1";
+const lanSync = document.body.hasAttribute("data-lan-sync");
 let parts = [];
 let quantities = new Map();
 let unresolvedRows = [];
@@ -179,6 +180,7 @@ function setInventoryLoading(value) {
 
 function updateBuildAvailability() {
   $("build-button").disabled = inventoryLoading || working || !ready
+    || (lanSync && !accountSession)
     || Boolean(accountSession && (!accountInventory || accountBusy || pendingEdit));
 }
 
@@ -347,10 +349,13 @@ function showAccount(login) {
   $("account-name").textContent = accountSession ? `Signed in as ${accountSession.username}` : "";
   $("account-sync").hidden = !accountSession;
   for (const id of ["load-sample", "export-backup", "import-backup"]) {
-    $(id).hidden = Boolean(accountSession);
+    $(id).hidden = Boolean(accountSession) || lanSync;
   }
+  $("import-csv").hidden = $("clear-inventory").hidden = lanSync && !accountSession;
+  $("guest-inventory-note").hidden = lanSync || Boolean(accountSession);
   if (wasSignedIn || accountSession) {
     if (accountSession) showInventoryRows({ amounts: new Map(), unresolved: [] });
+    else if (lanSync) showInventoryRows({ amounts: new Map(), unresolved: [] });
     else restoreInventory();
     renderCatalog();
     invalidateResults();
@@ -369,6 +374,8 @@ function renderAccountInventory() {
     ? `${label} · ${total} copies · ${unresolved} unresolved rows` : "";
   const list = $("account-rows");
   list.replaceChildren();
+  $("account-row-details").hidden = !rows.length;
+  if (accountDraft) $("account-row-details").open = true;
   for (const row of rows) {
     list.append(element("li", "", `${row.name} · ${row.kind} × ${row.quantity}${row.part_id === null ? " (unresolved)" : ""}`));
   }
@@ -682,6 +689,9 @@ function renderCatalog() {
       input.setAttribute("aria-label", `${part.name} quantity`);
       minus.disabled = amount === 0;
       plus.disabled = amount === 99;
+      if (lanSync && !accountSession) {
+        minus.disabled = plus.disabled = input.disabled = true;
+      }
       const update = (next) => {
         const value = Math.max(0, Math.min(99, Math.floor(Number(next) || 0)));
         if (accountSession) {
@@ -1009,7 +1019,7 @@ async function initialize() {
       const existing = accountInventory;
       accountInventory = null;
       applyAccountInventory(existing, true);
-    } else if (!accountSession) restoreInventory();
+    } else if (!accountSession && !lanSync) restoreInventory();
     if (!inspectedBuild) {
       $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
     }
