@@ -33,22 +33,27 @@ WRITE_PATHS = {
     ("PUT", "/api/account/inventory"),
 }
 QUANTITY_PATH = re.compile(r"/api/account/inventory/[0-9]+")
+LOCAL_HOSTNAME = re.compile(
+    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local", re.IGNORECASE | re.ASCII
+)
 PRIVATE_NETWORKS = tuple(
     ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 )
 
 
 class LanApplication:
-    def __init__(self, app, host, subnet, port=8443):
+    def __init__(self, app, host, subnet, port=8443, hostname=None):
         network = ipaddress.IPv4Network(subnet)
         address = ipaddress.IPv4Address(host)
         if address not in network or not any(
             network.subnet_of(private) for private in PRIVATE_NETWORKS
         ):
             raise ValueError("Use a private IPv4 address within the configured LAN subnet.")
+        if hostname is not None and not LOCAL_HOSTNAME.fullmatch(hostname):
+            raise ValueError("Use the Mac's Bonjour .local hostname.")
         self.app = app
         self.network = network
-        self.authority = f"{address}:{port}"
+        self.authority = f"{hostname or address}:{port}".lower()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
@@ -61,7 +66,7 @@ class LanApplication:
         client = scope.get("client")
         if (
             scope["scheme"] != "https"
-            or headers.getlist("host") != [self.authority]
+            or [host.lower() for host in headers.getlist("host")] != [self.authority]
             or not client
             or ipaddress.ip_address(client[0]) not in self.network
         ):
@@ -85,5 +90,9 @@ class LanApplication:
 
 def create_lan_app():
     return LanApplication(
-        create_app(), os.environ["DECK_SCOUT_LAN_IP"], os.environ["DECK_SCOUT_LAN_SUBNET"]
+        create_app(),
+        os.environ["DECK_SCOUT_LAN_IP"],
+        os.environ["DECK_SCOUT_LAN_SUBNET"],
+        port=int(os.environ.get("DECK_SCOUT_LAN_PORT", "8443")),
+        hostname=os.environ.get("DECK_SCOUT_LAN_HOSTNAME"),
     )
