@@ -31,25 +31,39 @@ the full inventory version. CSV previews leave the shared catalog untouched.
 
 ## Connect a phone over LAN HTTPS
 
-Start the restricted server in a separate terminal, using the host's actual
-private Wi-Fi address and subnet. Use the certificate and private key for that
-address. The example uses the certificate from the phone HTTPS test.
+The Mac advertises its Bonjour name on the home network. The managed LAN
+listener derives its current IPv4 address and subnet from Wi-Fi (`en0`) when it
+starts. The URL stays the same across DHCP changes. Run `start` again after the
+Mac changes networks or addresses to rebind the listener.
 
 ```sh
-rtk proxy env DATABASE_URL=postgresql+psycopg://scout@127.0.0.1:55432/scout \
-  DECK_SCOUT_LAN_IP=192.168.1.95 DECK_SCOUT_LAN_SUBNET=192.168.1.0/24 \
-  .venv/bin/python -m uvicorn app.lan:create_lan_app --factory \
-  --host 192.168.1.95 --port 8443 --workers 1 --no-proxy-headers \
-  --ssl-certfile data/local/phone-https-verified/server.pem \
-  --ssl-keyfile data/local/phone-https-verified/server.key
+rtk proxy .venv/bin/python -m scripts.lan_https start
+rtk proxy .venv/bin/python -m scripts.lan_https status
+rtk proxy .venv/bin/python -m scripts.lan_https stop
+rtk proxy .venv/bin/python -m scripts.lan_https renew
 ```
 
-Keep the Mac awake and the phone on the same Wi-Fi. With the public test CA
-trusted on the phone, browse to `https://192.168.1.95:8443/` and sign in with
-the existing account. The listener checks the exact HTTPS host and the client's
-LAN subnet. Its endpoint allowlist covers the UI, public catalog and evidence,
-and account operations. PostgreSQL and the desktop HTTP listener stay on
-loopback. Keep the private key on the host.
+Use the URL printed by `start` or `status`, such as
+`https://your-mac.local:8444/`. Keep the Mac awake and the phone on the
+same Wi-Fi. Install and trust
+`data/local/lan-https/ca/Deck-Scout-Home-CA.cer` on the phone once, then sign in
+with the existing account. On iPhone, enable full trust for **Deck Scout Home
+LAN CA** under **Settings → General → About → Certificate Trust Settings**.
+
+The server runs under the logged-in Mac user's launchd session. It survives
+closing the terminal. After logging out or rebooting, run `start` again.
+The listener checks the exact HTTPS hostname and the client's LAN subnet.
+Its endpoint allowlist covers the UI, public catalog and evidence, and account
+operations. PostgreSQL and the desktop HTTP listener stay on loopback.
+
+`status` reports the current 90-day server certificate's expiration.
+Run `renew` before that date. It issues a fresh certificate from the same
+local CA, verifies it, and briefly restarts the LAN listener if it was running.
+Phones keep trusting the same CA. If startup with the new certificate fails,
+the command restores the previous certificate and attempts to restart it.
+The CA has a five-year lifetime. Keep its private key and server keys on the
+Mac under ignored `data/local/lan-https/`. Transfer only the public `.cer`
+file. The CA from the temporary IP-address probe is separate.
 
 Edits save to PostgreSQL. The other device checks for updates when the app
 opens or returns to the foreground. **Reload saved inventory** also fetches
