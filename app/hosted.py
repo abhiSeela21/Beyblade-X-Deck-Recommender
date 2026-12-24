@@ -3,12 +3,14 @@
 import json
 import os
 import re
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
@@ -16,6 +18,44 @@ ROOT = Path(__file__).resolve().parent
 HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 HOSTNAME = rf"(?:{HOST_LABEL}\.)+[a-z][a-z0-9-]{{0,62}}"
 NEON_POOLER = rf"{HOST_LABEL}-pooler\.(?:{HOST_LABEL}\.)+neon\.tech"
+
+
+def pooled_database_url(database_url):
+    message = "DATABASE_URL requires the Neon pooler, runtime role, psycopg, and verified TLS."
+    try:
+        url = make_url(database_url)
+    except (ArgumentError, ValueError):
+        raise ValueError(message) from None
+    if (
+        url.drivername != "postgresql+psycopg"
+        or not re.fullmatch(NEON_POOLER, url.host or "")
+        or url.username != "deck_scout_runtime"
+        or not all((url.password, url.database))
+        or url.port not in (None, 5432)
+        or url.query.get("sslmode") != "verify-full"
+        or url.query.get("sslrootcert") != "system"
+        or url.query.get("channel_binding", "require") != "require"
+        or set(url.query) - {"sslmode", "sslrootcert", "channel_binding"}
+    ):
+        raise ValueError(message)
+    return url
+
+
+def create_hosted_engine(database_url):
+    """Create a lazy, bounded pool for the hosted runtime login."""
+    return create_engine(
+        pooled_database_url(database_url),
+        pool_size=2,
+        max_overflow=0,
+        pool_timeout=5,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={
+            "connect_timeout": 10,
+            "channel_binding": "require",
+            "prepare_threshold": None,
+        },
+    )
 
 
 def required(name):
@@ -39,22 +79,7 @@ class HostedSettings:
             raise ValueError("DECK_SCOUT_PUBLIC_ORIGIN must be a lowercase HTTPS origin.")
 
         database_url = required("DATABASE_URL")
-        message = "DATABASE_URL must use the Neon pooler, psycopg, and system CA verification."
-        try:
-            url = make_url(database_url)
-        except (ArgumentError, ValueError):
-            raise ValueError(message) from None
-        if (
-            url.drivername != "postgresql+psycopg"
-            or not re.fullmatch(NEON_POOLER, url.host or "")
-            or not all((url.username, url.password, url.database))
-            or url.port not in (None, 5432)
-            or url.query.get("sslmode") != "verify-full"
-            or url.query.get("sslrootcert") != "system"
-            or url.query.get("channel_binding", "require") != "require"
-            or set(url.query) - {"sslmode", "sslrootcert", "channel_binding"}
-        ):
-            raise ValueError(message)
+        pooled_database_url(database_url)
 
         project = required("FIREBASE_PROJECT_ID")
         if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", project):
@@ -80,12 +105,23 @@ class HostedSettings:
 def create_hosted_app() -> FastAPI:
     settings = HostedSettings.from_environment()
     authority = settings.origin.removeprefix("https://")
+
+    @asynccontextmanager
+    async def lifespan(app):
+        engine = create_hosted_engine(settings.database_url)
+        app.state.database_engine = engine
+        try:
+            yield
+        finally:
+            engine.dispose()
+
     app = FastAPI(
         title="Beyblade X Deck Scout",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
         redirect_slashes=False,
+        lifespan=lifespan,
     )
     templates = Jinja2Templates(directory=ROOT / "templates")
 
