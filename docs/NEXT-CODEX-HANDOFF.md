@@ -2,25 +2,19 @@
 
 ## Start here
 
-**Next assignment — Task 03.1, rehearse hosted PostgreSQL roles and migrations locally.**
+**Next assignment — Task 03.2, Neon Free setup, after explicit provisioning approval.**
 Do this task only. The [deployment plan](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat)
 defines its exit check and gives each later task a separate chat.
 
-1. Check Git status and the current schema revision. Read [AGENTS.md](../AGENTS.md),
-   [hosted startup notes](HOSTED-STARTUP.md), `migrations/env.py`, `migrations/versions/`,
-   and the relevant database code before editing. Locate the baseline migration
-   revisions for the catalog and local accounts.
-2. Rehearse Alembic on disposable PostgreSQL 17 with synthetic fixtures. Verify a clean
-   upgrade and an upgrade from the current baseline. Keep the owner's LAN database
-   outside the rehearsal.
-3. Define and test the direct operator role and separate hosted runtime role.
-   Demonstrate approved access, schema ownership and default grants, plus denial of
-   runtime DDL and writes to shared catalog or evidence. Include repeatable commands
-   and evidence in the repository. Test actual PostgreSQL privilege behavior.
-4. Run the focused tests and staged secret check, commit completed work locally,
-   and update this assignment with the outcome and next task. If the exit check
-   passes, the next chat takes **03.2, Neon Free setup** after approval to provision.
-   Stop at the local rehearsal boundary.
+Task 03.1 passed on disposable, socket-only PostgreSQL 17.11. Alembic upgraded
+an empty database and a seeded catalog baseline (`d2e9e4522dce`) to
+`24c815818fe2`. Repeating the upgrade from the seeded current head preserved
+catalog, evidence, account and session rows. The direct operator owned the
+schema and its objects. The separate runtime login read the seven allowlisted
+tables and was denied application DDL and shared writes. Default grants and
+both `alembic check` runs passed, as did 624 regression tests with PostgreSQL and
+Chromium. See the [role matrix and rehearsal command](HOSTED-POSTGRES-REHEARSAL.md).
+The owner’s LAN database was outside the rehearsal.
 
 Phase 1 account and budget checks and Phase 2 hosted packaging are complete.
 The hosted entry point and Docker target were verified in `b014ef6` and
@@ -29,11 +23,12 @@ settings. The default image serves only the landing page, static assets and
 process health. The local Compose target has its own startup.
 
 Budget is **$0**. Follow [AGENTS.md](../AGENTS.md), including `rtk` shell prefixes,
-tests before commits, and no push without authorization. Task 03.1 uses local
-fixtures only. Neon provisioning, Firebase setup, Render deployment, real data
-transfer and EC2 are later assignments. Preserve the exact-combo ranker and
-the local LAN account behavior. Record credentials and private data only in
-their approved private locations.
+tests before commits, and no push without authorization. The Neon project is
+unprovisioned. Task 03.2 uses synthetic checks with an empty app database after
+approval. Firebase setup, Render deployment, real data transfer and EC2 remain
+later assignments. Preserve the exact-combo ranker and the local LAN account
+behavior. Record credentials and private data only in their approved private
+locations.
 
 ## Historical local app handoff
 
