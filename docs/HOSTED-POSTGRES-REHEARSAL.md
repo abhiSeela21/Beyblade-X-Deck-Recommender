@@ -61,7 +61,7 @@ inventory and sessions.
 | Empty database → `d2e9e4522dce` → `24c815818fe2` | `upgrade head` succeeded, `alembic check` found no pending schema operations, and the catalog was empty. |
 | Seeded catalog baseline `d2e9e4522dce` → `24c815818fe2` | Compared full rows before and after across seven tables. Two parts, one alias, one source mapping, one event, one combo, two components and one observation matched. `alembic check` passed. |
 | Seeded current baseline `24c815818fe2` → `head` | The repeat upgrade stayed at `24c815818fe2`. Catalog and evidence rows, one synthetic account with inventory JSON, and its linked session matched. The migration chain ends at this revision. |
-| Effective permissions | Verified schema, table and sequence ownership. A direct runtime login read the same fixture rows as the operator on every granted table. Every denied SQL probe returned SQLSTATE `42501`. The operator created and used future objects that were private by default. |
+| Effective permissions | Verified schema, table and sequence ownership. A direct runtime login read the same fixture rows as the operator on every granted table. Effective table, column and sequence privileges matched the runtime allowlist. Every denied SQL probe returned SQLSTATE `42501`. The operator created and used future objects that were private by default. |
 | Regression | 624 tests passed with PostgreSQL and Chromium, with two dependency warnings. Ruff lint and format passed for the Deck Scout Python directories. |
 
 The LAN database and provider endpoints were outside the rehearsal. Verification

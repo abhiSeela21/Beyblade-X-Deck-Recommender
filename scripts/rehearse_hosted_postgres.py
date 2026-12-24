@@ -87,19 +87,23 @@ def alembic(socket, database, *args):
     run(sys.executable, "-m", "alembic", *args, env=database_env(socket, database))
 
 
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
 def snapshot(conn, tables):
     rows = {}
     for table in tables:
         query = sql.SQL("SELECT to_jsonb(t) FROM public.{} t ORDER BY 1")
         rows[table] = conn.execute(query.format(sql.Identifier(table))).fetchall()
-        assert rows[table], f"Fixture missing from {table}"
+        require(rows[table], f"Fixture missing from {table}")
     return rows
 
 
-def verify_head(conn):
-    assert conn.execute("SELECT version_num FROM alembic_version").fetchall() == [
-        (ACCOUNT_REVISION,)
-    ]
+def verify_revision(conn, revision):
+    revisions = conn.execute("SELECT version_num FROM alembic_version").fetchall()
+    require(revisions == [(revision,)], f"Expected Alembic revision {revision}, found {revisions}")
 
 
 def denied(conn, statement):
@@ -111,27 +115,68 @@ def denied(conn, statement):
     raise AssertionError(f"Runtime operation was allowed: {statement}")
 
 
+def verify_runtime_acl(runtime, owners):
+    for name, kind, _ in owners:
+        relation = sql.Identifier("public", name).as_string(runtime)
+        if kind == "S":
+            privileges = runtime.execute(
+                "SELECT has_sequence_privilege(%s, 'USAGE, SELECT, UPDATE')", (relation,)
+            ).fetchone()
+            require(privileges == (False,), f"Runtime has privileges on sequence {relation}")
+            denied(runtime, sql.SQL("SELECT nextval({})").format(sql.Literal(relation)))
+            continue
+
+        privileges = runtime.execute(
+            """
+            SELECT has_table_privilege(%s, 'SELECT'),
+                   has_any_column_privilege(%s, 'SELECT'),
+                   has_any_column_privilege(%s, 'INSERT, UPDATE, REFERENCES'),
+                   has_table_privilege(
+                       %s, 'DELETE, TRUNCATE, TRIGGER, MAINTAIN, SELECT WITH GRANT OPTION'
+                   ),
+                   has_any_column_privilege(%s, 'SELECT WITH GRANT OPTION')
+            """,
+            (relation,) * 5,
+        ).fetchone()
+        readable = name in SHARED
+        require(
+            privileges == (readable, readable, False, False, False),
+            f"Unexpected runtime table or column privileges on {relation}: {privileges}",
+        )
+
+
 def verify_roles(socket, database, operator):
     operator.execute((ROOT / "scripts/hosted_runtime_grants.sql").read_text())
     operator.execute("CREATE TABLE future_table (id serial PRIMARY KEY)")
     operator.execute("CREATE FUNCTION future_function() RETURNS int LANGUAGE sql AS 'SELECT 1'")
     operator.execute("CREATE TYPE future_type AS ENUM ('fixture')")
     operator.execute("INSERT INTO future_table DEFAULT VALUES")
-    assert operator.execute("SELECT id, future_function() FROM future_table").fetchone() == (1, 1)
+    result = operator.execute("SELECT id, future_function() FROM future_table").fetchone()
+    require(result == (1, 1), "Operator could not read the future table or execute the routine")
 
-    assert operator.execute(
+    schema_owner = operator.execute(
         "SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = 'public'"
-    ).fetchone() == (OPERATOR,)
+    ).fetchone()
+    require(schema_owner == (OPERATOR,), "Operator does not own the public schema")
     owners = operator.execute("""
         SELECT relname, relkind, pg_get_userbyid(relowner) FROM pg_class
         WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'S')
     """).fetchall()
-    assert {name for name, kind, _ in owners if kind == "r"} == {*SHARED, *PRIVATE, "future_table"}
-    assert {owner for _, _, owner in owners} == {OPERATOR}
+    tables = {name for name, kind, _ in owners if kind == "r"}
+    require(tables == {*SHARED, *PRIVATE, "future_table"}, "Unexpected set of application tables")
+    require(
+        {owner for _, _, owner in owners} == {OPERATOR},
+        "Operator does not own every application table and sequence",
+    )
 
     with connect(socket, database, RUNTIME) as runtime:
-        assert runtime.execute("SELECT session_user, current_user").fetchone() == (RUNTIME, RUNTIME)
-        assert snapshot(runtime, SHARED) == snapshot(operator, SHARED)
+        identity = runtime.execute("SELECT session_user, current_user").fetchone()
+        require(identity == (RUNTIME, RUNTIME), f"Unexpected runtime login and role: {identity}")
+        require(
+            snapshot(runtime, SHARED) == snapshot(operator, SHARED),
+            "Runtime catalog and evidence rows differ from the operator's rows",
+        )
+        verify_runtime_acl(runtime, owners)
         for table in SHARED:
             denied(runtime, f"INSERT INTO public.{table} SELECT * FROM public.{table}")
             denied(runtime, f"UPDATE public.{table} SET id = id")
@@ -141,9 +186,6 @@ def verify_roles(socket, database, operator):
             denied(runtime, f"SELECT * FROM public.{table}")
             denied(runtime, f"INSERT INTO public.{table} DEFAULT VALUES")
             denied(runtime, f"DELETE FROM public.{table}")
-        for name, kind, _ in owners:
-            if kind == "S":
-                denied(runtime, f"SELECT nextval('public.{name}')")
         for statement in (
             "CREATE TABLE public.rehearsal_ddl (id int)",
             "CREATE TEMP TABLE rehearsal_ddl (id int)",
@@ -154,9 +196,10 @@ def verify_roles(socket, database, operator):
             "SELECT public.future_function()",
         ):
             denied(runtime, statement)
-        assert runtime.execute(
+        type_privilege = runtime.execute(
             "SELECT has_type_privilege('public.future_type', 'USAGE')"
-        ).fetchone() == (False,)
+        ).fetchone()
+        require(type_privilege == (False,), "Runtime has USAGE on the future type")
     print("Verified operator ownership and runtime reads, denied writes/DDL, and future defaults.")
 
 
@@ -165,28 +208,28 @@ def rehearse(socket):
     alembic(socket, "clean", "upgrade", "head")
     alembic(socket, "clean", "check")
     with connect(socket, "clean", OPERATOR) as conn:
-        verify_head(conn)
-        assert conn.execute("SELECT count(*) FROM parts").fetchone() == (0,)
+        verify_revision(conn, ACCOUNT_REVISION)
+        require(
+            conn.execute("SELECT count(*) FROM parts").fetchone() == (0,), "Catalog is not empty"
+        )
     print(f"Clean upgrade reached {ACCOUNT_REVISION} with an empty catalog.")
 
     create_database(socket, "baseline")
     alembic(socket, "baseline", "upgrade", CATALOG_REVISION)
     with connect(socket, "baseline", OPERATOR) as conn:
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            CATALOG_REVISION,
-        )
+        verify_revision(conn, CATALOG_REVISION)
         conn.execute(CATALOG_FIXTURE)
         catalog = snapshot(conn, SHARED)
         alembic(socket, "baseline", "upgrade", "head")
         alembic(socket, "baseline", "check")
-        verify_head(conn)
-        assert snapshot(conn, SHARED) == catalog
+        verify_revision(conn, ACCOUNT_REVISION)
+        require(snapshot(conn, SHARED) == catalog, "Catalog or evidence changed during upgrade")
         conn.execute(ACCOUNT_FIXTURE)
         accounts = snapshot(conn, ("local_accounts", "local_sessions"))
         alembic(socket, "baseline", "upgrade", "head")
-        verify_head(conn)
-        assert snapshot(conn, SHARED) == catalog
-        assert snapshot(conn, tuple(accounts)) == accounts
+        verify_revision(conn, ACCOUNT_REVISION)
+        require(snapshot(conn, SHARED) == catalog, "Catalog or evidence changed on repeat upgrade")
+        require(snapshot(conn, tuple(accounts)) == accounts, "Accounts changed on repeat upgrade")
         print(f"Preserved catalog/evidence rows from {CATALOG_REVISION} and account rows at head.")
         verify_roles(socket, "baseline", conn)
 
@@ -225,8 +268,11 @@ def main():
         run(pg_ctl, "-D", data, "-l", log, "-o", f"-k {socket} -p 5432 -h ''", "start")
         try:
             with connect(socket, "postgres", ADMIN) as admin:
-                assert 170000 <= admin.info.server_version < 180000
-                assert admin.execute("SHOW listen_addresses").fetchone() == ("",)
+                require(170000 <= admin.info.server_version < 180000, "Server is not PostgreSQL 17")
+                require(
+                    admin.execute("SHOW listen_addresses").fetchone() == ("",),
+                    "Rehearsal server has a TCP listen address",
+                )
                 for role in (OPERATOR, RUNTIME):
                     admin.execute(
                         sql.SQL("CREATE ROLE {} LOGIN NOINHERIT").format(sql.Identifier(role))
