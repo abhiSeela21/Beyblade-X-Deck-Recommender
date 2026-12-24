@@ -26,6 +26,7 @@ historical milestones below.
 - Use short, descriptive messages in the imperative: "Add pagination to club list endpoint".
 - Keep each commit to one logical change.
 - Never push, force-push, or rewrite history unless I ask.
+- Give me a link to the PR.
 - Don't commit secrets or .env files.
 
 ## Product and ranking decision
