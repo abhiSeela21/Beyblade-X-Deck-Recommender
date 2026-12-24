@@ -2,9 +2,18 @@
 
 ## Start here
 
-**Next assignment — Task 03.3, rehearse shared catalog and tournament seeding on scratch PostgreSQL.**
+**Next assignment — Task 04.1, hosted identity and membership.**
 Do this task only. The [deployment plan](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat)
 defines its exit check and gives each later task a separate chat.
+
+Task 03.3 passed on disposable PostgreSQL 17.11. Two synthetic sources
+produced 15 physical parts, 23 mappings, six builds, three events and nine
+observations. Replay added zero shared rows and preserved the Explorer totals
+and both recommendation profiles. The private candidate manifest covers 58
+reviewed events and 519 observations. The [seed procedure](HOSTED-SEED.md)
+requires separate approval and verified reuse rights before live transfer.
+Task 04.1 uses synthetic identities and additive migrations on scratch
+PostgreSQL. Keep hosted private routes closed and LAN accounts isolated.
 
 Task 03.2 passed on Neon Free in Oregon at $0/month. The direct operator
 applied Alembic head `24c815818fe2` on PostgreSQL 17.12. The hosted runtime
@@ -12,8 +21,6 @@ passed verified TLS, permission, two-client pool capacity and reconnect
 checks. Both synthetic rows were removed and all 11 application tables
 were empty. The operator holds separate direct and pooled credentials in
 macOS Keychain. See the [Neon connectivity results](NEON-CONNECTIVITY.md).
-Task 03.3 prepares and rehearses the import locally. Live transfer requires
-separate authorization.
 
 Task 03.1 passed on disposable, socket-only PostgreSQL 17.11. Alembic upgraded
 an empty database and a seeded catalog baseline (`d2e9e4522dce`) to

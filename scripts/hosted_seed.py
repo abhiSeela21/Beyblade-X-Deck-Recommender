@@ -1,0 +1,313 @@
+"""Inspect reviewed snapshots offline or verify a seed through the direct operator login."""
+
+import argparse
+import json
+import os
+import re
+from collections import Counter
+from datetime import date
+from hashlib import sha256
+from itertools import combinations
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select, text
+from sqlalchemy.engine import make_url
+
+from app.combo_repository import combo_statistics, complete_combo_descriptors, explorer_catalog
+from app.db import Alias, Base, ComboRecord, Event, Observation, SourcePart, make_session_factory
+from app.domain.assemblies import ASSEMBLY_RULESET, Build, build_errors, deck_errors
+from app.domain.assembly_ranking import recommend_assemblies
+from app.domain.models import normalize
+from app.explorer_repository import combo_components_map, load_report_window
+from app.imports.snapshot import Snapshot
+from app.meta_repository import blade_statistics
+from app.repository import application_parts, load_evidence, observation_eligible
+from scripts.verify_neon_connectivity import require, verify_direct, verify_empty
+
+SOURCES = ("wbo", "ai-athlete-cup")
+
+
+def read_sources(paths):
+    snapshots, manifest = [], []
+    for path in paths:
+        content = path.read_bytes()
+        require(len(content) <= 20_000_000, "Snapshot exceeds the importer size limit")
+        snapshot = Snapshot.model_validate_json(content)
+        require(not snapshot.synthetic, "Synthetic snapshots are restricted to the scratch runner")
+        snapshots.append(snapshot)
+        manifest.append(
+            {
+                "file": path.name,
+                "source": snapshot.source,
+                "sha256": sha256(content).hexdigest(),
+                "mappings": len(snapshot.parts),
+                "events": len(snapshot.events),
+                "observations": sum(len(event.observations) for event in snapshot.events),
+                "event_ids": [event.local_id for event in snapshot.events],
+            }
+        )
+    return snapshots, manifest
+
+
+def expected_seed(snapshots):
+    require(tuple(s.source for s in snapshots) == SOURCES, "Expected WBO then Ai no Athlete Cup")
+    catalog = {(p.kind, normalize(p.name)): p for p in snapshots[0].parts}
+    require(len(catalog) == len(snapshots[0].parts), "Duplicate physical catalog identities")
+    mappings, aliases, events, observations = {}, set(), {}, {}
+    for snapshot in snapshots:
+        source = snapshot.source
+        require(snapshot.events and snapshot.parts, f"Empty source: {source}")
+        for part in snapshot.parts:
+            identity = (part.kind, normalize(part.name))
+            require(identity in catalog, f"Missing WBO catalog match: {identity}")
+            require(
+                part.configuration == catalog[identity].configuration,
+                f"Conflicting part configuration: {identity}",
+            )
+            mappings[source, part.kind, str(part.external_id)] = identity
+            for alias in {part.name, part.abbreviation, *part.aliases} - {None, ""}:
+                aliases.add((identity, normalize(alias)))
+        for event in snapshot.events:
+            key = (source, event.local_id)
+            require(
+                event.format_code == 10
+                and event.combo_status == "available"
+                and event.configuration_source_url,
+                f"Unreviewed or unavailable report: {key}",
+            )
+            require(
+                event.occurred_at.astimezone(ZoneInfo(event.timezone)).date() < date(2026, 12, 18),
+                f"Event outside the approved historical seed: {key}",
+            )
+            events[key] = event
+            for row in event.observations:
+                components = tuple(
+                    sorted(
+                        (role, mappings[source, role, str(external_id)][1])
+                        for role, external_id in row.parts.items()
+                    )
+                )
+                observations[*key, row.source_row_id] = (
+                    row.placement,
+                    row.first,
+                    row.finals,
+                    components,
+                )
+    return catalog, mappings, aliases, events, observations
+
+
+def verify_storage(session, expected):
+    catalog, mappings, aliases, events, observations = expected
+    records, descriptors = explorer_catalog(session)
+    identities = {pid: (part.kind, part.normalized_name) for pid, part in records.items()}
+    require(set(identities.values()) == catalog.keys(), "Physical catalog differs from WBO")
+    for pid, part in records.items():
+        source = catalog[identities[pid]]
+        require(
+            (part.name, part.configuration, part.metadata_json)
+            == (source.name, source.configuration, source.raw),
+            f"Catalog metadata mismatch: {identities[pid]}",
+        )
+    actual = {
+        (row.source, row.kind, row.external_id): identities[row.part_id]
+        for row in session.scalars(select(SourcePart))
+    }
+    require(actual == mappings, "Source-to-catalog mappings differ")
+    actual_aliases = {
+        (identities[row.part_id], row.normalized_name) for row in session.scalars(select(Alias))
+    }
+    require(actual_aliases == aliases, "Catalog aliases differ")
+    stored = {(e.source, e.local_id): e for e in session.scalars(select(Event))}
+    require(stored.keys() == events.keys(), "Event namespaces or source IDs differ")
+    for key, event in events.items():
+        require(
+            all(
+                getattr(stored[key], field) == value
+                for field, value in event.model_dump(exclude={"observations"}).items()
+            ),
+            f"Event metadata or citations differ: {key}",
+        )
+    components = combo_components_map(session)
+    complete = complete_combo_descriptors(components, records, descriptors)
+    combos = {row.id for row in session.scalars(select(ComboRecord))}
+    require(combos == complete.keys(), "Missing or incomplete physical assembly")
+    builds = {
+        cid: tuple(sorted((c["role"], identities[c["part_id"]][1]) for c in parts))
+        for cid, parts in components.items()
+    }
+    require(
+        len(builds) == len(set(builds.values()))
+        and set(builds.values()) == {row[-1] for row in observations.values()},
+        "Build identities differ from the reports",
+    )
+    actual_rows = {
+        (e.source, e.local_id, row.source_row_id): (
+            row.placement,
+            row.first,
+            row.finals,
+            builds[row.combo_id],
+        )
+        for e, row in session.execute(select(Event, Observation).join(Observation))
+    }
+    require(actual_rows == observations, "Placements, stage flags or physical roles differ")
+    for name in ("local_accounts", "local_sessions", "recommendations"):
+        require(
+            session.scalar(select(Base.metadata.tables[name]).limit(1)) is None,
+            f"Unexpected private data in {name}",
+        )
+    return len(builds)
+
+
+def verify_explorer(session, events):
+    totals = {}
+    for dataset in ("eligible", "broader"):
+        expected = {
+            (source, local_id, row.source_row_id)
+            for (source, local_id), event in events.items()
+            for row in event.observations
+            if dataset == "broader" or observation_eligible(event, row)
+        }
+        report = load_report_window(session, window="all", dataset=dataset)
+        meta = blade_statistics(session, window="all", dataset=dataset)
+        require(len(report.observations) == len(expected), f"Report window differs: {dataset}")
+        found = set()
+        for blade in meta["blades"]:
+            offset = 0
+            while True:
+                finder = combo_statistics(
+                    session,
+                    part_id=blade["part_id"],
+                    window="all",
+                    dataset=dataset,
+                    limit=100,
+                    offset=offset,
+                )
+                require(
+                    finder["denominator_observations"] == blade["observation_count"],
+                    "Combo Finder and Blade Meta disagree",
+                )
+                for combo in finder["combos"]:
+                    for citation in combo["events"]:
+                        key = citation["source"], citation["source_event_id"]
+                        event = events[key]
+                        require(
+                            (citation["url"], citation["stage_source_url"], citation["event_date"])
+                            == (
+                                event.source_url,
+                                event.configuration_source_url,
+                                event.occurred_at.astimezone(ZoneInfo(event.timezone))
+                                .date()
+                                .isoformat(),
+                            ),
+                            f"Explorer citation mismatch: {key}",
+                        )
+                        for row in citation["observations"]:
+                            identity = (*key, row["source_row_id"])
+                            require(identity not in found, f"Repeated Explorer row: {identity}")
+                            found.add(identity)
+                if not finder["has_more"]:
+                    break
+                offset += finder["limit"]
+        require(found == expected, f"Explorer row coverage differs: {dataset}")
+        event_count = len({row[:2] for row in expected})
+        require(
+            meta["distinct_events"] == event_count
+            and meta["denominator_observations"] == len(expected)
+            and sum(b["observation_count"] for b in meta["blades"]) == len(expected),
+            f"Explorer totals differ: {dataset}",
+        )
+        totals[dataset] = {"events": event_count, "observations": len(expected)}
+    return totals
+
+
+def recommendations(session):
+    parts = application_parts(session)
+    by_id = {p.id: p for p in parts}
+    evidence = load_evidence(session, include_assemblies=True)
+    builds = [Build(tuple(by_id[pid] for pid in key)) for key in sorted(evidence.eligible)]
+    builds = [b for b in builds if not build_errors(b, ASSEMBLY_RULESET)]
+    results = {}
+    for profile in ("conventional", "mixed"):
+        for trio in combinations(builds, 3):
+            conventional = sum(
+                all(p.configuration == "conventional" for p in b.parts) for b in trio
+            )
+            if conventional != (3 if profile == "conventional" else 2):
+                continue
+            owned = Counter(pid for b in trio for pid in b.key)
+            if not deck_errors(trio, owned, ASSEMBLY_RULESET):
+                break
+        else:
+            raise RuntimeError(f"No legal reported trio for {profile}")
+        result = recommend_assemblies(parts, owned, evidence, ASSEMBLY_RULESET)
+        require(result["status"] == "ok" and result["lineups"], f"Recommendation failed: {profile}")
+        for lineup in result["lineups"]:
+            deck = [Build(tuple(by_id[pid] for pid in c["part_ids"])) for c in lineup["combos"]]
+            require(not deck_errors(deck, owned, ASSEMBLY_RULESET), f"Illegal deck: {profile}")
+        require(result["lineups"][0]["reported_combos"] == 3, f"Missing support: {profile}")
+        results[profile] = result["lineups"]
+    return results
+
+
+def verify_seed(session, snapshots):
+    expected = expected_seed(snapshots)
+    builds = verify_storage(session, expected)
+    return {
+        "physical_parts": len(expected[0]),
+        "source_mappings": len(expected[1]),
+        "aliases": len(expected[2]),
+        "builds": builds,
+        "explorer": verify_explorer(session, expected[3]),
+        "lineups": recommendations(session),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshots", type=Path, nargs=2)
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--verify", action="store_true", help="Read-only operator verification")
+    actions.add_argument("--preflight", action="store_true", help="Check the empty operator target")
+    args = parser.parse_args()
+    snapshots, manifest = read_sources(args.snapshots)
+    expected_seed(snapshots)
+    if not (args.preflight or args.verify):
+        print(json.dumps(manifest, indent=2))
+        return
+    require(
+        os.environ.get("DATABASE_URL") == os.environ["NEON_DIRECT_DATABASE_URL"],
+        "The importer and verifier must use the same direct operator connection",
+    )
+    direct = make_url(os.environ["NEON_DIRECT_DATABASE_URL"])
+    require(
+        direct.drivername == "postgresql+psycopg"
+        and direct.username == "deck_scout_owner"
+        and direct.database == "deck_scout"
+        and direct.password
+        and direct.port in (None, 5432)
+        and re.fullmatch(
+            r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.us-west-2\.aws\.neon\.tech", direct.host or ""
+        )
+        and not direct.host.split(".")[0].endswith("-pooler")
+        and direct.query
+        == {"sslmode": "verify-full", "sslrootcert": "system", "channel_binding": "require"},
+        "Expected the direct Oregon operator connection with verified TLS",
+    )
+    factory = make_session_factory(direct)
+    try:
+        with factory() as session:
+            session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            raw = session.connection().connection.driver_connection
+            verify_direct(raw)
+            if args.preflight:
+                verify_empty(raw)
+                print("Direct operator, current schema and empty target verified.")
+            else:
+                print(json.dumps(verify_seed(session, snapshots), indent=2))
+    finally:
+        factory.kw["bind"].dispose()
+
+
+if __name__ == "__main__":
+    main()
