@@ -143,41 +143,41 @@ def event_dict(event: Event) -> dict:
     }
 
 
-def application_parts(session: Session) -> list[AssemblyPart]:
-    """Add source-backed assembly metadata without changing frozen Part contracts."""
+def assembly_part(part: Part, raw: dict) -> AssemblyPart:
+    """Project catalog metadata without changing stored or frozen classifications."""
     from app.wbo.mapping import configuration
 
+    fields = asdict(part)
+    # Older/synthetic conventional rows may lack the assembly metadata fields.
+    if any(key in raw for key in ("System", "RatchetIntegrated", "Combined", "Simple")):
+        fields["configuration"] = configuration(part.kind, raw)
+    if part.kind in {"lockChip", "overBlade", "assistBlade"}:
+        fields["configuration"] = "modular"
+    if part.kind == "ratchet" and raw.get("Simple") is True:
+        fields["configuration"] = "simple"
+    if (
+        part.kind == "blade"
+        and raw.get("SimpleRatchetsOnly") is True
+        and raw.get("RatchetIntegrated") is False
+    ):
+        fields["configuration"] = "simple_only"
+    return AssemblyPart(
+        **fields,
+        system=raw.get("System", ""),
+        lock_chip_class=raw.get("LockChipClass", ""),
+        ratchet_integrated=raw.get("RatchetIntegrated"),
+        combined=raw.get("Combined"),
+        simple=raw.get("Simple"),
+        simple_ratchets_only=raw.get("SimpleRatchetsOnly"),
+    )
+
+
+def application_parts(session: Session) -> list[AssemblyPart]:
     records = {p.id: p for p in session.scalars(select(PartRecord))}
-    result = []
-    for part in parts_list(session):
-        raw = records[part.id].metadata_json if part.catalog_name is not None else {}
-        fields = asdict(part)
-        # Older/synthetic conventional rows may lack the assembly metadata fields.
-        if any(key in raw for key in ("System", "RatchetIntegrated", "Combined", "Simple")):
-            fields["configuration"] = configuration(part.kind, raw)
-        if part.kind in {"lockChip", "overBlade", "assistBlade"}:
-            fields["configuration"] = "modular"
-        # Keep the stored/frozen classification untouched; the app can now verify these.
-        if part.kind == "ratchet" and raw.get("Simple") is True:
-            fields["configuration"] = "simple"
-        if (
-            part.kind == "blade"
-            and raw.get("SimpleRatchetsOnly") is True
-            and raw.get("RatchetIntegrated") is False
-        ):
-            fields["configuration"] = "simple_only"
-        result.append(
-            AssemblyPart(
-                **fields,
-                system=raw.get("System", ""),
-                lock_chip_class=raw.get("LockChipClass", ""),
-                ratchet_integrated=raw.get("RatchetIntegrated"),
-                combined=raw.get("Combined"),
-                simple=raw.get("Simple"),
-                simple_ratchets_only=raw.get("SimpleRatchetsOnly"),
-            )
-        )
-    return result
+    return [
+        assembly_part(part, records[part.id].metadata_json if part.catalog_name is not None else {})
+        for part in parts_list(session)
+    ]
 
 
 def observation_eligible(event: Event, observation: Observation) -> bool:

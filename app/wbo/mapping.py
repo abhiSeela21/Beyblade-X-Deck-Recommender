@@ -47,6 +47,26 @@ def configuration(kind: str, raw: dict) -> str:
     return "modular"
 
 
+def observations_from_report(data: WinningCombos) -> list[dict]:
+    observations = []
+    for combo in data.combos:
+        source = combo.model_dump(by_alias=True)
+        observations.append(
+            {
+                "source_row_id": str(combo.id),
+                "placement": source.get("Placement"),
+                "first": combo.first,
+                "finals": combo.finals,
+                "parts": {
+                    kind: source[key]["ID"]
+                    for key, kind in PART_ROLES.items()
+                    if source.get(key) is not None
+                },
+            }
+        )
+    return observations
+
+
 def snapshot_from_capture(
     folder: Path, *, reuse_basis: str, stages: dict | None = None
 ) -> Snapshot:
@@ -87,22 +107,7 @@ def snapshot_from_capture(
                     "Captured report EventID does not match the tournament's WBOEventID."
                 )
             state = "available" if data.combos else "absent"
-            for combo in data.combos:
-                source = combo.model_dump(by_alias=True)
-                components = {
-                    kind: source[key]["ID"]
-                    for key, kind in PART_ROLES.items()
-                    if source.get(key) is not None
-                }
-                observed.append(
-                    {
-                        "source_row_id": str(combo.id),
-                        "placement": source.get("Placement"),
-                        "first": combo.first,
-                        "finals": combo.finals,
-                        "parts": components,
-                    }
-                )
+            observed = observations_from_report(data)
         verification = verifications.get(row.wbo_event_id)
         stage = {}
         if verification:
