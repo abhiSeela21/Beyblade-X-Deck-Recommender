@@ -21,7 +21,7 @@ Each phase is a release checkpoint. Commit working changes separately with focus
 
 ### 1. Set the release boundary and cost controls
 
-**Status** — release policy defined. Provider account checks remain pending.
+**Status** — release policy defined. Provider account checks remain pending. Follow the [Phase 1 setup guide](PHASE-1-SETUP.md).
 
 - [x] **Choose the beta audience.** Begin owner-only, then invite individual testers by approved Firebase UID. A signed-in user without membership gets the same access as a visitor. Public access covers the sign-in page, its required assets, the privacy and support pages and a minimal process health response. Require membership for all Explorer pages and APIs, catalog, inventory, CSV preview and recommendations. Reject private requests on the server. Test this policy against the hosted entry point before invitations.
 - [ ] **Protect the provider accounts.** Assign an owner and recovery contact, enable MFA for administrators, store recovery codes privately and limit repository access to this project. Separate development and production settings. Use emulators and disposable PostgreSQL schemas for normal development.
