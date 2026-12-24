@@ -3,11 +3,57 @@
 ## Start here
 
 **Next assignment — [Task 03.4, Friday WBO collection](DEPLOYMENT-PLAN.md#task-034-friday-wbo-collection).**
-Do this task only. Check the local time before scheduling. The first target is
-December 25, 2026 at 9 a.m. Central. If missed, cover the same period on catch-up.
-Get authorization before installing the schedule. Keep captures local and
-reserve the independent evaluation window. Record the receipt and verification
-before moving to 04.1 in a separate chat.
+Do this task only. The owner authorized the Mac schedule, live WBO reads and
+local notifications. The first target is **December 25, 2026 at 9 a.m.
+America/Chicago** (15:00 UTC). The December 24 check was early. The live
+receipt and replay are pending. Keep this assignment open until all exit
+checks pass. Start 04.1 in a separate chat after that.
+
+### Friday collection checkpoint
+
+The collector is in local commit `c78411d` on `codex/hosted-seed-rehearsal`.
+The Mac user LaunchAgent `local.beybladex.friday` passed plist validation.
+On December 24 at 17:52 CST, launchd showed one successful startup check,
+the Friday 09:00 calendar trigger and RunAtLoad. The Mac uses America/Chicago.
+The startup guard made zero WBO requests. The test notification command
+returned zero at 17:52:06 CST and macOS logged the osascript connection.
+Visual delivery remains unconfirmed. Check the first run's notification
+alongside its receipt.
+
+The private checkpoint under `data/local/friday-wbo/` records the last broad
+discovery interval. The December 16 listing contained 100 distinct X events
+on page 1 of 13, with 99 spanning December 2–15 UTC and a partial December 1
+boundary. Earlier pages are incomplete across captures. The 53 reviewed
+WBO reports in the private seed cover 45 of those 99 events. Targeted
+December 20 captures leave December 16 onward unverified for discovery.
+No prior complete report sweep was found.
+
+Each sweep checks the full format 10 listing, including older reports and
+late submissions. It uses 50 items per page, a 50-page cap and a two-second
+delay before each request. It checks the first page again for drift.
+The private directory contains raw JSON by digest, page and report
+checkpoints, immutable review revisions, latest pointers and run receipts.
+The receipt records exclusions, failures, missing IDs and the last successful
+slot. The Mac calendar handles wake and RunAtLoad checks for missed Fridays
+at login. A repeated invocation resumes a partial slot or skips a completed one.
+
+The December 18–31 evaluation lane stays separate. Later dates remain in the
+extension lane pending verification of the ten-event and five-organizer
+targets across complete seven-day windows. Hold uncertain dates, unverified
+stages, ambiguous builds, missing mappings and removals for review. Keep
+reserved events out of production permanently. Stop at local review.
+
+The focused WBO and capture suite passed 43 checks with one PostgreSQL
+case skipped. Synthetic replay created zero duplicate candidates. Pagination,
+missed Fridays, partial recovery, late reports, corrections and notification
+failure were exercised. Ruff and staged secret checks passed.
+
+After the target, inspect `data/local/friday-wbo/receipts/` and the agent log.
+If due and incomplete, run `rtk proxy .venv/bin/python -m scripts.friday_wbo run`.
+Check the coverage and unresolved IDs, then repeat the command and verify
+the candidate count stays fixed. Verify the next calendar trigger with
+`rtk proxy launchctl print gui/501/local.beybladex.friday`. Record the live
+receipt, replay and notification evidence before advancing the handoff.
 
 ## Completed deployment checks
 
