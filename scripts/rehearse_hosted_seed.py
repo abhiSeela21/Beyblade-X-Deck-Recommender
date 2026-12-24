@@ -5,9 +5,8 @@ import json
 from sqlalchemy import select
 
 from app.db import Base, make_session_factory
-from app.imports.review import review_snapshot
-from app.imports.snapshot import Snapshot, import_snapshot
-from scripts.hosted_seed import verify_seed
+from app.imports.snapshot import Snapshot
+from scripts.hosted_seed import review_or_apply, verify_seed
 from scripts.rehearse_hosted_postgres import (
     OPERATOR,
     ROOT,
@@ -135,15 +134,13 @@ def rehearse_seed(socket):
             for attempt in ("initial", "replay"):
                 for source in sources:
                     before = all_rows(factory)
-                    review = review_snapshot(factory, source, allow_synthetic=True)
+                    review = review_or_apply(factory, source, apply=False, allow_synthetic=True)
                     require(before == all_rows(factory), "Review retained rows")
                     require(
                         all(not e["removed_source_row_ids"] for e in review["events"]),
                         "Review would remove a source row",
                     )
-                    counts = import_snapshot(
-                        factory, source.model_dump(mode="json"), allow_synthetic=True
-                    )
+                    counts = review_or_apply(factory, source, apply=True, allow_synthetic=True)
                     counts.pop("run_id")
                     require(counts == review["would_create"], "Applied counts differ from review")
                     if attempt == "replay":

@@ -73,12 +73,12 @@ disposable cluster. The regular CLI rejects synthetic snapshots.
 
 2. Check the Free plan and usage, suspend other writers, and take a verified
    backup of the empty target. On the operator machine, supply the same direct
-   `deck_scout_owner` URL from private secret storage as both
-   `NEON_DIRECT_DATABASE_URL` and `DATABASE_URL` for this invocation only.
+   `deck_scout_owner` URL from private secret storage as
+   `NEON_DIRECT_DATABASE_URL` for every command in steps 2–5.
    Set `SSL_CERT_FILE=/etc/ssl/cert.pem` on the operator Mac. Confirm the
    project, branch, and direct endpoint against the [connectivity record](NEON-CONNECTIVITY.md).
-   Stop if either URL is missing or the two differ. The ordinary importer can
-   otherwise fall back to a local database.
+   Each command validates the direct URL, TLS, schema ownership and installed
+   Alembic revision against the current checkout before using the database.
 
    ```sh
    rtk proxy .venv/bin/python -m scripts.hosted_seed --preflight \
@@ -94,15 +94,20 @@ disposable cluster. The regular CLI rejects synthetic snapshots.
    and reconcile the audit and committed rows before resuming.
 
    ```sh
-   rtk proxy .venv/bin/python -m app.cli review-snapshot data/local/approved-seed/wbo.json
-   rtk proxy .venv/bin/python -m app.cli import-snapshot data/local/approved-seed/wbo.json
-   rtk proxy .venv/bin/python -m app.cli review-snapshot data/local/approved-seed/ai-athlete-cup.json
-   rtk proxy .venv/bin/python -m app.cli import-snapshot data/local/approved-seed/ai-athlete-cup.json
+   rtk proxy .venv/bin/python -m scripts.hosted_seed --review wbo \
+     data/local/approved-seed/wbo.json data/local/approved-seed/ai-athlete-cup.json
+   rtk proxy .venv/bin/python -m scripts.hosted_seed --apply wbo \
+     data/local/approved-seed/wbo.json data/local/approved-seed/ai-athlete-cup.json
+   rtk proxy .venv/bin/python -m scripts.hosted_seed --review ai-athlete-cup \
+     data/local/approved-seed/wbo.json data/local/approved-seed/ai-athlete-cup.json
+   rtk proxy .venv/bin/python -m scripts.hosted_seed --apply ai-athlete-cup \
+     data/local/approved-seed/wbo.json data/local/approved-seed/ai-athlete-cup.json
    ```
 
 4. Verify the imported rows in a read-only transaction. Save the result privately.
    Check the counts above and the conventional and mixed recommendations. The
-   verifier derives both inventories from reported builds and checks deck legality.
+   verifier derives both inventories from reported builds, checks deck legality
+   and independently counts distinct source events for every recommended build.
 
    ```sh
    rtk proxy .venv/bin/python -m scripts.hosted_seed --verify \

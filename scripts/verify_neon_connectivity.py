@@ -28,11 +28,11 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def verify_direct(operator):
+def verify_direct(operator, *, revision="24c815818fe2"):
     require(operator.pgconn.ssl_in_use, "Direct operator connection is not using TLS")
     require(170000 <= operator.info.server_version < 180000, "Expected PostgreSQL 17")
-    revision = operator.execute("SELECT version_num FROM public.alembic_version").fetchall()
-    require(revision == [("24c815818fe2",)], f"Unexpected migration revision: {revision}")
+    installed = operator.execute("SELECT version_num FROM public.alembic_version").fetchall()
+    require(installed == [(revision,)], f"Unexpected migration revision: {installed}")
     owner = operator.execute("""
         SELECT session_user = current_user AND pg_get_userbyid(nspowner) = current_user
         FROM pg_namespace WHERE nspname = 'public'
@@ -127,23 +127,32 @@ def verify_pool(engine, username, marker):
     )
 
 
-def main():
+def direct_operator_url(value):
     try:
-        direct = make_url(os.environ["NEON_DIRECT_DATABASE_URL"])
+        direct = make_url(value)
     except (ArgumentError, ValueError):
         raise ValueError("Invalid direct operator URL") from None
-    pooled = pooled_database_url(os.environ["NEON_POOLED_DATABASE_URL"])
-    label, suffix = pooled.host.split(".", 1)
-    expected_host = f"{label.removesuffix('-pooler')}.{suffix}"
     require(
         direct.drivername == "postgresql+psycopg"
-        and direct.host == expected_host
         and direct.port in (5432, None)
-        and direct.database == pooled.database
         and direct.username == "deck_scout_owner"
         and direct.password
         and direct.query
         == {"sslmode": "verify-full", "sslrootcert": "system", "channel_binding": "require"},
+        "Expected the direct operator login and verified TLS",
+    )
+    return direct
+
+
+def main():
+    direct = direct_operator_url(os.environ["NEON_DIRECT_DATABASE_URL"])
+    pooled = pooled_database_url(os.environ["NEON_POOLED_DATABASE_URL"])
+    label, suffix = pooled.host.split(".", 1)
+    expected_host = f"{label.removesuffix('-pooler')}.{suffix}"
+    require(
+        direct.host == expected_host
+        and direct.database == pooled.database
+        and direct.username != pooled.username,
         "Expected matching Neon endpoints with distinct logins and verified TLS",
     )
     engine = create_hosted_engine(pooled)

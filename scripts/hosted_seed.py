@@ -4,15 +4,17 @@ import argparse
 import json
 import os
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
 from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import select, text
-from sqlalchemy.engine import make_url
 
 from app.combo_repository import combo_statistics, complete_combo_descriptors, explorer_catalog
 from app.db import Alias, Base, ComboRecord, Event, Observation, SourcePart, make_session_factory
@@ -20,12 +22,26 @@ from app.domain.assemblies import ASSEMBLY_RULESET, Build, build_errors, deck_er
 from app.domain.assembly_ranking import recommend_assemblies
 from app.domain.models import normalize
 from app.explorer_repository import combo_components_map, load_report_window
-from app.imports.snapshot import Snapshot
+from app.imports.review import review_snapshot
+from app.imports.snapshot import Snapshot, import_snapshot
 from app.meta_repository import blade_statistics
 from app.repository import application_parts, load_evidence, observation_eligible
-from scripts.verify_neon_connectivity import require, verify_direct, verify_empty
+from scripts.verify_neon_connectivity import (
+    direct_operator_url,
+    require,
+    verify_direct,
+    verify_empty,
+)
 
 SOURCES = ("wbo", "ai-athlete-cup")
+
+
+class Seed(NamedTuple):
+    catalog: dict
+    mappings: dict
+    aliases: set
+    events: dict
+    observations: dict
 
 
 def read_sources(paths):
@@ -94,7 +110,7 @@ def expected_seed(snapshots):
                     row.finals,
                     components,
                 )
-    return catalog, mappings, aliases, events, observations
+    return Seed(catalog, mappings, aliases, events, observations)
 
 
 def verify_storage(session, expected):
@@ -221,7 +237,39 @@ def verify_explorer(session, events):
     return totals
 
 
-def recommendations(session):
+def source_support(seed):
+    support = defaultdict(set)
+    for key, event in seed.events.items():
+        for row in event.observations:
+            if observation_eligible(event, row):
+                components = seed.observations[*key, row.source_row_id][-1]
+                support[components].add(key)
+    return support
+
+
+def verify_scores(lineup, deck, support, event_ids):
+    scores = []
+    for combo, build in zip(lineup["combos"], deck, strict=True):
+        key = tuple(sorted((p.kind, normalize(p.name)) for p in build.parts))
+        expected = support.get(key, set())
+        actual = [event_ids[e["event_id"]] for e in combo["events"]]
+        require(
+            set(actual) == expected
+            and len(actual) == len(expected)
+            and combo["event_support"] == len(expected),
+            f"Source event support differs for {combo['label']}",
+        )
+        scores.append(len(expected))
+    require(
+        lineup["reported_combos"] == sum(bool(score) for score in scores)
+        and lineup["event_support"] == sum(scores),
+        "Lineup score differs from the source reports",
+    )
+
+
+def recommendations(session, seed):
+    support = source_support(seed)
+    event_ids = {e.id: (e.source, e.local_id) for e in session.scalars(select(Event))}
     parts = application_parts(session)
     by_id = {p.id: p for p in parts}
     evidence = load_evidence(session, include_assemblies=True)
@@ -245,6 +293,7 @@ def recommendations(session):
         for lineup in result["lineups"]:
             deck = [Build(tuple(by_id[pid] for pid in c["part_ids"])) for c in lineup["combos"]]
             require(not deck_errors(deck, owned, ASSEMBLY_RULESET), f"Illegal deck: {profile}")
+            verify_scores(lineup, deck, support, event_ids)
         require(result["lineups"][0]["reported_combos"] == 3, f"Missing support: {profile}")
         results[profile] = result["lineups"]
     return results
@@ -254,13 +303,32 @@ def verify_seed(session, snapshots):
     expected = expected_seed(snapshots)
     builds = verify_storage(session, expected)
     return {
-        "physical_parts": len(expected[0]),
-        "source_mappings": len(expected[1]),
-        "aliases": len(expected[2]),
+        "physical_parts": len(expected.catalog),
+        "source_mappings": len(expected.mappings),
+        "aliases": len(expected.aliases),
         "builds": builds,
-        "explorer": verify_explorer(session, expected[3]),
-        "lineups": recommendations(session),
+        "explorer": verify_explorer(session, expected.events),
+        "lineups": recommendations(session, expected),
     }
+
+
+def review_or_apply(factory, source, *, apply, allow_synthetic=False):
+    preview = review_snapshot(factory, source, allow_synthetic=allow_synthetic)
+    if not apply:
+        return preview
+    require(
+        all(not e["removed_source_row_ids"] for e in preview["events"]),
+        "The seed would remove existing rows",
+    )
+    require(
+        all(
+            row["assembly_status"] != "incomplete"
+            for e in preview["events"]
+            for row in e["observations"]
+        ),
+        "The seed contains incomplete assemblies",
+    )
+    return import_snapshot(factory, source.model_dump(mode="json"), allow_synthetic=allow_synthetic)
 
 
 def main():
@@ -269,42 +337,39 @@ def main():
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--verify", action="store_true", help="Read-only operator verification")
     actions.add_argument("--preflight", action="store_true", help="Check the empty operator target")
+    actions.add_argument("--review", choices=SOURCES, help="Preview one source and roll back")
+    actions.add_argument("--apply", choices=SOURCES, help="Apply one approved source")
     args = parser.parse_args()
     snapshots, manifest = read_sources(args.snapshots)
     expected_seed(snapshots)
-    if not (args.preflight or args.verify):
+    if not (args.preflight or args.verify or args.review or args.apply):
         print(json.dumps(manifest, indent=2))
         return
+    direct = direct_operator_url(os.environ["NEON_DIRECT_DATABASE_URL"])
     require(
-        os.environ.get("DATABASE_URL") == os.environ["NEON_DIRECT_DATABASE_URL"],
-        "The importer and verifier must use the same direct operator connection",
-    )
-    direct = make_url(os.environ["NEON_DIRECT_DATABASE_URL"])
-    require(
-        direct.drivername == "postgresql+psycopg"
-        and direct.username == "deck_scout_owner"
-        and direct.database == "deck_scout"
-        and direct.password
-        and direct.port in (None, 5432)
+        direct.database == "deck_scout"
         and re.fullmatch(
             r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.us-west-2\.aws\.neon\.tech", direct.host or ""
         )
-        and not direct.host.split(".")[0].endswith("-pooler")
-        and direct.query
-        == {"sslmode": "verify-full", "sslrootcert": "system", "channel_binding": "require"},
+        and not direct.host.split(".")[0].endswith("-pooler"),
         "Expected the direct Oregon operator connection with verified TLS",
     )
     factory = make_session_factory(direct)
     try:
+        revision = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
         with factory() as session:
             session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
             raw = session.connection().connection.driver_connection
-            verify_direct(raw)
+            verify_direct(raw, revision=revision)
             if args.preflight:
                 verify_empty(raw)
                 print("Direct operator, current schema and empty target verified.")
-            else:
+            elif args.verify:
                 print(json.dumps(verify_seed(session, snapshots), indent=2))
+        if args.review or args.apply:
+            source = snapshots[SOURCES.index(args.review or args.apply)]
+            result = review_or_apply(factory, source, apply=bool(args.apply))
+            print(json.dumps(result, indent=2))
     finally:
         factory.kw["bind"].dispose()
 
