@@ -2,9 +2,14 @@
 
 ## Start here
 
-**Next assignment — Task 04.1, hosted identity and membership.**
-Do this task only. The [deployment plan](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat)
-defines its exit check and gives each later task a separate chat.
+**Next assignment — [Task 03.4, Friday WBO collection](DEPLOYMENT-PLAN.md#task-034-friday-wbo-collection).**
+Do this task only. Check the local time before scheduling. The first target is
+December 25, 2026 at 9 a.m. Central. If missed, cover the same period on catch-up.
+Get authorization before installing the schedule. Keep captures local and
+reserve the independent evaluation window. Record the receipt and verification
+before moving to 04.1 in a separate chat.
+
+## Completed deployment checks
 
 Task 03.3 passed on disposable PostgreSQL 17.11. Two synthetic sources
 produced 15 physical parts, 23 mappings, six builds, three events and nine
@@ -12,8 +17,9 @@ observations. Replay added zero shared rows and preserved the Explorer totals
 and both recommendation profiles. The private candidate manifest covers 58
 reviewed events and 519 observations. The [seed procedure](HOSTED-SEED.md)
 requires separate approval and verified reuse rights before live transfer.
-Task 04.1 uses synthetic identities and additive migrations on scratch
-PostgreSQL. Keep hosted private routes closed and LAN accounts isolated.
+The [public release plan](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat)
+supersedes the private beta plan. Keep hosted private routes closed until the
+identity and session checks pass. Keep LAN accounts isolated.
 
 Task 03.2 passed on Neon Free in Oregon at $0/month. The direct operator
 applied Alembic head `24c815818fe2` on PostgreSQL 17.12. The hosted runtime
@@ -115,31 +121,10 @@ under `data/local/ingestion/wbo-dec10-11-five/` and
 
 ## Post-base-app roadmap
 
-1. **Maintain tournament evidence.** Use the reviewed ingestion workflow.
-   Review changes before applying each batch, then verify source and stage
-   citations and confirm that replay creates zero duplicates.
-   [Ingestion guide](TOURNAMENT-INGESTION.md).
-2. **Complete the independent evaluation.** The frozen rankers still await a
-   complete verified post-freeze batch across several organizers. Recheck the
-   date and timezone before giving collection instructions. Keep the batch out
-   of production training, validate it, and run the three frozen methods once.
-   Retain the current exact-combo ranker as the production default unless the
-   independent results establish a consistent improvement. Keep collected
-   evidence, receipts, and owner profiles under `data/local/`.
-   [Freeze protocol](RECOMMENDATION-FREEZE.md) · [Runner guide](FROZEN-EVALUATION.md).
-3. **Add accounts and cross-device inventory.** Implement sign-in, private
-   inventory ownership, server-side saving, and synchronization. This gives a
-   user the same saved inventory across devices.
-4. **Prepare hosting.** Choose the smallest architecture that supports the
-   app, database, authentication, backups, and monitoring. The previously
-   discussed AWS services remain a proposal. Resolve the hard $0 constraint
-   before starting AWS implementation.
-5. **Integrate a read-only agent.** Give it access to the signed-in user's
-   inventory, recommendations, legality results, and cited tournament evidence.
-   Start with questions such as “Why this deck?” and “What can I build with
-   this Blade?” The existing ranker and legality validator remain authoritative.
-6. **Polish for release.** Improve onboarding and product presentation, then
-   consider theme options and part sprites with documented reuse rights.
+Follow the [deployment plan](DEPLOYMENT-PLAN.md) for public guest access,
+Google sign-in, verified Friday updates, recovery and release checks.
+Keep the [independent evaluation](FROZEN-EVALUATION.md) separate from launch.
+The read-only agent, optional themes and sprites remain later work.
 
 ## Decisions to carry forward
 

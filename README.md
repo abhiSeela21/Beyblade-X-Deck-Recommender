@@ -258,24 +258,13 @@ These checks use a temporary database and synthetic tournament fixtures. They co
 
 ## Roadmap
 
-1. **Maintain tournament evidence.** Review each new batch, verify source and
-   stage citations, and confirm duplicate-free replay. Confirm redistribution
-   terms before publishing any captured dataset.
-2. **Complete the independent evaluation.** This remains pending. Collect the
-   full verified post-freeze batch and keep it outside production training.
-   After validation, run the three frozen ranking methods once. Keep the current
-   exact-combo ranker unless the independent results establish a consistent
-   improvement. [Evaluation protocol](docs/RECOMMENDATION-FREEZE.md).
-3. **Add accounts and cross-device inventory.** Implement sign-in, private
-   inventory ownership, server-side saving, and synchronization.
-4. **Prepare hosting.** Choose the smallest architecture that supports the app,
-   PostgreSQL, authentication, backups, and monitoring. AWS remains a hosting
-   proposal. Implementation depends on resolving the hard $0 budget.
-5. **Integrate a read-only agent.** Let users ask about their own inventory,
-   recommendations, legality results, and cited evidence. The existing ranker
-   and legality validator remain authoritative.
-6. **Polish for release.** Improve onboarding and product presentation, then
-   consider theme options and part sprites with documented reuse rights.
+The [deployment plan](docs/DEPLOYMENT-PLAN.md) covers public guest access,
+Google sign-in for private inventory sync and a $0 hosted release. The
+[next task](docs/DEPLOYMENT-PLAN.md#task-034-friday-wbo-collection) is local
+Friday WBO collection. See the [project handoff](docs/NEXT-CODEX-HANDOFF.md)
+for the latest verification checkpoint.
 
-See the [project handoff](docs/NEXT-CODEX-HANDOFF.md) for implementation details
-and the latest verification checkpoint.
+The [independent evaluation](docs/RECOMMENDATION-FREEZE.md) runs separately.
+Keep its reports outside production training and retain the exact-combo ranker
+unless the frozen comparison establishes consistent improvement. The read-only
+agent, optional themes and part sprites remain future work.
