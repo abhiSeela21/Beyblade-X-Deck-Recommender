@@ -1,0 +1,257 @@
+"""Task 03.1: run real Alembic and privilege checks on a fresh, socket-only PG17."""
+
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import psycopg
+from psycopg import sql
+from sqlalchemy.engine import URL
+
+ROOT = Path(__file__).resolve().parents[1]
+ADMIN = "rehearsal_admin"
+OPERATOR = "deck_scout_operator"
+RUNTIME = "deck_scout_runtime"
+CATALOG_REVISION = "d2e9e4522dce"
+ACCOUNT_REVISION = "24c815818fe2"
+SHARED = (
+    "parts",
+    "aliases",
+    "source_parts",
+    "events",
+    "combos",
+    "combo_components",
+    "observations",
+)
+PRIVATE = ("import_runs", "recommendations", "local_accounts", "local_sessions", "alembic_version")
+CATALOG_FIXTURE = """
+INSERT INTO parts (kind, name, normalized_name, configuration, duplicate_group, metadata_json)
+VALUES ('blade', 'Fixture Blade', 'fixture blade', 'integrated', '', '{}'),
+       ('bit', 'Fixture Bit', 'fixture bit', 'conventional', '', '{}');
+INSERT INTO aliases (kind, normalized_name, part_id) VALUES ('blade', 'fixture alias', 1);
+INSERT INTO source_parts (source, kind, external_id, part_id)
+VALUES ('fixture', 'blade', 'synthetic-1', 1);
+INSERT INTO events (source, local_id, title, occurred_at, timezone, format_code, source_url,
+                    first_battle_type, combo_status, raw)
+VALUES ('fixture', 'synthetic-event', 'Fixture Event', '2026-01-01T12:00:00Z', 'UTC', 10,
+        'https://example.invalid/fixture', 1, 'available', '{}');
+INSERT INTO combos (composition_key) VALUES ('blade:1|bit:2');
+INSERT INTO combo_components (combo_id, role, part_id) VALUES (1, 'blade', 1), (1, 'bit', 2);
+INSERT INTO observations (event_id, source_row_id, combo_id, placement, first, finals)
+VALUES (1, 'fixture-row', 1, 1, true, false);
+"""
+ACCOUNT_FIXTURE = """
+INSERT INTO local_accounts (username, password_hash, inventory_version, inventory_rows)
+VALUES ('fixture-owner', 'unusable-fixture-hash', 1, '[{"part_id":1,"quantity":2}]');
+INSERT INTO local_sessions (token_hash, account_id, csrf_token, expires_at)
+VALUES ('fixture-token-hash', 1, 'fixture-csrf', '2026-01-02T12:00:00Z');
+"""
+
+
+def run(*args, **kwargs):
+    return subprocess.run(["rtk", "proxy", *args], cwd=ROOT, check=True, **kwargs)
+
+
+def connect(socket, database, role):
+    return psycopg.connect(host=socket, port=5432, dbname=database, user=role, autocommit=True)
+
+
+def database_env(socket, database):
+    url = URL.create(
+        "postgresql+psycopg",
+        username=OPERATOR,
+        database=database,
+        query={"host": socket, "port": "5432"},
+    )
+    return {**os.environ, "DATABASE_URL": str(url), "TEST_DATABASE_URL": str(url)}
+
+
+def create_database(socket, database):
+    with connect(socket, "postgres", ADMIN) as admin:
+        name = sql.Identifier(database)
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(name))
+        admin.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(name))
+        admin.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}, {}").format(
+                name, sql.Identifier(OPERATOR), sql.Identifier(RUNTIME)
+            )
+        )
+    with connect(socket, database, ADMIN) as admin:
+        admin.execute(sql.SQL("ALTER SCHEMA public OWNER TO {}").format(sql.Identifier(OPERATOR)))
+
+
+def alembic(socket, database, *args):
+    run(sys.executable, "-m", "alembic", *args, env=database_env(socket, database))
+
+
+def snapshot(conn, tables):
+    rows = {}
+    for table in tables:
+        query = sql.SQL("SELECT to_jsonb(t) FROM public.{} t ORDER BY 1")
+        rows[table] = conn.execute(query.format(sql.Identifier(table))).fetchall()
+        assert rows[table], f"Fixture missing from {table}"
+    return rows
+
+
+def verify_head(conn):
+    assert conn.execute("SELECT version_num FROM alembic_version").fetchall() == [
+        (ACCOUNT_REVISION,)
+    ]
+
+
+def denied(conn, statement):
+    try:
+        with conn.transaction(force_rollback=True):
+            conn.execute(statement)
+    except psycopg.errors.InsufficientPrivilege:
+        return
+    raise AssertionError(f"Runtime operation was allowed: {statement}")
+
+
+def verify_roles(socket, database, operator):
+    operator.execute((ROOT / "scripts/hosted_runtime_grants.sql").read_text())
+    operator.execute("CREATE TABLE future_table (id serial PRIMARY KEY)")
+    operator.execute("CREATE FUNCTION future_function() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+    operator.execute("CREATE TYPE future_type AS ENUM ('fixture')")
+    operator.execute("INSERT INTO future_table DEFAULT VALUES")
+    assert operator.execute("SELECT id, future_function() FROM future_table").fetchone() == (1, 1)
+
+    assert operator.execute(
+        "SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = 'public'"
+    ).fetchone() == (OPERATOR,)
+    owners = operator.execute("""
+        SELECT relname, relkind, pg_get_userbyid(relowner) FROM pg_class
+        WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'S')
+    """).fetchall()
+    assert {name for name, kind, _ in owners if kind == "r"} == {*SHARED, *PRIVATE, "future_table"}
+    assert {owner for _, _, owner in owners} == {OPERATOR}
+
+    with connect(socket, database, RUNTIME) as runtime:
+        assert runtime.execute("SELECT session_user, current_user").fetchone() == (RUNTIME, RUNTIME)
+        assert snapshot(runtime, SHARED) == snapshot(operator, SHARED)
+        for table in SHARED:
+            denied(runtime, f"INSERT INTO public.{table} SELECT * FROM public.{table}")
+            denied(runtime, f"UPDATE public.{table} SET id = id")
+            denied(runtime, f"DELETE FROM public.{table}")
+            denied(runtime, f"TRUNCATE public.{table} CASCADE")
+        for table in (*PRIVATE, "future_table"):
+            denied(runtime, f"SELECT * FROM public.{table}")
+            denied(runtime, f"INSERT INTO public.{table} DEFAULT VALUES")
+            denied(runtime, f"DELETE FROM public.{table}")
+        for name, kind, _ in owners:
+            if kind == "S":
+                denied(runtime, f"SELECT nextval('public.{name}')")
+        for statement in (
+            "CREATE TABLE public.rehearsal_ddl (id int)",
+            "CREATE TEMP TABLE rehearsal_ddl (id int)",
+            "CREATE SCHEMA rehearsal_ddl",
+            "ALTER TABLE public.parts ADD COLUMN rehearsal_ddl int",
+            "DROP TABLE public.parts CASCADE",
+            f"SET ROLE {OPERATOR}",
+            "SELECT public.future_function()",
+        ):
+            denied(runtime, statement)
+        assert runtime.execute(
+            "SELECT has_type_privilege('public.future_type', 'USAGE')"
+        ).fetchone() == (False,)
+    print("Verified operator ownership and runtime reads, denied writes/DDL, and future defaults.")
+
+
+def rehearse(socket):
+    create_database(socket, "clean")
+    alembic(socket, "clean", "upgrade", "head")
+    alembic(socket, "clean", "check")
+    with connect(socket, "clean", OPERATOR) as conn:
+        verify_head(conn)
+        assert conn.execute("SELECT count(*) FROM parts").fetchone() == (0,)
+    print(f"Clean upgrade reached {ACCOUNT_REVISION} with an empty catalog.")
+
+    create_database(socket, "baseline")
+    alembic(socket, "baseline", "upgrade", CATALOG_REVISION)
+    with connect(socket, "baseline", OPERATOR) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == (
+            CATALOG_REVISION,
+        )
+        conn.execute(CATALOG_FIXTURE)
+        catalog = snapshot(conn, SHARED)
+        alembic(socket, "baseline", "upgrade", "head")
+        alembic(socket, "baseline", "check")
+        verify_head(conn)
+        assert snapshot(conn, SHARED) == catalog
+        conn.execute(ACCOUNT_FIXTURE)
+        accounts = snapshot(conn, ("local_accounts", "local_sessions"))
+        alembic(socket, "baseline", "upgrade", "head")
+        verify_head(conn)
+        assert snapshot(conn, SHARED) == catalog
+        assert snapshot(conn, tuple(accounts)) == accounts
+        print(f"Preserved catalog/evidence rows from {CATALOG_REVISION} and account rows at head.")
+        verify_roles(socket, "baseline", conn)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pg-bin", type=Path, required=True, help="PostgreSQL 17 bin directory")
+    parser.add_argument("--regression", action="store_true", help="Also run pytest with Chromium")
+    args = parser.parse_args()
+    pg_ctl = args.pg_bin.resolve() / "pg_ctl"
+    version = run(pg_ctl, "--version", capture_output=True, text=True).stdout.strip()
+    if not version.startswith("pg_ctl (PostgreSQL) 17."):
+        parser.error(f"PostgreSQL 17 required; found {version}")
+    print(version, flush=True)
+
+    # Ignore inherited libpq settings. Every connection names the private socket explicitly.
+    for name in tuple(os.environ):
+        if name.startswith("PG"):
+            del os.environ[name]
+    with TemporaryDirectory(prefix="scout-pg17-", dir="/tmp") as socket:
+        data = Path(socket) / "data"
+        log = Path(socket) / "postgres.log"
+        run(
+            pg_ctl.with_name("initdb"),
+            "-D",
+            data,
+            "-U",
+            ADMIN,
+            "--no-instructions",
+            "--auth-local=trust",
+            "--auth-host=reject",
+            "--locale=C",
+            "--encoding=UTF8",
+            stdout=subprocess.DEVNULL,
+        )
+        run(pg_ctl, "-D", data, "-l", log, "-o", f"-k {socket} -p 5432 -h ''", "start")
+        try:
+            with connect(socket, "postgres", ADMIN) as admin:
+                assert 170000 <= admin.info.server_version < 180000
+                assert admin.execute("SHOW listen_addresses").fetchone() == ("",)
+                for role in (OPERATOR, RUNTIME):
+                    admin.execute(
+                        sql.SQL("CREATE ROLE {} LOGIN NOINHERIT").format(sql.Identifier(role))
+                    )
+            rehearse(socket)
+            if args.regression:
+                create_database(socket, "regression")
+                with connect(socket, "regression", ADMIN) as admin:
+                    # Existing PostgreSQL pytest fixtures create one schema per test.
+                    admin.execute(
+                        sql.SQL("GRANT CREATE ON DATABASE regression TO {}").format(
+                            sql.Identifier(OPERATOR)
+                        )
+                    )
+                run(
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--run-browser",
+                    env=database_env(socket, "regression"),
+                )
+        finally:
+            run(pg_ctl, "-D", data, "-m", "fast", "stop")
+
+
+if __name__ == "__main__":
+    main()
