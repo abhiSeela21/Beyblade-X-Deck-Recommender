@@ -252,7 +252,13 @@ Imported three events and thirty observations, bringing eligible coverage to twe
 
 # Missed-combination audit — December 16, 2026
 
-Completed a read-only inventory and miss audit on the frozen seventeen-event/five-event split. Reproduced saved ranker metrics and exhaustively validated the hindsight lineup ceiling. Inventory matching succeeded; coverage gaps largely reflect unowned parts. Most buildable misses already had training evidence, and part conflicts explain several exclusions. Current top-three alternatives repeat the same core and add no fresh match beyond the first lineup. The proposed next experiment is more varied alternatives retaining exact-combo evidence, evaluated on another untouched cohort and multiple inventories. [Audit conclusions](RECOMMENDATION-AUDIT.md). Detailed inventory-derived findings remain private under ignored local storage. Production scoring is unchanged.
+The read-only audit reproduced the saved metrics for 17 training events and five previously evaluated reports. All positive-quantity inventory rows matched catalog parts. The conventional profile excluded one integrated configuration. Most distinct conventional holdout combos required unowned parts. All but one buildable holdout combo had exact training evidence, and several competed for the same parts.
+
+The part-level ranker favored an unreported combo whose parts had stronger individual event counts. The displaced combo recurred in the fresh reports. The current ranker also missed a substitution with fewer training reports. Its top three alternatives shared a two-combo core and added no fresh matches beyond the first lineup.
+
+The audit checked every triple of buildable holdout combos with the shared lineup validator. With hindsight, the best legal lineup raised distinct matches from two to three and combo-event pairs from five to six. Restricting the search to training-reported combos reached the same ceiling. These results measure headroom on known outcomes. The five reports became development data, and production scoring stayed unchanged.
+
+The next experiment tested more varied alternatives on fresh reports. The audit also proposed separating unavailable parts, unsupported configurations and scoring misses in evaluation output. The detailed findings and read-only script remain private under `data/local/` in `MISSED-COMBO-AUDIT.md`, `missed-combo-audit.json` and `audit_misses.py`.
 
 # Additional fresh organizer comparison — December 15, 2026
 
