@@ -1,0 +1,114 @@
+"""Hosted entry point for the owner-only beta."""
+
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
+
+ROOT = Path(__file__).resolve().parent
+HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+HOSTNAME = rf"(?:{HOST_LABEL}\.)+[a-z][a-z0-9-]{{0,62}}"
+NEON_POOLER = rf"{HOST_LABEL}-pooler\.(?:{HOST_LABEL}\.)+neon\.tech"
+
+
+def required(name):
+    value = os.environ.get(name)
+    if not value:
+        raise ValueError(f"Set {name} for the hosted service.")
+    return value
+
+
+@dataclass(frozen=True)
+class HostedSettings:
+    origin: str
+    database_url: str = field(repr=False)
+    firebase_project: str
+    firebase_credentials: Path = field(repr=False)
+
+    @classmethod
+    def from_environment(cls):
+        origin = required("DECK_SCOUT_PUBLIC_ORIGIN")
+        if not re.fullmatch(rf"https://{HOSTNAME}", origin):
+            raise ValueError("DECK_SCOUT_PUBLIC_ORIGIN must be a lowercase HTTPS origin.")
+
+        database_url = required("DATABASE_URL")
+        message = "DATABASE_URL must use the Neon pooler, psycopg, and system CA verification."
+        try:
+            url = make_url(database_url)
+        except (ArgumentError, ValueError):
+            raise ValueError(message) from None
+        if (
+            url.drivername != "postgresql+psycopg"
+            or not re.fullmatch(NEON_POOLER, url.host or "")
+            or not all((url.username, url.password, url.database))
+            or url.port not in (None, 5432)
+            or url.query.get("sslmode") != "verify-full"
+            or url.query.get("sslrootcert") != "system"
+            or url.query.get("channel_binding", "require") != "require"
+            or set(url.query) - {"sslmode", "sslrootcert", "channel_binding"}
+        ):
+            raise ValueError(message)
+
+        project = required("FIREBASE_PROJECT_ID")
+        if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", project):
+            raise ValueError("FIREBASE_PROJECT_ID must be a Firebase project ID.")
+        credentials = Path(required("FIREBASE_ADMIN_CREDENTIALS_FILE"))
+        try:
+            account = json.loads(credentials.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError("FIREBASE_ADMIN_CREDENTIALS_FILE must be readable JSON.") from None
+        if (
+            not isinstance(account, dict)
+            or account.get("type") != "service_account"
+            or account.get("project_id") != project
+            or not all(
+                isinstance(account.get(key), str) and account[key]
+                for key in ("client_email", "private_key")
+            )
+        ):
+            raise ValueError("Firebase service account credentials must match FIREBASE_PROJECT_ID.")
+        return cls(origin, database_url, project, credentials)
+
+
+def create_hosted_app() -> FastAPI:
+    settings = HostedSettings.from_environment()
+    authority = settings.origin.removeprefix("https://")
+    app = FastAPI(
+        title="Beyblade X Deck Scout",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        redirect_slashes=False,
+    )
+    templates = Jinja2Templates(directory=ROOT / "templates")
+
+    @app.middleware("http")
+    async def canonical_host(request: Request, call_next):
+        if [host.lower() for host in request.headers.getlist("host")] != [authority]:
+            return JSONResponse({"detail": "Unrecognized host."}, status_code=400)
+        return await call_next(request)
+
+    @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/")
+    def home(request: Request):
+        return templates.TemplateResponse(request=request, name="hosted.html")
+
+    @app.api_route("/static/style.css", methods=["GET", "HEAD"], include_in_schema=False)
+    def stylesheet():
+        return FileResponse(ROOT / "static/style.css", media_type="text/css")
+
+    @app.api_route("/static/mark.svg", methods=["GET", "HEAD"], include_in_schema=False)
+    def mark():
+        return FileResponse(ROOT / "static/mark.svg", media_type="image/svg+xml")
+
+    return app
