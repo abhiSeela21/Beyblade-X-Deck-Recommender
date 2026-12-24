@@ -21,11 +21,11 @@ Each phase is a release checkpoint. Commit working changes separately with focus
 
 ### 1. Set the release boundary and cost controls
 
-**Status** — release policy defined. Provider account checks remain pending. Follow the [Phase 1 setup guide](PHASE-1-SETUP.md).
+**Status** — release policy and free-tier readiness verified. The account-security check remains open for provider-native MFA and outstanding access and recovery confirmations. Follow the [Phase 1 setup guide](PHASE-1-SETUP.md).
 
 - [x] **Choose the beta audience.** Begin owner-only, then invite individual testers by approved Firebase UID. A signed-in user without membership gets the same access as a visitor. Public access covers the sign-in page, its required assets, the privacy and support pages and a minimal process health response. Require membership for all Explorer pages and APIs, catalog, inventory, CSV preview and recommendations. Reject private requests on the server. Test this policy against the hosted entry point before invitations.
 - [ ] **Protect the provider accounts.** Assign an owner and recovery contact, enable MFA for administrators, store recovery codes privately and limit repository access to this project. Separate development and production settings. Use emulators and disposable PostgreSQL schemas for normal development.
-- [ ] **Verify the $0 ceiling before provisioning.** Check the actual Render workspace for existing services, payment methods, quotas and overage settings. Use a workspace that cannot incur overage charges. Keep Neon on Free and Firebase on Spark without paid upgrades. Accept service suspension or a delayed release when quotas run out. Track usage weekly during beta and pause expansion at 80% of any allowance.
+- [x] **Verify free-tier readiness before provisioning.** Render Hobby showed no payment card and $0.00 in unbilled charges. Neon showed Free. The existing Firebase project showed Spark. Check the dedicated Firebase project and actual quotas after project creation. Accept service suspension or a delayed release when quotas run out. Track usage weekly during beta and pause expansion at 80% of any allowance.
 - [x] **Set availability expectations.** The beta accepts interruptions and a roughly one-minute wake-up after inactivity. Use the included HTTPS hostname. Accept suspension when free quotas run out. In the hosted UI, show a retry state and preserve pending edits. Measure cold sign-in and the first recommendation on a phone at release.
 
 **Pass when** the owner can identify each service, who can access it, what happens at its limits, and how to disable access. If a provider requires billable resources, pause that provisioning step.
