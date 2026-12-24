@@ -2,9 +2,18 @@
 
 ## Start here
 
-**Next assignment — Task 03.2, Neon Free setup, after explicit provisioning approval.**
+**Next assignment — Task 03.3, rehearse shared catalog and tournament seeding on scratch PostgreSQL.**
 Do this task only. The [deployment plan](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat)
 defines its exit check and gives each later task a separate chat.
+
+Task 03.2 passed on Neon Free in Oregon at $0/month. The direct operator
+applied Alembic head `24c815818fe2` on PostgreSQL 17.12. The hosted runtime
+passed verified TLS, permission, two-client pool capacity and reconnect
+checks. Both synthetic rows were removed and all 11 application tables
+were empty. The operator holds separate direct and pooled credentials in
+macOS Keychain. See the [Neon connectivity results](NEON-CONNECTIVITY.md).
+Task 03.3 prepares and rehearses the import locally. Live transfer requires
+separate authorization.
 
 Task 03.1 passed on disposable, socket-only PostgreSQL 17.11. Alembic upgraded
 an empty database and a seeded catalog baseline (`d2e9e4522dce`) to
@@ -23,9 +32,8 @@ settings. The default image serves only the landing page, static assets and
 process health. The local Compose target has its own startup.
 
 Budget is **$0**. Follow [AGENTS.md](../AGENTS.md), including `rtk` shell prefixes,
-tests before commits, and no push without authorization. The Neon project is
-unprovisioned. Task 03.2 uses synthetic checks with an empty app database after
-approval. Firebase setup, Render deployment, real data transfer and EC2 remain
+tests before commits, and no push without authorization. Firebase setup,
+Render deployment, real data transfer and EC2 remain
 later assignments. Preserve the exact-combo ranker and the local LAN account
 behavior. Record credentials and private data only in their approved private
 locations.

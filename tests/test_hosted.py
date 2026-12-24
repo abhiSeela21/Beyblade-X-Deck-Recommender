@@ -7,7 +7,7 @@ from app.hosted import create_hosted_app
 
 ORIGIN = "https://deck-scout.example"
 DATABASE = (
-    "postgresql+psycopg://fixture:fixture@ep-fixture-pooler.region.aws.neon.tech/scout"
+    "postgresql+psycopg://deck_scout_runtime:fixture@ep-fixture-pooler.region.aws.neon.tech/scout"
     "?sslmode=verify-full&sslrootcert=system"
 )
 
@@ -32,6 +32,22 @@ def hosted_environment(monkeypatch, tmp_path):
         "FIREBASE_ADMIN_CREDENTIALS_FILE": str(credentials),
     }.items():
         monkeypatch.setenv(name, value)
+
+
+def test_hosted_pool_is_lazy_bounded_and_disposed(hosted_environment, monkeypatch):
+    def unexpected_connection(*args, **kwargs):
+        pytest.fail("Hosted startup and health must not open a database connection")
+
+    monkeypatch.setattr("psycopg.connect", unexpected_connection)
+    app = create_hosted_app()
+    with TestClient(app, base_url=ORIGIN) as client:
+        engine = app.state.database_engine
+        pool = engine.pool
+        assert pool.size() == 2
+        assert pool.timeout() == 5
+        assert pool.checkedout() == 0
+        assert client.get("/health").status_code == 200
+    assert engine.pool is not pool
 
 
 def test_only_approved_routes_are_registered(hosted_environment):
@@ -91,6 +107,12 @@ def test_only_approved_routes_are_registered(hosted_environment):
         ("DATABASE_URL", None, "DATABASE_URL"),
         ("DATABASE_URL", "postgresql+psycopg://test:fixture@localhost/test", "DATABASE_URL"),
         ("DATABASE_URL", DATABASE.replace("-pooler", ""), "DATABASE_URL"),
+        (
+            "DATABASE_URL",
+            DATABASE.replace("deck_scout_runtime", "deck_scout_owner"),
+            "DATABASE_URL",
+        ),
+        ("DATABASE_URL", DATABASE + "&channel_binding=disable", "DATABASE_URL"),
         ("DATABASE_URL", DATABASE.replace("verify-full", "require"), "DATABASE_URL"),
         ("DATABASE_URL", DATABASE + "&host=localhost", "DATABASE_URL"),
         ("FIREBASE_PROJECT_ID", "other-project", "must match FIREBASE_PROJECT_ID"),
