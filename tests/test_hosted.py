@@ -1,0 +1,108 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.hosted import create_hosted_app
+
+ORIGIN = "https://deck-scout.example"
+DATABASE = (
+    "postgresql+psycopg://fixture:fixture@ep-fixture-pooler.region.aws.neon.tech/scout"
+    "?sslmode=verify-full&sslrootcert=system"
+)
+
+
+@pytest.fixture
+def hosted_environment(monkeypatch, tmp_path):
+    credentials = tmp_path / "firebase.json"
+    credentials.write_text(
+        json.dumps(
+            {
+                "type": "service_account",
+                "project_id": "deck-scout-fixture",
+                "client_email": "fixture@example.test",
+                "private_key": "dummy credentials for configuration tests",
+            }
+        )
+    )
+    for name, value in {
+        "DECK_SCOUT_PUBLIC_ORIGIN": ORIGIN,
+        "DATABASE_URL": DATABASE,
+        "FIREBASE_PROJECT_ID": "deck-scout-fixture",
+        "FIREBASE_ADMIN_CREDENTIALS_FILE": str(credentials),
+    }.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_only_approved_routes_are_registered(hosted_environment):
+    app = create_hosted_app()
+    assert {route.path: route.methods for route in app.routes} == {
+        "/": {"GET"},
+        "/health": {"GET", "HEAD"},
+        "/static/style.css": {"GET", "HEAD"},
+        "/static/mark.svg": {"GET", "HEAD"},
+    }
+    with TestClient(app, base_url=ORIGIN.replace("https", "http")) as client:
+        assert client.get("/health").json() == {"status": "ok"}
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "Hosted sign-in" in home.text
+        assert "fixture" not in home.text
+        assert client.get("/static/style.css").status_code == 200
+        assert client.head("/static/mark.svg").status_code == 200
+        assert client.post("/health").status_code == 405
+        assert client.get("/health/").status_code == 404
+        for path in (
+            "/docs",
+            "/redoc",
+            "/openapi.json",
+            "/parts",
+            "/events",
+            "/tournaments",
+            "/api/meta/blades",
+            "/api/account/session",
+            "/api/account/inventory",
+            "/recommendations/1",
+            "/static/app.js",
+        ):
+            assert client.get(path).status_code == 404, path
+        for path in ("/api/account/login", "/inventory/import", "/recommendations"):
+            assert client.post(path).status_code == 404, path
+        assert client.patch("/api/account/inventory/1").status_code == 404
+        assert client.get("/health", headers={"Host": "example.invalid"}).status_code == 400
+        assert (
+            client.get(
+                "/health",
+                headers=[
+                    ("Host", "deck-scout.example"),
+                    ("Host", "example.invalid"),
+                ],
+            ).status_code
+            == 400
+        )
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "message"),
+    [
+        ("DECK_SCOUT_PUBLIC_ORIGIN", None, "DECK_SCOUT_PUBLIC_ORIGIN"),
+        ("DECK_SCOUT_PUBLIC_ORIGIN", "http://deck-scout.example", "DECK_SCOUT_PUBLIC_ORIGIN"),
+        ("DECK_SCOUT_PUBLIC_ORIGIN", ORIGIN + "/x", "DECK_SCOUT_PUBLIC_ORIGIN"),
+        ("DATABASE_URL", None, "DATABASE_URL"),
+        ("DATABASE_URL", "postgresql+psycopg://test:fixture@localhost/test", "DATABASE_URL"),
+        ("DATABASE_URL", DATABASE.replace("-pooler", ""), "DATABASE_URL"),
+        ("DATABASE_URL", DATABASE.replace("verify-full", "require"), "DATABASE_URL"),
+        ("DATABASE_URL", DATABASE + "&host=localhost", "DATABASE_URL"),
+        ("FIREBASE_PROJECT_ID", "other-project", "must match FIREBASE_PROJECT_ID"),
+        ("FIREBASE_ADMIN_CREDENTIALS_FILE", None, "FIREBASE_ADMIN_CREDENTIALS_FILE"),
+        ("FIREBASE_ADMIN_CREDENTIALS_FILE", "/missing/scout.json", "must be readable JSON"),
+    ],
+)
+def test_hosted_configuration_fails_closed(hosted_environment, monkeypatch, name, value, message):
+    if value is None:
+        monkeypatch.delenv(name)
+    else:
+        monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=message) as error:
+        create_hosted_app()
+    assert "fixture" not in str(error.value)

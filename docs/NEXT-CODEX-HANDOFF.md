@@ -2,11 +2,39 @@
 
 ## Start here
 
-**The local base app is complete.** The verified product baseline is local
-`main` at merge `08261fa`. The hosted product roadmap is below. Check the
-current Git status, tracking ref and
-worktrees before editing. Follow [AGENTS.md](../AGENTS.md) for working rules
-and the historical research record.
+**Next assignment — Task 03.2, Neon Free setup, after explicit provisioning approval.**
+Do this task only. The [deployment plan](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat)
+defines its exit check and gives each later task a separate chat.
+
+Task 03.1 passed on disposable, socket-only PostgreSQL 17.11. Alembic upgraded
+an empty database and a seeded catalog baseline (`d2e9e4522dce`) to
+`24c815818fe2`. Repeating the upgrade from the seeded current head preserved
+catalog, evidence, account and session rows. The direct operator owned the
+schema and its objects. The separate runtime login read the seven allowlisted
+tables and was denied application DDL and shared writes. Default grants and
+both `alembic check` runs passed, as did 624 regression tests with PostgreSQL and
+Chromium. See the [role matrix and rehearsal command](HOSTED-POSTGRES-REHEARSAL.md).
+The owner’s LAN database was outside the rehearsal.
+
+Phase 1 account and budget checks and Phase 2 hosted packaging are complete.
+The hosted entry point and Docker target were verified in `b014ef6` and
+`78154c9`. Phase 2 passed 624 tests and started locally with synthetic provider
+settings. The default image serves only the landing page, static assets and
+process health. The local Compose target has its own startup.
+
+Budget is **$0**. Follow [AGENTS.md](../AGENTS.md), including `rtk` shell prefixes,
+tests before commits, and no push without authorization. The Neon project is
+unprovisioned. Task 03.2 uses synthetic checks with an empty app database after
+approval. Firebase setup, Render deployment, real data transfer and EC2 remain
+later assignments. Preserve the exact-combo ranker and the local LAN account
+behavior. Record credentials and private data only in their approved private
+locations.
+
+## Historical local app handoff
+
+The local base app was verified at merge `08261fa`. The notes below record
+that checkpoint. Check current Git status, tracking ref and worktrees before
+acting on historical details.
 
 Antigravity has a separate `codex/next-ui-polish` checkout at
 `data/local/worktrees/next-ui-polish`. Its Blade Details bookmark branch tip
