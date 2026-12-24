@@ -4,7 +4,7 @@ The owner administers the three provider accounts. The first hosted user will be
 
 ## Before opening the consoles
 
-Use an owner-controlled login with two-step verification. Check that the recovery email or phone works, keep recovery codes in a password manager, and enable provider MFA where available. Review members and alternate login methods for each provider. Keep only expected administrators. Record confirmations privately. Leave passwords, recovery codes, database URLs and service-account keys out of the checklist and chat.
+Use an owner-controlled login. Review recovery methods, members and alternate login methods for each provider. Keep only expected administrators. The owner chose to skip additional MFA on Render, Neon and GitHub for this beta. Google two-step verification is enabled. Record confirmations privately and keep passwords, recovery codes, database URLs and service-account keys in private storage.
 
 ## 1. Render
 
@@ -37,4 +37,4 @@ Review usage weekly during beta. At 80% of any included allowance, pause expansi
 | Remove a tester | Remove UID membership and revoke active sessions. Disable the Firebase user if appropriate. |
 | Stop new sign-ins | Disable Google sign-in and suspend the web service if existing sessions must stop immediately. |
 
-Phase 1 passes when the owner confirms account access, MFA and recovery, the Render billing checks, the intended free Neon and Spark environments, and any pending project-specific checks. Recheck quotas and billing immediately after later project creation and before first use. Record any setup blocker before moving on. No live deployment, credentials or inventory transfer are needed for this checkpoint.
+Phase 1 covers account access, configured recovery methods, Render billing and the intended free Neon and Spark environments. Recheck project-specific quotas, billing and permissions after project creation and before first use.
