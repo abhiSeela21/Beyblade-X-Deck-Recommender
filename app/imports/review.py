@@ -9,8 +9,10 @@ from app.explorer_repository import combo_components_map, event_local_date, obse
 from app.imports.snapshot import Snapshot, write_snapshot
 
 
-def review_snapshot(factory: sessionmaker, snapshot: Snapshot) -> dict:
-    if snapshot.synthetic:
+def review_snapshot(
+    factory: sessionmaker, snapshot: Snapshot, *, allow_synthetic: bool = False
+) -> dict:
+    if snapshot.synthetic and not allow_synthetic:
         raise ValueError("Synthetic evidence is allowed only in isolated tests.")
 
     event_query = (

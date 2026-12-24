@@ -176,6 +176,16 @@ def test_source_namespace_cannot_relabel_non_wbo_as_wbo(factory, snapshot):
         import_snapshot(factory, snapshot, allow_synthetic=True)
 
 
+def test_review_requires_explicit_synthetic_opt_in(factory, snapshot):
+    fixture = Snapshot.model_validate(snapshot)
+    with pytest.raises(ValueError, match="Synthetic evidence"):
+        review_snapshot(factory, fixture)
+    preview = review_snapshot(factory, fixture, allow_synthetic=True)
+    assert preview["would_create"]["observations_created"] == 1
+    with factory() as session:
+        assert count(session, PartRecord) == count(session, Event) == count(session, ImportRun) == 0
+
+
 def test_review_simulates_exact_layouts_without_retaining_rows(factory, assembly_snapshot):
     assembly_snapshot["synthetic"] = False  # Only used with an isolated test schema.
     event = assembly_snapshot["events"][0]

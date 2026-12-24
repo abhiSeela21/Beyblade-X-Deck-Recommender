@@ -238,6 +238,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pg-bin", type=Path, required=True, help="PostgreSQL 17 bin directory")
     parser.add_argument("--regression", action="store_true", help="Also run pytest with Chromium")
+    parser.add_argument("--seed", action="store_true", help="Also rehearse synthetic seeding")
     args = parser.parse_args()
     pg_ctl = args.pg_bin.resolve() / "pg_ctl"
     version = run(pg_ctl, "--version", capture_output=True, text=True).stdout.strip()
@@ -278,6 +279,10 @@ def main():
                         sql.SQL("CREATE ROLE {} LOGIN NOINHERIT").format(sql.Identifier(role))
                     )
             rehearse(socket)
+            if args.seed:
+                from scripts.rehearse_hosted_seed import rehearse_seed
+
+                rehearse_seed(socket)
             if args.regression:
                 create_database(socket, "regression")
                 with connect(socket, "regression", ADMIN) as admin:
