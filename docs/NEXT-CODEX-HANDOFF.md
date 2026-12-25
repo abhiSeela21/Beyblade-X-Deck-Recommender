@@ -2,15 +2,38 @@
 
 ## Start here
 
-**Next deployment assignment — [Task 04.2, Firebase Admin session exchange](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat).**
-Start in a separate chat. Use the verified project and UID from the Admin
-verifier and the server's configured project with `resolve_hosted_owner` in
-the session transaction. Recheck membership and suspension on private access.
-Keep the production routes closed until the session checks pass.
+**Next deployment assignment — [Task 04.3, guest Builder and Explorer](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat).**
+Start in a separate chat. Keep guest requests independent of account data.
+Verify the guest browser workflows and anonymous access restrictions before
+advancing to private inventory sync.
+
+### Task 04.2 passed locally
+
+Commits `35dc6f9` and `81ad06d` added the hosted device table and Firebase
+Admin exchange. The [session contract](HOSTED-STARTUP.md#hosted-session-exchange)
+uses a five-minute pre-login CSRF cookie, a five-minute sign-in freshness
+window and a seven-day opaque device cookie. Private requests recheck
+membership, suspension and expiry. Private writes require the exact origin and
+session CSRF token. Inventory and desktop routes remain closed.
+
+The real Admin SDK verified locally signed synthetic tokens with synthetic
+certificate and user responses. Wrong project, issuer, signature, provider,
+tenant, stale or future authentication time, expiry, revocation and disabled
+users were rejected. Tests also covered suspended owners, missing and incorrect
+CSRF, duplicate origins, cookie flags, rotation, logout, expiry and operator
+revoke-all across two devices with another owner isolated.
+
+Disposable PostgreSQL 17.11 passed clean and seeded upgrades to
+`92be643fa060`, replay, privilege and seed checks. The full suite passed
+652 tests with Chromium, zero skips and two dependency warnings. Ruff, diff
+and staged secret checks passed. The [rehearsal](HOSTED-POSTGRES-REHEARSAL.md)
+documents the separate hash-pinned SDK installation and operator action.
+The frozen lock is intact. No Task 04.2 blockers remain. Cost was $0.
+Live migration, grants and real Firebase verification require separate approval.
 
 ### Task 04.1 passed locally
 
-On `codex/hosted-seed-rehearsal`, commits `0b3ddc6` and `6d874c1` added
+On `codex/hosted-seed-rehearsal`, commits `81f9b2e` and `d066b81` added
 the hosted identity schema and resolver. Disposable socket-only PostgreSQL
 17.11 passed clean and seeded upgrades from `24c815818fe2` to `7db28cb4051e`,
 Alembic checks and replay. Catalog, evidence, LAN accounts, sessions and
