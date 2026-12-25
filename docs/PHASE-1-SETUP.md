@@ -1,6 +1,9 @@
-# Phase 1 • Prepare the $0 beta
+# Phase 1 • Prepare the $0 release
 
-The owner administers the three provider accounts. The first hosted user will be the owner. Tester accounts belong in the app, with no provider dashboard access. Keep development on local PostgreSQL and use the Firebase emulator when adding hosted auth. These are decisions for the hosted release. The local and LAN apps still use their own sign-in.
+The owner administers the three provider accounts. Use a private acceptance
+test before opening registration. See the [deployment plan](DEPLOYMENT-PLAN.md)
+for the current release policy. Use local PostgreSQL and the Firebase emulator
+for development. The local and LAN apps keep their own sign-in.
 
 ## Before opening the consoles
 
@@ -18,17 +21,17 @@ Render provides 750 free instance hours per workspace per month. After 15 minute
 
 1. Sign in to the [Neon console](https://console.neon.tech/). Check the organization selector, plan, members and usage. Use **Free**. If onboarding starts with a project wizard, stop before creating a database. Record any plan details the console hides until creation as pending.
 2. Plan one project named `deck-scout-beta`, PostgreSQL 17, with normal idle suspension. Default to Render Oregon and Neon AWS US West (Oregon), `aws-us-west-2`, subject to availability. If either is unavailable, choose Virginia and AWS US East (N. Virginia) together. This region choice covers compute and database placement. It does not authorize an AWS account or EC2 deployment. [Render regions](https://render.com/docs/regions) · [Neon regions](https://neon.com/docs/introduction/regions)
-3. Defer project creation, database credentials, roles and imports to the database phase. Pause new imports and invites if usage threatens free limits. The planned weekly review thresholds are 80 CU-hours, 0.8 GB storage or 4 GB egress per project, based on the published free limits. Use lower thresholds if the console grants less. [Neon pricing](https://neon.com/pricing)
+3. Check Neon usage before new imports and pause registration if usage threatens free limits. The planned weekly review thresholds are 80 CU-hours, 0.8 GB storage or 4 GB egress per project, based on the published free limits. Use lower thresholds if the console grants less. [Neon pricing](https://neon.com/pricing)
 
 ## 3. Firebase
 
 1. Sign in to the [Firebase console](https://console.firebase.google.com/) with the intended Google owner. Check [Google account security](https://myaccount.google.com/security) for two-step verification and recovery access.
 2. For an existing dedicated project, verify **Spark** in **Usage and billing** and review **Project settings → Users and permissions**. If starting fresh, reserve the display name **Deck Scout Beta** in your notes. Project creation can wait until the auth phase. Leave Cloud Billing unlinked. Linking it upgrades the project to Blaze. [Firebase plans](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans)
-3. Plan Google sign-in only. During auth integration, register the web app, enable Google in **Authentication → Sign-in method**, and add the final Render hostname under **Authorized domains**. Keep the owner UID allowlist in FastAPI. Leave SMS and paid products disabled. If sign-in quotas are reached, pause invitations and wait for recovery. [Google sign-in](https://firebase.google.com/docs/auth/web/google-signin) · [Auth limits](https://firebase.google.com/docs/auth/limits)
+3. Plan Google sign-in only. During auth integration, register the web app, enable Google in **Authentication → Sign-in method**, and add the final Render hostname under **Authorized domains**. Restrict access during private acceptance. Leave SMS and paid products disabled. If sign-in quotas are reached, pause registration and wait for recovery. [Google sign-in](https://firebase.google.com/docs/auth/web/google-signin) · [Auth limits](https://firebase.google.com/docs/auth/limits)
 
 ## Operating decisions and sign-off
 
-Review usage weekly during beta. At 80% of any included allowance, pause expansion and investigate. If a dashboard requests billing or a paid upgrade, stop setup there. Budget alerts alone cannot enforce a $0 ceiling.
+Review usage weekly. At 80% of any included allowance, pause expansion and investigate. If a dashboard requests billing or a paid upgrade, stop setup there. Budget alerts alone cannot enforce a $0 ceiling.
 
 | Need | Owner action once hosted |
 | --- | --- |

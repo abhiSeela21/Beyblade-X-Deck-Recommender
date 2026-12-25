@@ -1,4 +1,4 @@
-"""Task 03.1: run real Alembic and privilege checks on a fresh, socket-only PG17."""
+"""Run real Alembic and privilege checks on a fresh, socket-only PG17."""
 
 import argparse
 import os
@@ -9,7 +9,12 @@ from tempfile import TemporaryDirectory
 
 import psycopg
 from psycopg import sql
+from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
+
+from app.hosted_identity import resolve_hosted_owner
 
 ROOT = Path(__file__).resolve().parents[1]
 ADMIN = "rehearsal_admin"
@@ -17,6 +22,9 @@ OPERATOR = "deck_scout_operator"
 RUNTIME = "deck_scout_runtime"
 CATALOG_REVISION = "d2e9e4522dce"
 ACCOUNT_REVISION = "24c815818fe2"
+IDENTITY_REVISION = "7db28cb4051e"
+SESSION_REVISION = "92be643fa060"
+IDENTITY = ("hosted_projects", "hosted_owners")
 SHARED = (
     "parts",
     "aliases",
@@ -59,13 +67,17 @@ def connect(socket, database, role):
     return psycopg.connect(host=socket, port=5432, dbname=database, user=role, autocommit=True)
 
 
-def database_env(socket, database):
-    url = URL.create(
+def database_url(socket, database, role):
+    return URL.create(
         "postgresql+psycopg",
-        username=OPERATOR,
+        username=role,
         database=database,
         query={"host": socket, "port": "5432"},
     )
+
+
+def database_env(socket, database):
+    url = database_url(socket, database, OPERATOR)
     return {**os.environ, "DATABASE_URL": str(url), "TEST_DATABASE_URL": str(url)}
 
 
@@ -138,9 +150,11 @@ def verify_runtime_acl(runtime, owners):
             """,
             (relation,) * 5,
         ).fetchone()
-        readable = name in SHARED
+        sessions = name == "hosted_sessions"
+        readable = name in (*SHARED, *IDENTITY) or sessions
+        can_insert = name == "hosted_owners" or sessions
         require(
-            privileges == (readable, readable, False, False, False),
+            privileges == (readable, readable, can_insert, sessions, False),
             f"Unexpected runtime table or column privileges on {relation}: {privileges}",
         )
 
@@ -163,7 +177,10 @@ def verify_roles(socket, database, operator):
         WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'S')
     """).fetchall()
     tables = {name for name, kind, _ in owners if kind == "r"}
-    require(tables == {*SHARED, *PRIVATE, "future_table"}, "Unexpected set of application tables")
+    require(
+        tables == {*SHARED, *PRIVATE, *IDENTITY, "hosted_sessions", "future_table"},
+        "Unexpected set of application tables",
+    )
     require(
         {owner for _, _, owner in owners} == {OPERATOR},
         "Operator does not own every application table and sequence",
@@ -177,6 +194,16 @@ def verify_roles(socket, database, operator):
             "Runtime catalog and evidence rows differ from the operator's rows",
         )
         verify_runtime_acl(runtime, owners)
+        operator.execute("UPDATE hosted_projects SET registration_open = true")
+        engine = create_engine(database_url(socket, database, RUNTIME), poolclass=NullPool)
+        with Session(engine) as session:
+            identity = {"configured_project": "fixture-project", "project_id": "fixture-project"}
+            owner = resolve_hosted_owner(session, **identity, uid="new-fixture")
+            session.commit()
+            require(
+                resolve_hosted_owner(session, **identity, uid="new-fixture") == owner,
+                "Runtime registration did not retain its owner",
+            )
         for table in SHARED:
             denied(runtime, f"INSERT INTO public.{table} SELECT * FROM public.{table}")
             denied(runtime, f"UPDATE public.{table} SET id = id")
@@ -187,6 +214,16 @@ def verify_roles(socket, database, operator):
             denied(runtime, f"INSERT INTO public.{table} DEFAULT VALUES")
             denied(runtime, f"DELETE FROM public.{table}")
         for statement in (
+            "INSERT INTO hosted_projects VALUES ('fixture-project', true)",
+            "UPDATE hosted_projects SET registration_open = true",
+            "UPDATE hosted_owners SET suspended = false",
+            "UPDATE hosted_owners SET accepted = true",
+            "INSERT INTO hosted_owners (accepted) VALUES (true)",
+            "INSERT INTO hosted_owners (suspended) VALUES (false)",
+            "DELETE FROM hosted_owners",
+            "DELETE FROM hosted_projects",
+            "UPDATE hosted_sessions SET expires_at = now()",
+            "TRUNCATE hosted_sessions",
             "CREATE TABLE public.rehearsal_ddl (id int)",
             "CREATE TEMP TABLE rehearsal_ddl (id int)",
             "CREATE SCHEMA rehearsal_ddl",
@@ -208,11 +245,11 @@ def rehearse(socket):
     alembic(socket, "clean", "upgrade", "head")
     alembic(socket, "clean", "check")
     with connect(socket, "clean", OPERATOR) as conn:
-        verify_revision(conn, ACCOUNT_REVISION)
+        verify_revision(conn, SESSION_REVISION)
         require(
             conn.execute("SELECT count(*) FROM parts").fetchone() == (0,), "Catalog is not empty"
         )
-    print(f"Clean upgrade reached {ACCOUNT_REVISION} with an empty catalog.")
+    print(f"Clean upgrade reached {SESSION_REVISION} with an empty catalog.")
 
     create_database(socket, "baseline")
     alembic(socket, "baseline", "upgrade", CATALOG_REVISION)
@@ -220,17 +257,44 @@ def rehearse(socket):
         verify_revision(conn, CATALOG_REVISION)
         conn.execute(CATALOG_FIXTURE)
         catalog = snapshot(conn, SHARED)
-        alembic(socket, "baseline", "upgrade", "head")
-        alembic(socket, "baseline", "check")
+        alembic(socket, "baseline", "upgrade", ACCOUNT_REVISION)
         verify_revision(conn, ACCOUNT_REVISION)
         require(snapshot(conn, SHARED) == catalog, "Catalog or evidence changed during upgrade")
         conn.execute(ACCOUNT_FIXTURE)
         accounts = snapshot(conn, ("local_accounts", "local_sessions"))
+        alembic(socket, "baseline", "upgrade", IDENTITY_REVISION)
+        verify_revision(conn, IDENTITY_REVISION)
+        for table in IDENTITY:
+            require(conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,), table)
+        conn.execute("INSERT INTO hosted_projects (project_id) VALUES ('fixture-project')")
+        insert = """
+            INSERT INTO hosted_owners (id, project_id, uid)
+            VALUES (gen_random_uuid(), 'fixture-project', 'fixture-owner')
+        """
+        conn.execute(insert)
+        try:
+            conn.execute(insert)
+        except psycopg.errors.UniqueViolation:
+            pass
+        else:
+            raise AssertionError("Duplicate hosted mapping was accepted")
+        identities = snapshot(conn, IDENTITY)
         alembic(socket, "baseline", "upgrade", "head")
-        verify_revision(conn, ACCOUNT_REVISION)
+        alembic(socket, "baseline", "check")
+        verify_revision(conn, SESSION_REVISION)
+        require(conn.execute("SELECT count(*) FROM hosted_sessions").fetchone() == (0,), "Sessions")
+        conn.execute("""
+            INSERT INTO hosted_sessions (token_hash, owner_id, csrf_token, expires_at)
+            SELECT 'fixture-session', id, 'fixture-csrf', now() FROM hosted_owners
+        """)
+        sessions = snapshot(conn, ("hosted_sessions",))
+        alembic(socket, "baseline", "upgrade", "head")
+        require(snapshot(conn, tuple(sessions)) == sessions, "Sessions changed on replay")
+        require(snapshot(conn, IDENTITY) == identities, "Hosted identities changed on replay")
         require(snapshot(conn, SHARED) == catalog, "Catalog or evidence changed on repeat upgrade")
         require(snapshot(conn, tuple(accounts)) == accounts, "Accounts changed on repeat upgrade")
-        print(f"Preserved catalog/evidence rows from {CATALOG_REVISION} and account rows at head.")
+        print("Preserved catalog, evidence, LAN accounts, sessions and hosted mappings.")
+        print("Rejected duplicate Firebase project and UID.")
         verify_roles(socket, "baseline", conn)
 
 

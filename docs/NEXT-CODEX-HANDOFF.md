@@ -2,9 +2,91 @@
 
 ## Start here
 
-**Next assignment — Task 04.1, hosted identity and membership.**
-Do this task only. The [deployment plan](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat)
-defines its exit check and gives each later task a separate chat.
+**Next deployment assignment — [Task 04.2, Firebase Admin session exchange](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat).**
+Start in a separate chat. Use the verified project and UID from the Admin
+verifier and the server's configured project with `resolve_hosted_owner` in
+the session transaction. Recheck membership and suspension on private access.
+Keep the production routes closed until the session checks pass.
+
+### Task 04.1 passed locally
+
+On `codex/hosted-seed-rehearsal`, commits `0b3ddc6` and `6d874c1` added
+the hosted identity schema and resolver. Disposable socket-only PostgreSQL
+17.11 passed clean and seeded upgrades from `24c815818fe2` to `7db28cb4051e`,
+Alembic checks and replay. Catalog, evidence, LAN accounts, sessions and
+hosted mappings survived replay. PostgreSQL rejected duplicate project and UID
+pairs. The runtime registered an owner and could neither change policy nor
+read LAN tables. Synthetic seed replay created zero shared rows.
+
+The isolated FastAPI tests synchronized two registration requests before
+insertion. Both received the same UUID and exactly one mapping persisted.
+Tests covered missing projects, wrong projects, private acceptance, open
+registration, suspension, restoration and isolation across UIDs, projects
+and LAN accounts. The hosted factory retained its four public routes.
+The full suite passed 648 checks with PostgreSQL and Chromium, zero skips and
+two dependency warnings. Ruff, diff and staged secret checks passed.
+See the [operator controls and rehearsal](HOSTED-POSTGRES-REHEARSAL.md#task-041-identity-controls).
+
+There are no Task 04.1 blockers. The last verified Neon revision was
+`24c815818fe2` in Task 03.2. Applying the new migration and grants requires
+separate approval. Cost was $0. Firebase Admin exchange remains Task 04.2.
+
+### Separate weekly operation
+
+[Task 03.4, Friday WBO collection](DEPLOYMENT-PLAN.md#task-034-friday-wbo-collection)
+remains open. The owner authorized the Mac schedule, live WBO reads and
+local notifications. The first target is **December 25, 2026 at 9 a.m.
+America/Chicago** (15:00 UTC). The December 24 check was early. The live
+receipt and replay are pending. Keep this assignment open until all exit
+checks pass.
+
+### Friday collection checkpoint
+
+The collector is in local commit `c78411d` on `codex/hosted-seed-rehearsal`.
+The Mac user LaunchAgent `local.beybladex.friday` passed plist validation.
+On December 24 at 17:52 CST, launchd showed one successful startup check,
+the Friday 09:00 calendar trigger and RunAtLoad. The Mac uses America/Chicago.
+The startup guard made zero WBO requests. The test notification command
+returned zero at 17:52:06 CST and macOS logged the osascript connection.
+Visual delivery remains unconfirmed. Check the first run's notification
+alongside its receipt.
+
+The private checkpoint under `data/local/friday-wbo/` records the last broad
+discovery interval. The December 16 listing contained 100 distinct X events
+on page 1 of 13, with 99 spanning December 2–15 UTC and a partial December 1
+boundary. Earlier pages are incomplete across captures. The 53 reviewed
+WBO reports in the private seed cover 45 of those 99 events. Targeted
+December 20 captures leave December 16 onward unverified for discovery.
+No prior complete report sweep was found.
+
+Each sweep checks the full format 10 listing, including older reports and
+late submissions. It uses 50 items per page, a 50-page cap and a two-second
+delay before each request. It checks the first page again for drift.
+The private directory contains raw JSON by digest, page and report
+checkpoints, immutable review revisions, latest pointers and run receipts.
+The receipt records exclusions, failures, missing IDs and the last successful
+slot. The Mac calendar handles wake and RunAtLoad checks for missed Fridays
+at login. A repeated invocation resumes a partial slot or skips a completed one.
+
+The December 18–31 evaluation lane stays separate. Later dates remain in the
+extension lane pending verification of the ten-event and five-organizer
+targets across complete seven-day windows. Hold uncertain dates, unverified
+stages, ambiguous builds, missing mappings and removals for review. Keep
+reserved events out of production permanently. Stop at local review.
+
+The focused WBO and capture suite passed 43 checks with one PostgreSQL
+case skipped. Synthetic replay created zero duplicate candidates. Pagination,
+missed Fridays, partial recovery, late reports, corrections and notification
+failure were exercised. Ruff and staged secret checks passed.
+
+After the target, inspect `data/local/friday-wbo/receipts/` and the agent log.
+If due and incomplete, run `rtk proxy .venv/bin/python -m scripts.friday_wbo run`.
+Check the coverage and unresolved IDs, then repeat the command and verify
+the candidate count stays fixed. Verify the next calendar trigger with
+`rtk proxy launchctl print gui/501/local.beybladex.friday`. Record the live
+receipt, replay and notification evidence before closing Task 03.4.
+
+## Completed deployment checks
 
 Task 03.3 passed on disposable PostgreSQL 17.11. Two synthetic sources
 produced 15 physical parts, 23 mappings, six builds, three events and nine
@@ -12,8 +94,9 @@ observations. Replay added zero shared rows and preserved the Explorer totals
 and both recommendation profiles. The private candidate manifest covers 58
 reviewed events and 519 observations. The [seed procedure](HOSTED-SEED.md)
 requires separate approval and verified reuse rights before live transfer.
-Task 04.1 uses synthetic identities and additive migrations on scratch
-PostgreSQL. Keep hosted private routes closed and LAN accounts isolated.
+The [public release plan](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat)
+supersedes the private beta plan. Keep hosted private routes closed until the
+identity and session checks pass. Keep LAN accounts isolated.
 
 Task 03.2 passed on Neon Free in Oregon at $0/month. The direct operator
 applied Alembic head `24c815818fe2` on PostgreSQL 17.12. The hosted runtime
@@ -115,31 +198,10 @@ under `data/local/ingestion/wbo-dec10-11-five/` and
 
 ## Post-base-app roadmap
 
-1. **Maintain tournament evidence.** Use the reviewed ingestion workflow.
-   Review changes before applying each batch, then verify source and stage
-   citations and confirm that replay creates zero duplicates.
-   [Ingestion guide](TOURNAMENT-INGESTION.md).
-2. **Complete the independent evaluation.** The frozen rankers still await a
-   complete verified post-freeze batch across several organizers. Recheck the
-   date and timezone before giving collection instructions. Keep the batch out
-   of production training, validate it, and run the three frozen methods once.
-   Retain the current exact-combo ranker as the production default unless the
-   independent results establish a consistent improvement. Keep collected
-   evidence, receipts, and owner profiles under `data/local/`.
-   [Freeze protocol](RECOMMENDATION-FREEZE.md) · [Runner guide](FROZEN-EVALUATION.md).
-3. **Add accounts and cross-device inventory.** Implement sign-in, private
-   inventory ownership, server-side saving, and synchronization. This gives a
-   user the same saved inventory across devices.
-4. **Prepare hosting.** Choose the smallest architecture that supports the
-   app, database, authentication, backups, and monitoring. The previously
-   discussed AWS services remain a proposal. Resolve the hard $0 constraint
-   before starting AWS implementation.
-5. **Integrate a read-only agent.** Give it access to the signed-in user's
-   inventory, recommendations, legality results, and cited tournament evidence.
-   Start with questions such as “Why this deck?” and “What can I build with
-   this Blade?” The existing ranker and legality validator remain authoritative.
-6. **Polish for release.** Improve onboarding and product presentation, then
-   consider theme options and part sprites with documented reuse rights.
+Follow the [deployment plan](DEPLOYMENT-PLAN.md) for public guest access,
+Google sign-in, verified Friday updates, recovery and release checks.
+Keep the [independent evaluation](FROZEN-EVALUATION.md) separate from launch.
+The read-only agent, optional themes and sprites remain later work.
 
 ## Decisions to carry forward
 

@@ -69,10 +69,11 @@ class WboNotFound(WboError):
 
 
 class WboClient:
-    def __init__(self, *, transport=None, sleep=time.sleep, max_attempts=3):
+    def __init__(self, *, transport=None, sleep=time.sleep, max_attempts=3, capture=None):
         if not 1 <= max_attempts <= 3:
             raise ValueError("Use between one and three attempts.")
         self.sleep = sleep
+        self.capture = capture
         self.max_attempts = max_attempts
         self.http = httpx.Client(
             base_url=BASE_URL,
@@ -130,9 +131,12 @@ class WboClient:
                     f"WBO returned HTTP {response.status_code}; verify the request contract."
                 )
             try:
-                return response.json()
+                data = response.json()
             except ValueError as exc:
                 raise WboError("WBO returned invalid JSON.") from exc
+            if self.capture is not None:
+                self.capture(data)
+            return data
         raise AssertionError("Attempt loop must return or raise.")
 
     def catalog(self) -> Catalog:
