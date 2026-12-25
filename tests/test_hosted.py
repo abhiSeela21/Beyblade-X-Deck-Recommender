@@ -26,7 +26,7 @@ def test_hosted_pool_is_lazy_bounded_and_disposed(hosted_environment, monkeypatc
     assert engine.pool is not pool
 
 
-def test_only_approved_routes_are_registered(hosted_environment):
+def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
     app = create_hosted_app()
     routes = {}
     for route in app.routes:
@@ -59,6 +59,13 @@ def test_only_approved_routes_are_registered(hosted_environment):
         assert home.status_code == 200
         assert "Build from" in home.text
         assert "fixture" not in home.text
+        monkeypatch.setenv("FIREBASE_WEB_API_KEY", "public-web-key")
+        monkeypatch.setenv("FIREBASE_WEB_APP_ID", "public-web-app")
+        configured = client.get("/").text
+        assert "public-web-key" in configured
+        assert "public-web-app" in configured
+        assert "fixture@example.test" not in configured
+        assert "dummy credentials" not in configured
         assert client.get("/static/style.css").status_code == 200
         assert client.head("/static/mark.svg").status_code == 200
         assert client.post("/health").status_code == 405

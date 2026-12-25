@@ -40,6 +40,8 @@ def hosted_environment(monkeypatch, tmp_path):
     }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("FIREBASE_AUTH_EMULATOR_HOST", raising=False)
+    monkeypatch.delenv("FIREBASE_WEB_API_KEY", raising=False)
+    monkeypatch.delenv("FIREBASE_WEB_APP_ID", raising=False)
     return ORIGIN
 
 

@@ -159,11 +159,22 @@ def create_hosted_app() -> FastAPI:
 
     @app.get("/")
     def home(request: Request):
+        api_key = os.getenv("FIREBASE_WEB_API_KEY")
+        app_id = os.getenv("FIREBASE_WEB_APP_ID")
+        firebase = None
+        if api_key and app_id:
+            firebase = {
+                "projectId": settings.firebase_project,
+                "authDomain": f"{settings.firebase_project}.firebaseapp.com",
+                "apiKey": api_key,
+                "appId": app_id,
+            }
         return templates.TemplateResponse(
             request=request,
             name="index.html",
             context={
                 "hosted": True,
+                "firebase": firebase,
                 "rules": asdict(ASSEMBLY_RULESET),
                 "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
             },

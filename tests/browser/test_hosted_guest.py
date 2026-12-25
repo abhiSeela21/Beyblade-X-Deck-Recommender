@@ -20,7 +20,7 @@ def guest_page(page, guest_app, hosted_environment):
             request = route.request
             url = urlsplit(request.url)
             requests.append(url.path)
-            if url.path.startswith("/api/"):
+            if url.path.startswith(("/api/guest/", "/api/meta/")):
                 assert "cookie" not in request.all_headers()
             response = client.request(
                 request.method,
@@ -41,7 +41,8 @@ def guest_page(page, guest_app, hosted_environment):
         expect(page.locator("#build-button")).to_be_enabled()
         yield page
     assert all(
-        path == "/" or path.startswith(("/static/", "/api/guest/", "/api/meta/"))
+        path in ("/", "/api/account/session")
+        or path.startswith(("/static/", "/api/guest/", "/api/meta/"))
         for path in requests
     )
 

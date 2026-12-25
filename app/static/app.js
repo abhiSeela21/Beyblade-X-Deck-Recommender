@@ -334,6 +334,7 @@ let accountBusy = false;
 let pendingEdit = null;
 
 function syncStatus(message) {
+  if (hosted) $("account-copy").disabled = !accountInventory || Boolean(pendingEdit);
   $("account-sync-status").textContent = message;
   $("account-retry").hidden = !pendingEdit || $("account-conflict").open;
   updateBuildAvailability();
@@ -342,6 +343,7 @@ function syncStatus(message) {
 async function accountRequest(path, method = "GET", body) {
   const headers = { "X-Deck-Scout": "account" };
   if (accountSession) headers["X-CSRF-Token"] = accountSession.csrf_token;
+  if (hosted && accountSession) headers["X-Account-ID"] = accountSession.username;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const result = await fetch(`/api/account/${path}`, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
@@ -349,7 +351,10 @@ async function accountRequest(path, method = "GET", body) {
   if (result.status === 204) return null;
   const data = await result.json();
   if (!result.ok) {
-    if (result.status === 401 && path !== "login") showAccount(null);
+    if (result.status === 401 && path !== "login" && (accountSession || !hosted)) showAccount(null);
+    if (hosted && result.status === 409 && !data.inventory && path === "inventory" && method === "GET") {
+      showAccount(null);
+    }
     const error = new Error(typeof data.detail === "string" ? data.detail : "Check the account input and try again.");
     error.status = result.status;
     error.data = data;
@@ -364,19 +369,47 @@ function showAccount(login) {
   accountInventory = null;
   accountDraft = null;
   pendingEdit = null;
-  $("account-login").hidden = Boolean(accountSession);
+  $(hosted ? "google-login" : "account-login").hidden = Boolean(accountSession);
   $("account-inventory").hidden = !accountSession;
-  $("account-name").textContent = accountSession ? `Signed in as ${accountSession.username}` : "";
+  $("account-name").textContent = !accountSession ? "" : hosted
+    ? `Google account · ${accountSession.username.slice(0, 8)}`
+    : `Signed in as ${accountSession.username}`;
+  if (hosted) {
+    $("account-conflict").close();
+    $("account-conflict-summary").textContent = "";
+    closeComparison();
+    $("backup-review").close();
+    pendingBackup = null;
+    $("inventory-feedback").hidden = true;
+    $("result-message").replaceChildren();
+    $("results").replaceChildren();
+    $("matched-list").replaceChildren();
+    $("backup-unresolved-list").replaceChildren();
+    $("backup-summary").textContent = "";
+    $("account-row-details").open = false;
+    $("unresolved-inventory").open = false;
+    $("inventory-feedback").textContent = "";
+    $("account-feedback").textContent = "";
+    $("account-sync-status").textContent = "";
+    $("owned-only").checked = false;
+    $("import-csv").hidden = Boolean(accountSession);
+    document.querySelector(".workspace-label").lastChild.textContent =
+      accountSession ? " Account workspace" : " Guest workspace";
+  }
   $("account-sync").hidden = !accountSession;
   for (const id of ["load-sample", "export-backup", "import-backup"]) {
-    $(id).hidden = Boolean(accountSession) || lanSync;
+    if ($(id)) $(id).hidden = Boolean(accountSession) || lanSync;
   }
-  $("import-csv").hidden = $("clear-inventory").hidden = lanSync && !accountSession;
+  $("clear-inventory").hidden = lanSync && !accountSession;
+  if (!hosted) $("import-csv").hidden = lanSync && !accountSession;
   $("guest-inventory-note").hidden = lanSync || Boolean(accountSession);
   if (wasSignedIn || accountSession) {
     if (accountSession) showInventoryRows({ amounts: new Map(), unresolved: [] });
     else if (lanSync) showInventoryRows({ amounts: new Map(), unresolved: [] });
-    else restoreInventory();
+    else {
+      showInventoryRows({ amounts: new Map(), unresolved: [] });
+      restoreInventory();
+    }
     renderCatalog();
     invalidateResults();
   }
@@ -395,10 +428,12 @@ function renderAccountInventory() {
   const list = $("account-rows");
   list.replaceChildren();
   $("account-row-details").hidden = !rows.length;
+  $("account-copy").disabled = !accountInventory || Boolean(pendingEdit);
   if (accountDraft) $("account-row-details").open = true;
   for (const row of rows) {
     list.append(element("li", "", `${row.name} · ${row.kind} × ${row.quantity}${row.part_id === null ? " (unresolved)" : ""}`));
   }
+  if (hosted) return;
   $("account-save").disabled = !accountDraft;
   $("account-save").textContent = accountInventory?.version
     ? "Replace saved account inventory" : "Save inventory to account";
@@ -489,13 +524,17 @@ function bindLocalAccount() {
 async function replaceAccountInventory(rows, version) {
   try {
     const saved = await accountRequest("inventory", "PUT", { version, rows });
-    applyAccountInventory({ ...saved, username: accountSession.username });
+    applyAccountInventory(hosted ? saved : { ...saved, username: accountSession.username });
     syncStatus("Saved to your account.");
   } catch (error) {
     if (error.status === 409) {
       await loadAccountInventory();
       syncStatus("Another device changed the inventory. Review the current inventory before replacing it.");
     } else if (!error.status || error.status >= 500) {
+      if (hosted && accountSession) {
+        accountInventory = null;
+        renderAccountInventory();
+      }
       syncStatus("Replacement unconfirmed. Reload saved inventory before trying again.");
     }
     throw error;
@@ -566,6 +605,180 @@ function bindLocalSync() {
   $("account-conflict").addEventListener("cancel", keepSavedQuantity);
 }
 
+async function googleSignIn() {
+  const config = JSON.parse($("firebase-config").textContent);
+  if (!config) throw new Error("Google sign-in is unavailable.");
+  const sdk = "https://www.gstatic.com/firebasejs/13.5.1";
+  const [firebase, auth] = await Promise.all([
+    import(`${sdk}/firebase-app.js`), import(`${sdk}/firebase-auth.js`),
+  ]);
+  const app = firebase.initializeApp(config);
+  try {
+    const session = auth.initializeAuth(app, {
+      persistence: auth.inMemoryPersistence,
+      popupRedirectResolver: auth.browserPopupRedirectResolver,
+    });
+    try {
+      const provider = new auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const result = await auth.signInWithPopup(session, provider);
+      const challenge = await accountRequest("csrf", "POST");
+      const response = await fetch("/api/account/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": challenge.csrf_token },
+        body: JSON.stringify({ id_token: await result.user.getIdToken() }),
+      });
+      if (!response.ok) throw new Error("Sign-in failed.");
+      return await response.json();
+    } finally {
+      await auth.signOut(session);
+    }
+  } finally {
+    await firebase.deleteApp(app);
+  }
+}
+
+async function restoreHostedSession() {
+  let login;
+  try { login = await accountRequest("session"); }
+  catch (error) {
+    if (error.status === 401) return;
+    throw error;
+  }
+  if (login.username === accountSession?.username && login.csrf_token === accountSession.csrf_token) {
+    if (pendingEdit || $("account-compare").open) return;
+  } else showAccount(login);
+  await loadAccountInventory();
+}
+
+function closeComparison() {
+  $("account-compare").close();
+  $("compare-rows").replaceChildren();
+  $("compare-rows").onchange = null;
+  $("compare-replace").onclick = null;
+  $("compare-save").onclick = null;
+  $("compare-status").textContent = "";
+}
+
+function compareGuest() {
+  const guest = readInventoryRows(savedRows());
+  const matched = parts.filter((part) => guest.amounts.get(part.id) > 0).map((part) => ({
+    part_id: part.id, kind: part.kind, name: part.name, quantity: guest.amounts.get(part.id),
+  }));
+  const unresolved = guest.unresolved.map(({ kind, name, quantity }) => ({
+    part_id: null, kind, name, quantity,
+  }));
+  const differences = new Map();
+  function collect(rows, source) {
+    const occurrences = new Map();
+    for (const { part_id, kind, name, quantity } of rows) {
+      if (part_id !== null && !quantity) continue;
+      const key = JSON.stringify([part_id, kind, name]);
+      const index = occurrences.get(key) || 0;
+      occurrences.set(key, index + 1);
+      const id = part_id ?? `${key}:${index}`;
+      if (!differences.has(id)) differences.set(id, {});
+      differences.get(id)[source] = { part_id, kind, name, quantity };
+    }
+  }
+  collect(accountInventory.rows, "account");
+  collect(matched.concat(unresolved), "guest");
+  const version = accountInventory.version;
+  const list = $("compare-rows");
+  list.replaceChildren();
+  for (const entry of differences.values()) {
+    const row = entry.account || entry.guest;
+    if (entry.account?.quantity === entry.guest?.quantity) continue;
+    const label = element("label", "", `${row.name} · ${row.kind}${row.part_id === null ? " (unresolved)" : ""}`);
+    const choice = document.createElement("select");
+    for (const source of ["account", "guest"]) {
+      const value = entry[source]?.quantity ?? "Remove";
+      choice.add(new Option(`${source === "account" ? "Account" : "Guest"} · ${value}`, source));
+    }
+    entry.choice = choice;
+    label.append(choice);
+    list.append(label);
+  }
+  $("compare-status").textContent = list.childElementCount ? "" : "Both copies match.";
+  const save = $("compare-save");
+  const update = () => {
+    save.disabled = !list.querySelector("select") ||
+      ![...list.querySelectorAll("select")].some((choice) => choice.value === "guest");
+  };
+  list.onchange = update;
+  $("compare-replace").onclick = () => {
+    for (const choice of list.querySelectorAll("select")) choice.value = "guest";
+    update();
+  };
+  save.onclick = () => accountAction(async () => {
+    const rows = [...differences.values()]
+      .map((entry) => entry[entry.choice?.value || "account"]).filter(Boolean);
+    closeComparison();
+    await replaceAccountInventory(rows, version);
+  });
+  update();
+  $("account-compare").showModal();
+}
+
+function bindHostedAccount() {
+  const channel = new BroadcastChannel("deck-scout-session");
+  const login = $("google-login");
+  let logoutPending = false;
+  async function logout() {
+    try {
+      if (!accountSession) accountSession = await accountRequest("session");
+      await accountRequest("logout", "POST");
+    } catch (error) {
+      if (error.status !== 401) {
+        logoutPending = true;
+        login.textContent = "Retry sign-out";
+        throw new Error("Sign-out unconfirmed. Retry before leaving this device.");
+      }
+    } finally {
+      showAccount(null);
+      channel.postMessage("changed");
+    }
+    logoutPending = false;
+    login.textContent = "Sign in with Google";
+  }
+  login.onclick = () => accountAction(async () => {
+    if (logoutPending) return logout();
+    let signedIn;
+    try { signedIn = await googleSignIn(); }
+    catch {
+      throw new Error("Google sign-in could not be confirmed. Reload to check your session.");
+    }
+    showAccount(signedIn);
+    channel.postMessage("changed");
+    await loadAccountInventory();
+    if (savedRows().length) compareGuest();
+  });
+  $("account-logout").onclick = () => accountAction(logout);
+  $("account-reload").onclick = () => accountAction(pendingEdit ? checkPendingEdit : restoreHostedSession);
+  $("account-copy").onclick = () => accountAction(compareGuest);
+  $("compare-keep").onclick = $("compare-cancel").onclick = closeComparison;
+  $("account-compare").oncancel = closeComparison;
+  channel.onmessage = () => {
+    if (accountBusy) {
+      window.location.reload();
+      return;
+    }
+    if (accountSession) showAccount(null);
+    if (!logoutPending && ready) accountAction(restoreHostedSession);
+  };
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      showAccount(null);
+      if (!logoutPending) accountAction(restoreHostedSession);
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && ready && accountSession && !pendingEdit && !$("account-compare").open) {
+      accountAction(restoreHostedSession);
+    }
+  });
+}
+
 function refreshAccountOnReturn() {
   if (!accountSession || !ready || accountDraft || $("account-conflict").open) return;
   accountAction(async () => {
@@ -576,7 +789,10 @@ function refreshAccountOnReturn() {
     }
   });
 }
-if (!hosted) {
+if (hosted) {
+  bindHostedAccount();
+  bindLocalSync();
+} else {
   bindLocalAccount();
   bindLocalSync();
   window.addEventListener("focus", refreshAccountOnReturn);
@@ -1050,7 +1266,7 @@ $("build-form").addEventListener("submit", async (event) => {
         .map(([part_id, quantity]) => ({ part_id, quantity })),
       ruleset: preview ? draftRules.id : rules.id, allow_provisional: preview,
     };
-    const data = accountSession
+    const data = accountSession && !hosted
       ? await accountRequest("recommendations", "POST", request)
       : await api(`${guestPrefix}/recommendations`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -1096,7 +1312,9 @@ async function initialize() {
     await refreshCoverage();
     ready = true;
     $("connection-status").hidden = true;
-    if (!hosted && !accountSession) {
+    if (hosted && !accountSession) {
+      await accountAction(restoreHostedSession);
+    } else if (!accountSession) {
       await accountAction(async () => {
         showAccount(await accountRequest("session"));
         if (accountSession) await loadAccountInventory();
