@@ -2,10 +2,41 @@
 
 ## Start here
 
-**Next deployment assignment — [Task 04.3, guest Builder and Explorer](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat).**
-Start in a separate chat. Keep guest requests independent of account data.
-Verify the guest browser workflows and anonymous access restrictions before
-advancing to private inventory sync.
+**Next deployment assignment — [Task 04.4, Google sign-in and private inventory sync](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat).**
+Start in a separate chat. Use the existing Firebase exchange and preserve the
+guest copy when comparing inventories. Verify version conflicts, account
+switching, lost responses and sign-out in two browser contexts.
+
+### Task 04.3 passed locally
+
+Commit `ca454e8` enabled the hosted Builder and Explorer with the
+[guest API contract](HOSTED-STARTUP.md#guest-builder-and-explorer). The
+browser omits credentials for guest calls. CSV preview matches existing
+catalog parts, displays unresolved rows and requires confirmation before
+replacement. The guest copy uses `deck-scout-guest-inventory-v1` in browser
+storage. Clear removes that key, unresolved rows and displayed results.
+The coverage strip shows the latest eligible event date.
+
+Chromium used the configured HTTPS origin with in-process routing to the
+hosted FastAPI app and synthetic PostgreSQL data. At 375 and 1440 pixels,
+CSV cancellation, confirmation, reload, owned-only lineups, validation,
+explanations, event and stage citations and clearing passed. Blade Meta,
+Blade Details and Combo Finder preserved inventory across navigation.
+An inventory of 192 parts produced 262,144 candidate combos. The search
+returned an explicit capacity error, no partial lineups and intact quantities.
+
+Anonymous access to private inventory, saved recommendations and desktop
+routes returned 404. Session reads without a login returned 401. SQL checks
+allowed only shared reads. A synthetic session cookie produced the same
+guest results as an anonymous request. No inventory or recommendation
+records were written. Full regression on disposable PostgreSQL 17.11 and
+Chromium passed 657 tests with zero skips and two dependency warnings.
+Ruff, JavaScript syntax, diff and staged secret checks passed.
+
+No Task 04.3 blockers remain. Cost was $0. The Alembic head is
+`92be643fa060`. No live services were contacted. Task files contain
+synthetic inputs only. Keep sensitive data outside the repository, including
+ignored paths. The separate Friday collection remains open.
 
 ### Task 04.2 passed locally
 
