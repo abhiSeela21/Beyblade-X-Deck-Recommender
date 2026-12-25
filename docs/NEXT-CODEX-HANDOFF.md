@@ -7,6 +7,17 @@ Start in a separate chat. Use the existing Firebase exchange and preserve the
 guest copy when comparing inventories. Verify version conflicts, account
 switching, lost responses and sign-out in two browser contexts.
 
+### Task 04.4 inspection checkpoint
+
+Task 04.4 is not implemented or verified. The hosted session exchange and
+browser-only guest inventory exist; the account inventory UI and versioned
+inventory endpoints currently belong to the separate LAN account system.
+Hosted owners do not yet have inventory storage or inventory routes. The
+hosted UI still needs Google sign-in, a guest/account comparison with
+per-row choices, and isolation and recovery checks in two browser contexts.
+No Task 04.4 browser or scratch PostgreSQL checks have been run. Resume this
+task before advancing to Task 04.5; preserve LAN behavior and the guest copy.
+
 ### Task 04.3 passed locally
 
 Commit `ca454e8` enabled the hosted Builder and Explorer with the
