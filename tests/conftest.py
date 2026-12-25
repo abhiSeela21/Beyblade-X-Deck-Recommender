@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from copy import deepcopy
@@ -8,6 +9,36 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base
+
+ORIGIN = "https://deck-scout.example"
+DATABASE = (
+    "postgresql+psycopg://deck_scout_runtime:fixture@ep-fixture-pooler.region.aws.neon.tech/scout"
+    "?sslmode=verify-full&sslrootcert=system"
+)
+
+
+@pytest.fixture
+def hosted_environment(monkeypatch, tmp_path):
+    credentials = tmp_path / "firebase.json"
+    credentials.write_text(
+        json.dumps(
+            {
+                "type": "service_account",
+                "project_id": "deck-scout-fixture",
+                "client_email": "fixture@example.test",
+                "private_key": "dummy credentials for configuration tests",
+            }
+        )
+    )
+    for name, value in {
+        "DECK_SCOUT_PUBLIC_ORIGIN": ORIGIN,
+        "DATABASE_URL": DATABASE,
+        "FIREBASE_PROJECT_ID": "deck-scout-fixture",
+        "FIREBASE_ADMIN_CREDENTIALS_FILE": str(credentials),
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("FIREBASE_AUTH_EMULATOR_HOST", raising=False)
+    return ORIGIN
 
 
 def pytest_addoption(parser):

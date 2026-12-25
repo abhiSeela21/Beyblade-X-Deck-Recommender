@@ -22,6 +22,16 @@ both `DATABASE_URL` and `TEST_DATABASE_URL` to a third scratch database for
 that suite. Only there, the operator also gets database `CREATE` so the existing
 test fixtures can create and drop their isolated schemas.
 
+For the Admin verifier test, install the hosted dependencies into a separate
+directory and include it in the test process. Use a fresh disposable path for
+the first command. The example assumes a Python 3.13 project environment.
+
+```sh
+rtk proxy uv pip install --target /tmp/scout-admin-test --require-hashes -r hosted-requirements.txt
+rtk proxy env PYTHONPATH=/tmp/scout-admin-test .venv/bin/python -m scripts.rehearse_hosted_postgres \
+  --pg-bin /opt/homebrew/opt/postgresql@17/bin --seed --regression
+```
+
 ## Role matrix
 
 The bootstrap administrator owns the database. It creates the two separate
@@ -37,12 +47,13 @@ roles in a dedicated database.
 | Catalog and evidence | Owns tables and sequences. Can load and maintain shared rows. | `SELECT` on `parts`, `aliases`, `source_parts`, `events`, `combos`, `combo_components` and `observations`. PostgreSQL denied `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE` on every one. |
 | Operator and LAN tables | Owns `alembic_version`, `import_runs`, `recommendations`, `local_accounts` and `local_sessions`. | PostgreSQL denied reading, inserting and deleting rows in these tables and advancing app sequences. |
 | Hosted identity | Owns `hosted_projects` and `hosted_owners`. Controls registration, acceptance and suspension. | Reads both tables. Inserts only `id`, `project_id` and `uid` on hosted owners. |
+| Hosted sessions | Owns `hosted_sessions` and can revoke every device for a single owner. | Reads, inserts and deletes sessions. PostgreSQL denied updates and truncation. |
 | New objects | Owns objects created by Alembic or operator SQL. | No automatic access. A future table, sequence, SQL function and enum type verified the default privileges. PostgreSQL also denied `SET ROLE deck_scout_operator`. |
 
 Use the operator login for both Alembic and
 [`scripts/hosted_runtime_grants.sql`](../scripts/hosted_runtime_grants.sql).
 Alembic takes its connection from `DATABASE_URL`. The grant script assigns
-schema usage, names the seven shared tables and two identity tables, and sets fail-closed
+schema usage, names the shared, identity and session tables, and sets fail-closed
 defaults for objects created by the operator in that database. PostgreSQL
 applies default privileges according to the role that creates each object.
 Routine execution and type usage must be revoked from `PUBLIC` at database
@@ -55,7 +66,7 @@ and explicit grants for inventory and sessions when wiring those endpoints.
 
 ## Task 04.1 identity controls
 
-The new head `7db28cb4051e` adds two empty tables. The operator applies the
+Revision `7db28cb4051e` adds two empty tables. The operator applies the
 grant script after the migration. The resolver requires a verified project
 and UID and checks the project against server configuration. The caller owns
 the transaction. An absent project denies access. Each project starts in
@@ -89,6 +100,29 @@ The rehearsal checks a clean installation, upgrade from the seeded LAN
 revision, replay, duplicate rejection, runtime registration and denied policy
 writes. Add `--seed --regression` for synthetic seed replay, concurrent
 registration, admission and isolation tests, and the complete browser suite.
+
+## Task 04.2 session controls
+
+Revision `92be643fa060` adds the hosted device table and indexes. The rehearsal
+checks upgrade from the seeded identity revision and replay with an existing
+device. The runtime login inserts, reads and deletes a device. The Admin SDK
+test uses a locally signed token with synthetic certificate and user responses.
+
+For operator revocation, use the direct operator connection in a transaction.
+The [operator helper](../scripts/hosted_session_admin.py) returns the number
+of deleted device sessions for the exact project and UID. Repeating the
+operation returns zero. An unknown identity raises an error. The following
+example uses a scratch session and synthetic inputs.
+
+```python
+from scripts.hosted_session_admin import revoke_all
+
+with operator_factory.begin() as session:
+    removed = revoke_all(session, project_id="fixture-project", uid="fixture-owner")
+```
+
+For a continuing block, suspend the owner in the same transaction before
+revocation. Revocation alone permits a later eligible sign-in.
 
 ## Recorded Task 03.1 checks
 

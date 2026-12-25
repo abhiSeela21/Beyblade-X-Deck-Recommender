@@ -2,6 +2,7 @@
 !Dockerfile
 !pyproject.toml
 !uv.lock
+!hosted-requirements.txt
 !app/
 !app/**/
 !app/**/*.py
