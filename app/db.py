@@ -2,16 +2,19 @@
 
 import os
 from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
     String,
     UniqueConstraint,
     create_engine,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -123,6 +126,25 @@ class RecommendationRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     inputs: Mapped[dict] = mapped_column(JSON)
     output: Mapped[dict] = mapped_column(JSON)
+
+
+class HostedProject(Base):
+    __tablename__ = "hosted_projects"
+    project_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    registration_open: Mapped[bool] = mapped_column(Boolean, server_default=false())
+
+
+class HostedOwner(Base):
+    __tablename__ = "hosted_owners"
+    __table_args__ = (
+        UniqueConstraint("project_id", "uid"),
+        CheckConstraint("length(uid) > 0", name="hosted_uid_nonempty"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    project_id: Mapped[str] = mapped_column(ForeignKey("hosted_projects.project_id"))
+    uid: Mapped[str] = mapped_column(String(128))
+    accepted: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    suspended: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
 class LocalAccount(Base):
