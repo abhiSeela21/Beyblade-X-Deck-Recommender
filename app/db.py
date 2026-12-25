@@ -132,6 +132,7 @@ class HostedProject(Base):
     __tablename__ = "hosted_projects"
     project_id: Mapped[str] = mapped_column(String(30), primary_key=True)
     registration_open: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    registration_paused: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
 class HostedOwner(Base):

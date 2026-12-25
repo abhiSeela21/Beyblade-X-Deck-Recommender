@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from app.db import HostedOwner, HostedProject, HostedSession, utcnow
 from app.hosted import create_hosted_app
 from app.hosted_sessions import COOKIE, LOGIN_COOKIE, token_hash
-from scripts.hosted_session_admin import revoke_all
+from scripts.hosted_session_admin import revoke_all, set_registration_paused
 
 PROJECT = "deck-scout-fixture"
 SESSION = "/api/account/session"
@@ -195,6 +195,22 @@ def test_cookie_rotation_logout_and_expiry(client, factory, monkeypatch):
     with factory.begin() as session:
         session.execute(update(HostedSession).values(expires_at=utcnow() - timedelta(seconds=1)))
     assert client.get(SESSION).status_code == 401
+
+
+def test_pause_only_new_registrations(client, factory):
+    client.app.state.verify_id_token = claims
+    assert exchange(client, "existing").status_code == 200
+    with factory.begin() as session:
+        with pytest.raises(ValueError):
+            set_registration_paused(session, project_id="missing-project", paused=True)
+        set_registration_paused(session, project_id=PROJECT, paused=True)
+    assert client.get(SESSION).status_code == 200
+    assert exchange(client, "new").status_code == 403
+    assert exchange(client, "existing").status_code == 200
+    with factory.begin() as session:
+        assert session.scalars(select(HostedOwner.uid)).all() == ["existing"]
+        set_registration_paused(session, project_id=PROJECT, paused=False)
+    assert exchange(client, "new").status_code == 200
 
 
 def test_suspension_membership_and_operator_revoke_all(client, factory, monkeypatch):

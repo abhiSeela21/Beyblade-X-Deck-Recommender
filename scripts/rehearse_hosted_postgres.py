@@ -26,6 +26,7 @@ ACCOUNT_REVISION = "24c815818fe2"
 IDENTITY_REVISION = "7db28cb4051e"
 SESSION_REVISION = "92be643fa060"
 INVENTORY_REVISION = "b728a70c1d2e"
+HOSTED_HEAD = "2c80114fd6a2"
 IDENTITY = ("hosted_projects", "hosted_owners")
 SHARED = (
     "parts",
@@ -238,6 +239,7 @@ def verify_roles(socket, database, operator):
         for statement in (
             "INSERT INTO hosted_projects VALUES ('fixture-project', true)",
             "UPDATE hosted_projects SET registration_open = true",
+            "UPDATE hosted_projects SET registration_paused = true",
             "UPDATE hosted_owners SET suspended = false",
             "UPDATE hosted_owners SET accepted = true",
             "UPDATE hosted_owners SET uid = 'other'",
@@ -269,11 +271,11 @@ def rehearse(socket):
     alembic(socket, "clean", "upgrade", "head")
     alembic(socket, "clean", "check")
     with connect(socket, "clean", OPERATOR) as conn:
-        verify_revision(conn, INVENTORY_REVISION)
+        verify_revision(conn, HOSTED_HEAD)
         require(
             conn.execute("SELECT count(*) FROM parts").fetchone() == (0,), "Catalog is not empty"
         )
-    print(f"Clean upgrade reached {INVENTORY_REVISION} with an empty catalog.")
+    print(f"Clean upgrade reached {HOSTED_HEAD} with an empty catalog.")
 
     create_database(socket, "baseline")
     alembic(socket, "baseline", "upgrade", CATALOG_REVISION)
@@ -313,8 +315,7 @@ def rehearse(socket):
             SELECT 'fixture-session', id, 'fixture-csrf', now() FROM hosted_owners
         """)
         sessions = snapshot(conn, ("hosted_sessions",))
-        alembic(socket, "baseline", "upgrade", "head")
-        alembic(socket, "baseline", "check")
+        alembic(socket, "baseline", "upgrade", INVENTORY_REVISION)
         verify_revision(conn, INVENTORY_REVISION)
         require(
             conn.execute(
@@ -329,6 +330,13 @@ def rehearse(socket):
             "Existing owner did not receive an empty inventory",
         )
         conn.execute("UPDATE hosted_owners SET inventory_version = 1, inventory_rows = '[{}]'")
+        alembic(socket, "baseline", "upgrade", "head")
+        alembic(socket, "baseline", "check")
+        verify_revision(conn, HOSTED_HEAD)
+        require(
+            conn.execute("SELECT registration_paused FROM hosted_projects").fetchone() == (False,),
+            "Existing project registration policy changed",
+        )
         identities = snapshot(conn, IDENTITY)
         alembic(socket, "baseline", "upgrade", "head")
         require(snapshot(conn, tuple(sessions)) == sessions, "Sessions changed on replay")
