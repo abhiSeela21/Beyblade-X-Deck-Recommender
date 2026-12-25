@@ -10,7 +10,29 @@ Build the hosted image from the project root with `rtk proxy docker build -t dec
 | `FIREBASE_PROJECT_ID` | The intended Firebase project ID. |
 | `FIREBASE_ADMIN_CREDENTIALS_FILE` | Absolute path to a readable service-account JSON file with the matching project ID. Mount it at runtime as a provider secret file. |
 
-The hosted app serves the landing page, stylesheet, mark, process health and the session endpoints below. Its lifespan creates a lazy database engine and initializes Firebase Admin on the first exchange. Startup and process health open no database or Firebase connections. Local tests use a placeholder Neon URL and synthetic service-account JSON. See the [Neon connectivity checks](NEON-CONNECTIVITY.md).
+The hosted app serves the Builder, Explorer, process health and the session endpoints below. Its lifespan creates a lazy database engine and initializes Firebase Admin on the first exchange. Startup and process health open no database or Firebase connections. Local tests use a placeholder Neon URL and synthetic service-account JSON. See the [Neon connectivity checks](NEON-CONNECTIVITY.md).
+
+## Guest Builder and Explorer
+
+Guests can browse Blade Meta, Blade Details and Combo Finder at
+`/api/meta/blades`, `/api/meta/blades/{part_id}`, `/api/meta/parts` and
+`/api/meta/combos`. The Builder reads `/api/guest/parts` and
+`/api/guest/evidence`. The coverage strip shows the newest eligible event
+date. The hosted runtime reads the shared catalog and reports for these
+requests. The browser omits credentials from all guest API calls.
+
+| Guest POST | Input and result |
+| --- | --- |
+| `/api/guest/csv-preview` | Accepts `csv_text` with Item, Type and Qty columns. Returns matched catalog IDs and unresolved rows. The browser previews both before replacing inventory. |
+| `/api/guest/recommendations` | Accepts inventory quantities by part ID, a ruleset and optional provisional consent. Returns lineups, citations and an explanation. Search limits return an explicit status and an empty lineup list. |
+| `/api/guest/validate` | Accepts the same inventory and rules with three builds in `combos`. Returns base legality or provisional status and errors. |
+| `/api/guest/recommendations/explain` | Recomputes the explanation and citations from the submitted inventory and rules. |
+
+The guest inventory lives in this browser under `deck-scout-guest-inventory-v1`.
+Clear removes the saved inventory, unresolved rows and results. Guest API
+responses use `Cache-Control: no-store`. Guest CSV previews and recommendations
+create no database records. The hosted app exposes no saved recommendation
+lookup, local login, sample loader or private inventory endpoints.
 
 ## Hosted session exchange
 

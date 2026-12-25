@@ -172,6 +172,9 @@ button:disabled{cursor:default}
 .blade-builds-header{display:flex;flex-direction:column;gap:6px;padding:16px 20px}
 .blade-builds-header .small-note,.blade-builds-header .step-label{margin:0}
 #local-account{margin-block:16px;overflow-wrap:anywhere}
+body[data-hosted] #backup-review{max-width:min(460px,calc(100vw - 32px));max-height:85vh;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:var(--radius);padding:24px;color:var(--ink);background:var(--panel)}
+body[data-hosted] #backup-review::backdrop{background:#172c2a66}
+body[data-hosted] #backup-review details{margin-block:12px}
 #account-controls{min-inline-size:0;border:1px solid var(--line);border-radius:7px}
 #account-login{display:grid;gap:8px}
 #account-login input{width:100%;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:6px}

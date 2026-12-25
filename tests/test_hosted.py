@@ -36,6 +36,17 @@ def test_only_approved_routes_are_registered(hosted_environment):
         "/health": {"GET", "HEAD"},
         "/static/style.css": {"GET", "HEAD"},
         "/static/mark.svg": {"GET", "HEAD"},
+        "/static/app.js": {"GET", "HEAD"},
+        "/api/meta/blades": {"GET"},
+        "/api/meta/blades/{part_id}": {"GET"},
+        "/api/meta/combos": {"GET"},
+        "/api/meta/parts": {"GET"},
+        "/api/guest/parts": {"GET"},
+        "/api/guest/evidence": {"GET"},
+        "/api/guest/csv-preview": {"POST"},
+        "/api/guest/validate": {"POST"},
+        "/api/guest/recommendations": {"POST"},
+        "/api/guest/recommendations/explain": {"POST"},
         "/api/account/csrf": {"POST"},
         "/api/account/session": {"GET", "POST"},
         "/api/account/logout": {"POST"},
@@ -44,7 +55,7 @@ def test_only_approved_routes_are_registered(hosted_environment):
         assert client.get("/health").json() == {"status": "ok"}
         home = client.get("/")
         assert home.status_code == 200
-        assert "Hosted sign-in" in home.text
+        assert "Build from" in home.text
         assert "fixture" not in home.text
         assert client.get("/static/style.css").status_code == 200
         assert client.head("/static/mark.svg").status_code == 200
@@ -57,10 +68,12 @@ def test_only_approved_routes_are_registered(hosted_environment):
             "/parts",
             "/events",
             "/tournaments",
-            "/api/meta/blades",
+            "/evidence",
+            "/inventory/sample",
+            "/tournaments/1",
             "/api/account/inventory",
             "/recommendations/1",
-            "/static/app.js",
+            "/static/other.js",
         ):
             assert client.get(path).status_code == 404, path
         for path in (
@@ -69,6 +82,10 @@ def test_only_approved_routes_are_registered(hosted_environment):
             "/api/account/suspend",
             "/inventory/import",
             "/recommendations",
+            "/recommendations/explain",
+            "/validate",
+            "/api/account/recommendations",
+            "/api/account/inventory/csv-preview",
         ):
             assert client.post(path).status_code == 404, path
         assert client.patch("/api/account/inventory/1").status_code == 404

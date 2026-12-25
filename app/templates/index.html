@@ -11,7 +11,7 @@
   <script id="draft-rules-config" type="application/json">{{ draft_rules | tojson }}</script>
   <script src="/static/app.js" defer></script>
 </head>
-<body{% if request.state.lan_sync %} data-lan-sync{% endif %}>
+<body{% if hosted %} data-hosted{% elif request.state.lan_sync %} data-lan-sync{% endif %}>
   <a class="skip-link" href="#workspace">Skip to collection</a>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Deck Scout home"><img src="/static/mark.svg" alt="" width="34" height="34"><span>DECK SCOUT<small>BEYBLADE X</small></span></a>
@@ -20,7 +20,7 @@
       <a class="tab-link" id="nav-meta" href="#meta" data-tab="meta">Blade Meta</a>
       <a class="tab-link" id="nav-combos" href="#combos" data-tab="combos">Combo Finder</a>
     </nav>
-    <span class="workspace-label"><span class="status-dot"></span> Local collection workspace</span>
+    <span class="workspace-label"><span class="status-dot"></span> {{ "Guest workspace" if hosted else "Local collection workspace" }}</span>
     <a class="method-link" href="#method">How ranking works <span aria-hidden="true">↗</span></a>
   </header>
   <main>
@@ -32,8 +32,8 @@
     <section class="evidence-strip" aria-label="Evidence coverage">
       <div><span class="metric-label">ELIGIBLE 3ON3 EVENTS</span><strong id="eligible-count">—</strong></div>
       <div><span class="metric-label">EVIDENCE WINDOW</span><strong class="metric-text" id="evidence-window">Loading…</strong></div>
-      <div><span class="metric-label">LAST EVIDENCE UPDATE</span><strong class="metric-text" id="last-sync">Loading…</strong></div>
-      <div class="coverage-links"><span class="coverage-note" id="coverage-note">Source-confirmed reports only</span><a class="method-link" href="/events">Browse imported evidence ↗</a></div>
+      <div><span class="metric-label">{{ "LATEST ELIGIBLE EVENT" if hosted else "LAST EVIDENCE UPDATE" }}</span><strong class="metric-text" id="last-sync">Loading…</strong></div>
+      <div class="coverage-links"><span class="coverage-note" id="coverage-note">Source-confirmed reports only</span><a class="method-link" href="{{ '#meta' if hosted else '/events' }}">Browse imported evidence ↗</a></div>
     </section>
 
     <div id="builder-view" data-view="builder">
@@ -44,7 +44,7 @@
         <div id="inventory-editing">
           <p class="section-copy">Set quantities for the parts you own. Build three complete Beys, including integrated and CX components. Basic lock chips may repeat when you own enough copies.</p>
           <div class="inventory-actions">
-            <button type="button" id="load-sample" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Load sample</button>
+            {% if not hosted %}<button type="button" id="load-sample" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Load sample</button>{% endif %}
             <button type="button" id="import-csv" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Import CSV <span aria-hidden="true">↑</span></button>
             <button type="button" id="export-backup" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Export backup</button>
             <button type="button" id="import-backup" class="button secondary"{% if request.state.lan_sync %} hidden{% endif %}>Import backup</button>
@@ -52,6 +52,7 @@
             <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
             <input id="backup-file" type="file" accept=".json,application/json" hidden>
           </div>
+          {% if not hosted %}
           <div id="account-sync" hidden>
             <p id="account-sync-status" role="status"></p>
             <button class="button secondary" id="account-retry" type="button" hidden>Check pending edit</button>
@@ -62,9 +63,16 @@
             <button class="button secondary" id="account-keep-server" type="button" autofocus>Keep saved value</button>
             <button class="button secondary" id="account-keep-mine" type="button">Save my value</button>
           </dialog>
+          {% endif %}
           <dialog id="backup-review" aria-labelledby="backup-heading">
             <h2 id="backup-heading">Review inventory backup</h2>
             <p id="backup-summary"></p>
+            {% if hosted %}
+            <details id="matched-inventory" hidden>
+              <summary>Review matched parts</summary>
+              <ul id="matched-list"></ul>
+            </details>
+            {% endif %}
             <details id="backup-unresolved" hidden>
               <summary>Review unresolved rows</summary>
               <ul id="backup-unresolved-list"></ul>
@@ -75,9 +83,10 @@
           </dialog>
           <details id="unresolved-inventory" hidden>
             <summary id="unresolved-count"></summary>
-            <p>These rows are saved with your backup and excluded from lineup generation.</p>
+            <p>These rows are saved in this browser and excluded from lineup generation.</p>
             <ul id="unresolved-list"></ul>
           </details>
+          {% if not hosted %}
           <details id="local-account"{% if request.state.lan_sync %} open{% endif %}>
             <summary>Local account inventory</summary>
             <p class="small-note">Sign in to use your saved account inventory in the Builder.</p>
@@ -107,7 +116,8 @@
             </fieldset>
             <p id="account-feedback" role="status"></p>
           </details>
-          <p id="guest-inventory-note" class="small-note"{% if request.state.lan_sync %} hidden{% endif %}>CSV columns: Item, Type, Qty. Saved in this browser.</p>
+          {% endif %}
+          <p id="guest-inventory-note" class="small-note"{% if request.state.lan_sync %} hidden{% endif %}>{% if hosted %}<strong>Guest inventory · This device</strong><br>Saved only in this browser. {% endif %}CSV columns: Item, Type, Qty.{% if not hosted %} Saved in this browser.{% endif %}</p>
           <p id="inventory-feedback" class="notice" role="status" hidden></p>
           <div class="catalog-filters"><input id="part-search" type="search" placeholder="Search parts…" aria-label="Search parts"><label><input id="owned-only" type="checkbox"> Owned only</label></div>
           <div class="catalog-category-pills" role="group" aria-label="Part categories">
@@ -133,10 +143,10 @@
         <div class="panel builder-panel">
           <div class="panel-heading"><div><p class="step-label">02 / LINEUPS</p><h2 id="results-title">Find your next three</h2></div><span class="profile-badge">BEYBLADE X</span></div>
           <div class="rule-notice"><span aria-hidden="true">!</span><div><strong>{{ rules.name }}</strong><p>{{ rules.note }}</p><a href="{{ rules.source_url }}" target="_blank" rel="noopener noreferrer">WBO rulebook · reviewed {{ rules.reviewed_on }} ↗</a></div></div>
-          <form id="build-form"><label class="preview-consent"><input type="checkbox" id="preview-consent"><span>Use draft preview for parts without a catalog match</span></label><button class="button primary" type="submit" id="build-button" disabled>Loading catalog…</button></form>
+          <form id="build-form"><label class="preview-consent"><input type="checkbox" id="preview-consent"><span>{{ "Use draft rules for provisional lineups" if hosted else "Use draft preview for parts without a catalog match" }}</span></label><button class="button primary" type="submit" id="build-button" disabled>Loading catalog…</button></form>
         </div>
         <div id="result-message" role="status" aria-live="polite"></div>
-        <div id="results"><div class="empty-state"><h3>A collection of possibilities.</h3><p>Load the sample or add your inventory,<br>then explore compatible three-Bey previews.</p><div class="empty-slots" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div></div></div>
+        <div id="results"><div class="empty-state"><h3>A collection of possibilities.</h3><p>{{ "Add your parts or import a CSV" if hosted else "Load the sample or add your inventory" }},<br>then explore compatible three-Bey previews.</p><div class="empty-slots" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div></div></div>
       </section>
     </div>
     </div>
@@ -150,7 +160,7 @@
           </div>
           <span id="meta-dataset-badge" class="profile-badge">ELIGIBLE 3ON3</span>
         </div>
-        <p class="section-copy">Explore Blade observation counts, distinct-event support, and complete reported builds in the local database. Observation counts and placement associations are not battle win rates.</p>
+        <p class="section-copy">Explore Blade observation counts, distinct-event support, and complete reported builds in {{ "imported reports" if hosted else "the local database" }}. Observation counts and placement associations are not battle win rates.</p>
         <div class="meta-controls" role="group" aria-label="Blade Meta filters">
           <label class="meta-field">
             <span class="metric-label">DATASET</span>

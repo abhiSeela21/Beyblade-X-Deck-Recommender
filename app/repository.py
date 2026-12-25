@@ -113,6 +113,27 @@ def import_inventory(session: Session, rows: list[InventoryRow]) -> list[dict]:
     return result
 
 
+def preview_inventory(session: Session, rows: list[InventoryRow]) -> list[dict]:
+    """Match existing parts only. Ambiguous aliases and collisions need review."""
+    matches = []
+    for item in rows:
+        try:
+            part = resolve_part(session, item.kind, item.name)
+        except ValueError:
+            part = None
+        matches.append(part.id if part is not None else None)
+    counts = Counter(matches)
+    return [
+        {
+            "part_id": match if counts[match] == 1 else None,
+            "kind": item.kind,
+            "name": item.name,
+            "quantity": item.quantity,
+        }
+        for item, match in zip(rows, matches, strict=True)
+    ]
+
+
 def parts_list(session: Session) -> list[Part]:
     catalog_ids = set(session.scalars(select(SourcePart.part_id).where(SourcePart.source == "wbo")))
     return [
@@ -132,6 +153,13 @@ def parts_list(session: Session) -> list[Part]:
 
 
 def event_dict(event: Event) -> dict:
+    stage = (event.raw or {}).get("_deck_scout_stage_verification")
+    if isinstance(stage, dict):
+        stage = {
+            key: stage[key]
+            for key in ("verified_on", "first_stage_label", "finals_stage_label")
+            if key in stage
+        }
     return {
         "event_id": event.id,
         "title": event.title,
@@ -139,7 +167,7 @@ def event_dict(event: Event) -> dict:
         "date": event.occurred_at.isoformat(),
         "wbo_event_id": event.wbo_event_id,
         "stage_source_url": event.configuration_source_url,
-        "stage_verification": (event.raw or {}).get("_deck_scout_stage_verification"),
+        "stage_verification": stage,
     }
 
 
@@ -213,7 +241,9 @@ def event_observations(session: Session, event: Event) -> list[dict]:
     return result
 
 
-def load_evidence(session: Session, *, include_assemblies: bool = False) -> Evidence:
+def load_evidence(
+    session: Session, *, include_assemblies: bool = False, include_sync: bool = True
+) -> Evidence:
     evidence = Evidence()
     components: dict[int, dict[str, int]] = defaultdict(dict)
     for row in session.scalars(select(Component)):
@@ -260,6 +290,8 @@ def load_evidence(session: Session, *, include_assemblies: bool = False) -> Evid
     evidence.broader_events = len(broader_events)
     if dates:
         evidence.first_event, evidence.last_event = min(dates), max(dates)
+    if not include_sync:
+        return evidence
     sync = session.scalar(
         select(ImportRun)
         .where(ImportRun.status.in_(["success", "partial"]), ImportRun.endpoint != "inventory")

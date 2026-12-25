@@ -4,17 +4,20 @@ import json
 import os
 import re
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ArgumentError
+from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
+from app.domain.assemblies import ASSEMBLY_DRAFT_RULESET, ASSEMBLY_RULESET
 from app.hosted_firebase import firebase_verifier
+from app.hosted_guest import register_guest_routes
 from app.hosted_sessions import register_session_routes
 
 ROOT = Path(__file__).resolve().parent
@@ -135,9 +138,19 @@ def create_hosted_app() -> FastAPI:
         if [host.lower() for host in request.headers.getlist("host")] != [authority]:
             return JSONResponse({"detail": "Unrecognized host."}, status_code=400)
         response = await call_next(request)
-        if request.url.path.startswith("/api/account/"):
+        if request.url.path.startswith(("/api/account/", "/api/guest/")):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        return JSONResponse(
+            {"detail": "Check the submitted fields and try again."}, status_code=422
+        )
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, exc: SQLAlchemyError):
+        return JSONResponse({"detail": "Database unavailable. Try again."}, status_code=503)
 
     @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
     def health():
@@ -145,7 +158,19 @@ def create_hosted_app() -> FastAPI:
 
     @app.get("/")
     def home(request: Request):
-        return templates.TemplateResponse(request=request, name="hosted.html")
+        return templates.TemplateResponse(
+            request=request,
+            name="index.html",
+            context={
+                "hosted": True,
+                "rules": asdict(ASSEMBLY_RULESET),
+                "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
+            },
+        )
+
+    @app.api_route("/static/app.js", methods=["GET", "HEAD"], include_in_schema=False)
+    def javascript():
+        return FileResponse(ROOT / "static/app.js", media_type="text/javascript")
 
     @app.api_route("/static/style.css", methods=["GET", "HEAD"], include_in_schema=False)
     def stylesheet():
@@ -155,5 +180,6 @@ def create_hosted_app() -> FastAPI:
     def mark():
         return FileResponse(ROOT / "static/mark.svg", media_type="image/svg+xml")
 
+    register_guest_routes(app)
     register_session_routes(app, settings)
     return app
