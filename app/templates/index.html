@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/style.css">
   <script id="rules-config" type="application/json">{{ rules | tojson }}</script>
   <script id="draft-rules-config" type="application/json">{{ draft_rules | tojson }}</script>
+  {% if hosted %}<script id="firebase-config" type="application/json">{{ firebase | tojson }}</script>{% endif %}
   <script src="/static/app.js" defer></script>
 </head>
 <body{% if hosted %} data-hosted{% elif request.state.lan_sync %} data-lan-sync{% endif %}>
@@ -52,7 +53,6 @@
             <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
             <input id="backup-file" type="file" accept=".json,application/json" hidden>
           </div>
-          {% if not hosted %}
           <div id="account-sync" hidden>
             <p id="account-sync-status" role="status"></p>
             <button class="button secondary" id="account-retry" type="button" hidden>Check pending edit</button>
@@ -63,7 +63,6 @@
             <button class="button secondary" id="account-keep-server" type="button" autofocus>Keep saved value</button>
             <button class="button secondary" id="account-keep-mine" type="button">Save my value</button>
           </dialog>
-          {% endif %}
           <dialog id="backup-review" aria-labelledby="backup-heading">
             <h2 id="backup-heading">Review inventory backup</h2>
             <p id="backup-summary"></p>
@@ -86,7 +85,12 @@
             <p>These rows are saved in this browser and excluded from lineup generation.</p>
             <ul id="unresolved-list"></ul>
           </details>
-          {% if not hosted %}
+          {% if hosted %}
+          <div id="local-account">
+            <fieldset id="account-controls" disabled>
+              <legend class="small-note">Private inventory</legend>
+              <button id="google-login" type="button" class="button secondary">Sign in with Google</button>
+          {% else %}
           <details id="local-account"{% if request.state.lan_sync %} open{% endif %}>
             <summary>Local account inventory</summary>
             <p class="small-note">Sign in to use your saved account inventory in the Builder.</p>
@@ -99,6 +103,7 @@
                 <input id="account-password" type="password" autocomplete="current-password" maxlength="256" required>
                 <button class="button secondary" type="submit">Sign in</button>
               </form>
+          {% endif %}
               <div id="account-inventory" hidden>
                 <p id="account-name"></p>
                 <div class="inventory-actions">
@@ -111,10 +116,27 @@
                   <summary>View inventory rows</summary>
                   <ul id="account-rows"></ul>
                 </details>
-                <button class="button secondary" id="account-save" type="button" disabled>Save inventory to account</button>
+                {% if not hosted %}<button class="button secondary" id="account-save" type="button" disabled>Save inventory to account</button>{% endif %}
               </div>
             </fieldset>
             <p id="account-feedback" role="status"></p>
+          {% if hosted %}
+          </div>
+          <dialog id="account-compare" aria-labelledby="compare-title">
+            <h2 id="compare-title">Guest and account inventory</h2>
+            <p>Only differences are shown. Your guest copy stays on this device.</p>
+            <div class="inventory-actions">
+              <button class="button secondary" id="compare-keep" type="button">Keep account</button>
+              <button class="button secondary" id="compare-replace" type="button">Use guest for all</button>
+            </div>
+            <div id="compare-rows"></div>
+            <p id="compare-status" role="status"></p>
+            <div class="inventory-actions">
+              <button class="button secondary" type="button" id="compare-cancel">Cancel</button>
+              <button class="button secondary" type="button" id="compare-save">Confirm and save to account</button>
+            </div>
+          </dialog>
+          {% else %}
           </details>
           {% endif %}
           <p id="guest-inventory-note" class="small-note"{% if request.state.lan_sync %} hidden{% endif %}>{% if hosted %}<strong>Guest inventory · This device</strong><br>Saved only in this browser. {% endif %}CSV columns: Item, Type, Qty.{% if not hosted %} Saved in this browser.{% endif %}</p>
