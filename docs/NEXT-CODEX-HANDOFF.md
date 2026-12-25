@@ -2,12 +2,43 @@
 
 ## Start here
 
-**Next assignment — [Task 03.4, Friday WBO collection](DEPLOYMENT-PLAN.md#task-034-friday-wbo-collection).**
-Do this task only. The owner authorized the Mac schedule, live WBO reads and
+**Next deployment assignment — [Task 04.2, Firebase Admin session exchange](DEPLOYMENT-PLAN.md#remaining-deployment-tasks-by-chat).**
+Start in a separate chat. Use the verified project and UID from the Admin
+verifier and the server's configured project with `resolve_hosted_owner` in
+the session transaction. Recheck membership and suspension on private access.
+Keep the production routes closed until the session checks pass.
+
+### Task 04.1 passed locally
+
+On `codex/hosted-seed-rehearsal`, commits `0b3ddc6` and `6d874c1` added
+the hosted identity schema and resolver. Disposable socket-only PostgreSQL
+17.11 passed clean and seeded upgrades from `24c815818fe2` to `7db28cb4051e`,
+Alembic checks and replay. Catalog, evidence, LAN accounts, sessions and
+hosted mappings survived replay. PostgreSQL rejected duplicate project and UID
+pairs. The runtime registered an owner and could neither change policy nor
+read LAN tables. Synthetic seed replay created zero shared rows.
+
+The isolated FastAPI tests synchronized two registration requests before
+insertion. Both received the same UUID and exactly one mapping persisted.
+Tests covered missing projects, wrong projects, private acceptance, open
+registration, suspension, restoration and isolation across UIDs, projects
+and LAN accounts. The hosted factory retained its four public routes.
+The full suite passed 648 checks with PostgreSQL and Chromium, zero skips and
+two dependency warnings. Ruff, diff and staged secret checks passed.
+See the [operator controls and rehearsal](HOSTED-POSTGRES-REHEARSAL.md#task-041-identity-controls).
+
+There are no Task 04.1 blockers. The last verified Neon revision was
+`24c815818fe2` in Task 03.2. Applying the new migration and grants requires
+separate approval. Cost was $0. Firebase Admin exchange remains Task 04.2.
+
+### Separate weekly operation
+
+[Task 03.4, Friday WBO collection](DEPLOYMENT-PLAN.md#task-034-friday-wbo-collection)
+remains open. The owner authorized the Mac schedule, live WBO reads and
 local notifications. The first target is **December 25, 2026 at 9 a.m.
 America/Chicago** (15:00 UTC). The December 24 check was early. The live
 receipt and replay are pending. Keep this assignment open until all exit
-checks pass. Start 04.1 in a separate chat after that.
+checks pass.
 
 ### Friday collection checkpoint
 
@@ -53,7 +84,7 @@ If due and incomplete, run `rtk proxy .venv/bin/python -m scripts.friday_wbo run
 Check the coverage and unresolved IDs, then repeat the command and verify
 the candidate count stays fixed. Verify the next calendar trigger with
 `rtk proxy launchctl print gui/501/local.beybladex.friday`. Record the live
-receipt, replay and notification evidence before advancing the handoff.
+receipt, replay and notification evidence before closing Task 03.4.
 
 ## Completed deployment checks
 
