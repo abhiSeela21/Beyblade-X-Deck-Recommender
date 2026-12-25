@@ -69,12 +69,5 @@ Flat,Bit,1
 Inventory quantities are saved in your browser. Private captures and database
 contents are kept outside Git.
 
-## More details
-
-- [Assembly support](docs/ASSEMBLY-SUPPORT.md) and [Simple ratchet compatibility](docs/SIMPLE-RATCHETS.md)
-- [Tournament report review and import](docs/TOURNAMENT-INGESTION.md)
-- [Recommendation freeze and evaluation](docs/RECOMMENDATION-FREEZE.md)
-- [Deployment plan](docs/DEPLOYMENT-PLAN.md)
-
 The local app is available today. A hosted release with guest access and
 private inventory sync is planned.
