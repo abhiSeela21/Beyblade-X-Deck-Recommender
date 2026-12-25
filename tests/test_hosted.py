@@ -1,5 +1,3 @@
-import json
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,28 +8,6 @@ DATABASE = (
     "postgresql+psycopg://deck_scout_runtime:fixture@ep-fixture-pooler.region.aws.neon.tech/scout"
     "?sslmode=verify-full&sslrootcert=system"
 )
-
-
-@pytest.fixture
-def hosted_environment(monkeypatch, tmp_path):
-    credentials = tmp_path / "firebase.json"
-    credentials.write_text(
-        json.dumps(
-            {
-                "type": "service_account",
-                "project_id": "deck-scout-fixture",
-                "client_email": "fixture@example.test",
-                "private_key": "dummy credentials for configuration tests",
-            }
-        )
-    )
-    for name, value in {
-        "DECK_SCOUT_PUBLIC_ORIGIN": ORIGIN,
-        "DATABASE_URL": DATABASE,
-        "FIREBASE_PROJECT_ID": "deck-scout-fixture",
-        "FIREBASE_ADMIN_CREDENTIALS_FILE": str(credentials),
-    }.items():
-        monkeypatch.setenv(name, value)
 
 
 def test_hosted_pool_is_lazy_bounded_and_disposed(hosted_environment, monkeypatch):
@@ -52,11 +28,17 @@ def test_hosted_pool_is_lazy_bounded_and_disposed(hosted_environment, monkeypatc
 
 def test_only_approved_routes_are_registered(hosted_environment):
     app = create_hosted_app()
-    assert {route.path: route.methods for route in app.routes} == {
+    routes = {}
+    for route in app.routes:
+        routes.setdefault(route.path, set()).update(route.methods)
+    assert routes == {
         "/": {"GET"},
         "/health": {"GET", "HEAD"},
         "/static/style.css": {"GET", "HEAD"},
         "/static/mark.svg": {"GET", "HEAD"},
+        "/api/account/csrf": {"POST"},
+        "/api/account/session": {"GET", "POST"},
+        "/api/account/logout": {"POST"},
     }
     with TestClient(app, base_url=ORIGIN.replace("https", "http")) as client:
         assert client.get("/health").json() == {"status": "ok"}
@@ -76,7 +58,6 @@ def test_only_approved_routes_are_registered(hosted_environment):
             "/events",
             "/tournaments",
             "/api/meta/blades",
-            "/api/account/session",
             "/api/account/inventory",
             "/recommendations/1",
             "/static/app.js",
@@ -85,13 +66,15 @@ def test_only_approved_routes_are_registered(hosted_environment):
         for path in (
             "/api/account/login",
             "/api/account/register",
-            "/api/account/session",
             "/api/account/suspend",
             "/inventory/import",
             "/recommendations",
         ):
             assert client.post(path).status_code == 404, path
         assert client.patch("/api/account/inventory/1").status_code == 404
+        assert client.get("/api/account/session").status_code == 401
+        assert client.post("/api/account/session").status_code == 403
+        assert client.post("/api/account/logout").status_code == 401
         assert client.get("/health", headers={"Host": "example.invalid"}).status_code == 400
         assert (
             client.get(

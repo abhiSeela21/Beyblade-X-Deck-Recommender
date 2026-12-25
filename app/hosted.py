@@ -1,4 +1,4 @@
-"""Hosted entry point for the owner-only beta."""
+"""Hosted entry point with Firebase sign-in and private device sessions."""
 
 import json
 import os
@@ -13,6 +13,9 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
+
+from app.hosted_firebase import firebase_verifier
+from app.hosted_sessions import register_session_routes
 
 ROOT = Path(__file__).resolve().parent
 HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -111,7 +114,9 @@ def create_hosted_app() -> FastAPI:
         engine = create_hosted_engine(settings.database_url)
         app.state.database_engine = engine
         try:
-            yield
+            with firebase_verifier(settings) as verify:
+                app.state.verify_id_token = verify
+                yield
         finally:
             engine.dispose()
 
@@ -129,7 +134,10 @@ def create_hosted_app() -> FastAPI:
     async def canonical_host(request: Request, call_next):
         if [host.lower() for host in request.headers.getlist("host")] != [authority]:
             return JSONResponse({"detail": "Unrecognized host."}, status_code=400)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path.startswith("/api/account/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
     def health():
@@ -147,4 +155,5 @@ def create_hosted_app() -> FastAPI:
     def mark():
         return FileResponse(ROOT / "static/mark.svg", media_type="image/svg+xml")
 
+    register_session_routes(app, settings)
     return app

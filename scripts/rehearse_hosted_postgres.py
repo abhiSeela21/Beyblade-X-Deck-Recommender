@@ -14,6 +14,7 @@ from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from app.db import HostedSession, utcnow
 from app.hosted_identity import resolve_hosted_owner
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -204,6 +205,17 @@ def verify_roles(socket, database, operator):
                 resolve_hosted_owner(session, **identity, uid="new-fixture") == owner,
                 "Runtime registration did not retain its owner",
             )
+            device = HostedSession(
+                token_hash="fixture-device",
+                owner_id=owner,
+                csrf_token="fixture",
+                expires_at=utcnow(),
+            )
+            session.add(device)
+            session.commit()
+            session.delete(session.get(HostedSession, "fixture-device"))
+            session.commit()
+            require(session.get(HostedSession, "fixture-device") is None, "Device deletion failed")
         for table in SHARED:
             denied(runtime, f"INSERT INTO public.{table} SELECT * FROM public.{table}")
             denied(runtime, f"UPDATE public.{table} SET id = id")
