@@ -144,10 +144,22 @@ function toast(message) {
   toastTimer = setTimeout(() => { $("toast").hidden = true; }, 6500);
 }
 
+function checkRetry(response) {
+  if (response.status !== 429) return;
+  const seconds = Number(response.headers.get("Retry-After"));
+  const message = Number.isSafeInteger(seconds) && seconds > 0
+    ? `Too many requests. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`
+    : "Too many requests. Try again shortly.";
+  const error = new Error(message);
+  error.status = 429;
+  throw error;
+}
+
 async function api(url, options = {}) {
   let response;
   try { response = await fetch(url, hosted ? { ...options, credentials: "omit" } : options); }
   catch { throw new Error("Could not reach Deck Scout. Check your connection, then try again."); }
+  checkRetry(response);
   let data;
   try { data = await response.json(); }
   catch { throw new Error("Deck Scout returned an unreadable response. Try again."); }
@@ -322,6 +334,7 @@ $("cancel-backup").addEventListener("click", () => $("backup-review").close());
 $("backup-review").addEventListener("close", () => {
   pendingBackup = null;
   if (hosted) {
+    $("backup-status").textContent = "";
     $("matched-list").replaceChildren();
     $("backup-unresolved-list").replaceChildren();
     $("backup-summary").textContent = "";
@@ -331,10 +344,21 @@ $("apply-backup").addEventListener("click", () => {
   if (!pendingBackup) return;
   if (pendingBackup.source === "account") {
     const { rows, version } = pendingBackup;
-    pendingBackup = null;
-    $("backup-review").close();
     accountAction(async () => {
-      await replaceAccountInventory(rows, version);
+      $("apply-backup").disabled = true;
+      try {
+        await replaceAccountInventory(rows, version);
+      } catch (error) {
+        if (error.status === 429 && $("backup-review").open) {
+          $("backup-status").textContent = error.message;
+          return;
+        }
+        $("backup-review").close();
+        throw error;
+      } finally {
+        $("apply-backup").disabled = false;
+      }
+      $("backup-review").close();
       $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
       $("part-search").value = "";
       renderCatalog();
@@ -386,6 +410,7 @@ async function accountRequest(path, method = "GET", body) {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (result.status === 204) return null;
+  checkRetry(result);
   const data = await result.json();
   if (!result.ok) {
     if (result.status === 401 && path !== "login" && (accountSession || !hosted)) showAccount(null);
@@ -600,7 +625,9 @@ async function sendPendingEdit() {
     if (error.status === 409 && error.data.inventory && pendingEdit) {
       applyAccountInventory(error.data.inventory, true);
       showQuantityConflict(error.data.row_version, error.data.current_quantity);
-    } else if ((!error.status || error.status >= 500 || error.status === 409) && pendingEdit) {
+    } else if (error.status === 429 && pendingEdit) {
+      syncStatus(`${edit.part.name} × ${edit.quantity} pending. ${error.message} Then check the pending edit.`);
+    } else if ((!error.status || error.status >= 500 || error.status === 409 || error.status === 408) && pendingEdit) {
       syncStatus("Save unconfirmed. Check the pending edit when connected.");
     } else {
       pendingEdit = null;
@@ -621,7 +648,8 @@ async function checkPendingEdit() {
       showQuantityConflict(row?.version || 0, row?.quantity || 0);
     } else await sendPendingEdit();
   } catch (error) {
-    syncStatus(pendingEdit ? "Save unconfirmed. Check the pending edit when connected." : error.message);
+    syncStatus(pendingEdit && error.status !== 429
+      ? "Save unconfirmed. Check the pending edit when connected." : error.message);
   }
 }
 
@@ -665,6 +693,7 @@ async function googleSignIn() {
         headers: { "Content-Type": "application/json", "X-CSRF-Token": challenge.csrf_token },
         body: JSON.stringify({ id_token: await result.user.getIdToken() }),
       });
+      checkRetry(response);
       if (!response.ok) throw new Error("Sign-in failed.");
       return await response.json();
     } finally {
@@ -750,8 +779,17 @@ function compareGuest() {
   save.onclick = () => accountAction(async () => {
     const rows = [...differences.values()]
       .map((entry) => entry[entry.choice?.value || "account"]).filter(Boolean);
+    try {
+      await replaceAccountInventory(rows, version);
+    } catch (error) {
+      if (error.status === 429 && $("account-compare").open) {
+        $("compare-status").textContent = error.message;
+        return;
+      }
+      closeComparison();
+      throw error;
+    }
     closeComparison();
-    await replaceAccountInventory(rows, version);
   });
   update();
   $("account-compare").showModal();
@@ -782,7 +820,8 @@ function bindHostedAccount() {
     if (logoutPending) return logout();
     let signedIn;
     try { signedIn = await googleSignIn(); }
-    catch {
+    catch (error) {
+      if (error.status === 429) throw error;
       throw new Error("Google sign-in could not be confirmed. Reload to check your session.");
     }
     showAccount(signedIn);
@@ -803,7 +842,7 @@ function bindHostedAccount() {
     event.target.value = "";
     if (!file || !accountInventory || pendingEdit) return;
     accountAction(async () => {
-      if (file.size > 24 * 1024 * 1024) throw new Error("Choose a backup under 24 MB.");
+      if (file.size > 4 * 1024 * 1024) throw new Error("Choose a backup of 4 MiB or less.");
       let backup;
       try { backup = JSON.parse(await file.text()); }
       catch { throw new Error("Choose a valid Deck Scout account inventory JSON file."); }

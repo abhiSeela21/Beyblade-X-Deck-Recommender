@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from playwright.sync_api import expect
 
 from app.db import HostedProject
+from app.hosted_traffic import LIMITS
 from tests.browser.test_hosted_guest import preview_csv
 from tests.browser.test_layout import assert_no_overflow
 
@@ -209,6 +210,64 @@ def test_sync(devices):
     login(second, "owner-a")
     check(second, 1, 2)
     assert second.evaluate("localStorage.length") == 0
+
+
+def test_retry_preserves_pending_quantity(devices, monkeypatch):
+    page, second, login, click, calls, _ = devices
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    monkeypatch.setitem(LIMITS, "edits", (1, 2))
+    login(page, "retry-owner")
+    login(second, "retry-owner")
+    field = page.get_by_label("Test blade 1 quantity")
+    field.fill("2")
+    field.press("Tab")
+    expect(field).to_have_value("2")
+    field.fill("7")
+    field.press("Tab")
+    expect(page.locator("#account-sync-status")).to_contain_text("× 7 pending")
+    expect(page.locator("#account-sync-status")).to_contain_text("55 seconds")
+    expect(page.locator("#account-retry")).to_be_visible()
+    expect(page.locator("#build-button")).to_be_disabled()
+    click(second, "account-reload")
+    expect(second.get_by_label("Test blade 1 quantity")).to_have_value("2")
+    calls.clear()
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1260)
+    click(page, "account-retry")
+    expect(field).to_have_value("7")
+    expect(page.locator("#account-retry")).to_be_hidden()
+    assert calls == ["GET", "PATCH"]
+    click(second, "account-reload")
+    expect(second.get_by_label("Test blade 1 quantity")).to_have_value("7")
+
+
+def test_retry_keeps_reviewed_backup(devices, monkeypatch):
+    page, _, login, click, _, _ = devices
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    monkeypatch.setitem(LIMITS, "edits", (1, 2))
+    login(page, "backup-retry")
+    field = page.get_by_label("Test blade 1 quantity")
+    field.fill("2")
+    field.press("Tab")
+    expect(field).to_have_value("2")
+    backup = {
+        "format": "deck-scout-account-inventory",
+        "version": 1,
+        "rows": [{"kind": "blade", "name": "Test blade 1", "quantity": 5}],
+    }
+    page.locator("#account-file").set_input_files(
+        {
+            "name": "account.json",
+            "mimeType": "application/json",
+            "buffer": json.dumps(backup).encode(),
+        }
+    )
+    click(page, "apply-backup")
+    expect(page.locator("#backup-status")).to_contain_text("55 seconds")
+    expect(page.locator("#backup-review")).to_be_visible()
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1260)
+    click(page, "apply-backup")
+    expect(page.locator("#backup-review")).to_be_hidden()
+    expect(field).to_have_value("5")
 
 
 def test_account_backup_round_trip(devices):

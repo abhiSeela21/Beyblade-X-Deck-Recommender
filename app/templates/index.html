@@ -77,6 +77,7 @@
               <ul id="backup-unresolved-list"></ul>
             </details>
             <p id="backup-target">Replace the guest inventory saved in this browser?</p>
+            {% if hosted %}<p id="backup-status" role="status"></p>{% endif %}
             <button type="button" id="cancel-backup" class="button secondary" autofocus>Cancel</button>
             <button type="button" id="apply-backup" class="button secondary">Replace inventory</button>
           </dialog>
