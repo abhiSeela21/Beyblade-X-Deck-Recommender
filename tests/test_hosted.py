@@ -210,6 +210,8 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         ("DECK_SCOUT_PUBLIC_ORIGIN", None, "DECK_SCOUT_PUBLIC_ORIGIN"),
         ("DECK_SCOUT_PUBLIC_ORIGIN", "http://deck-scout.example", "DECK_SCOUT_PUBLIC_ORIGIN"),
         ("DECK_SCOUT_PUBLIC_ORIGIN", ORIGIN + "/x", "DECK_SCOUT_PUBLIC_ORIGIN"),
+        ("DECK_SCOUT_TRUSTED_PROXIES", "0.0.0.0/0", "DECK_SCOUT_TRUSTED_PROXIES"),
+        ("DECK_SCOUT_TRUSTED_PROXIES", "*", "DECK_SCOUT_TRUSTED_PROXIES"),
         ("DATABASE_URL", None, "DATABASE_URL"),
         ("DATABASE_URL", "postgresql+psycopg://test:fixture@localhost/test", "DATABASE_URL"),
         ("DATABASE_URL", DATABASE.replace("-pooler", ""), "DATABASE_URL"),

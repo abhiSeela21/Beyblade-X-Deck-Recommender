@@ -21,6 +21,7 @@ from app.hosted_guest import register_guest_routes
 from app.hosted_http import HostedHTTP
 from app.hosted_inventory import register_inventory_routes
 from app.hosted_sessions import register_session_routes
+from app.hosted_traffic import trusted_proxies
 
 ROOT = Path(__file__).resolve().parent
 HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -142,6 +143,7 @@ def create_hosted_app() -> FastAPI:
     )
     templates = Jinja2Templates(directory=ROOT / "templates")
 
+    app.state.trusted_proxies = trusted_proxies(os.getenv("DECK_SCOUT_TRUSTED_PROXIES"))
     app.add_middleware(HostedHTTP, origin=settings.origin, project=settings.firebase_project)
 
     @app.exception_handler(RequestValidationError)

@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from app.db import HostedOwner, HostedProject, HostedSession, utcnow
 from app.hosted_firebase import verified_identity
 from app.hosted_identity import resolve_hosted_owner
+from app.hosted_traffic import admit
 
 COOKIE = "__Host-deck-scout-hosted"
 LOGIN_COOKIE = "__Host-deck-scout-login"
@@ -95,6 +96,7 @@ def register_session_routes(app: FastAPI, settings):
         return await run_in_threadpool(sign_in, request, response, token)
 
     def sign_in(request, response, token):
+        admit(request, "exchange")
         claims = request.app.state.verify_id_token(token)
         project, uid = verified_identity(claims, settings.firebase_project)
         device_token = secrets.token_urlsafe(32)

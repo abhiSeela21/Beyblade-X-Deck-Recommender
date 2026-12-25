@@ -16,6 +16,7 @@ from app.builder import (
 )
 from app.domain.inventory import read_inventory
 from app.explorer_api import register_explorer
+from app.hosted_traffic import admit, reserve_optimizer
 from app.repository import application_parts, load_evidence, preview_inventory
 
 
@@ -48,7 +49,8 @@ def register_guest_routes(app: FastAPI):
         }
 
     @app.post("/api/guest/csv-preview")
-    def preview(payload: GuestCsv, session: DbSession):
+    def preview(payload: GuestCsv, session: DbSession, request: Request):
+        admit(request, "csv")
         try:
             rows = read_inventory(payload.csv_text)
         except ValueError as exc:
@@ -59,13 +61,18 @@ def register_guest_routes(app: FastAPI):
     def validate_lineup(payload: ValidateRequest, session: DbSession):
         return validate(payload, session)
 
+    def build(payload, session, request):
+        admit(request, "recommendations")
+        reserve_optimizer(session)
+        return build_recommendations(payload, session, include_sync=False)
+
     @app.post("/api/guest/recommendations")
-    def recommendations(payload: AppRecommendationRequest, session: DbSession):
-        result = build_recommendations(payload, session, include_sync=False)
+    def recommendations(payload: AppRecommendationRequest, session: DbSession, request: Request):
+        result = build(payload, session, request)
         result["explanation"] = explain_recommendation(result)
         return result
 
     @app.post("/api/guest/recommendations/explain")
-    def explain(payload: AppRecommendationRequest, session: DbSession):
-        result = build_recommendations(payload, session, include_sync=False)
+    def explain(payload: AppRecommendationRequest, session: DbSession, request: Request):
+        result = build(payload, session, request)
         return explain_recommendation(result)

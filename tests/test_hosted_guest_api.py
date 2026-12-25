@@ -41,6 +41,9 @@ def test_stateless_guest_operations_and_private_isolation(guest_app, hosted_envi
         )
 
     def check_sql(conn, cursor, statement, parameters, context, executemany):
+        if "hosted_traffic" in statement:
+            assert all(name not in statement for name in ("hosted_owners", "hosted_sessions"))
+            return
         assert statement.startswith("SELECT")
         assert all(
             name not in statement

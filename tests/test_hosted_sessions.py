@@ -13,6 +13,7 @@ from sqlalchemy import select, update
 from app.db import HostedOwner, HostedProject, HostedSession, utcnow
 from app.hosted import create_hosted_app
 from app.hosted_sessions import COOKIE, LOGIN_COOKIE, token_hash
+from app.hosted_traffic import LIMITS
 from scripts.hosted_session_admin import revoke_all, set_registration_paused
 
 PROJECT = "deck-scout-fixture"
@@ -195,6 +196,19 @@ def test_cookie_rotation_logout_and_expiry(client, factory, monkeypatch):
     with factory.begin() as session:
         session.execute(update(HostedSession).values(expires_at=utcnow() - timedelta(seconds=1)))
     assert client.get(SESSION).status_code == 401
+
+
+def test_exchange_limit_before_firebase(client, monkeypatch):
+    monkeypatch.setitem(LIMITS, "exchange", (1, 2))
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    client.app.state.verify_id_token = claims
+    assert exchange(client, "existing").status_code == 200
+    client.app.state.verify_id_token = lambda uid: pytest.fail("Firebase called after limit")
+    response = exchange(client, "new")
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "55"
+    assert response.headers["cache-control"] == "no-store"
+    assert client.get(SESSION).status_code == 200
 
 
 def test_pause_only_new_registrations(client, factory):

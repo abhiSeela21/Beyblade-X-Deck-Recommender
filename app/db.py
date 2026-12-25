@@ -128,6 +128,14 @@ class RecommendationRecord(Base):
     output: Mapped[dict] = mapped_column(JSON)
 
 
+class HostedTraffic(Base):
+    __tablename__ = "hosted_traffic"
+    category: Mapped[str] = mapped_column(String(24), primary_key=True)
+    visitor: Mapped[str] = mapped_column(String(64), primary_key=True)
+    minute: Mapped[int]
+    requests: Mapped[int]
+
+
 class HostedProject(Base):
     __tablename__ = "hosted_projects"
     project_id: Mapped[str] = mapped_column(String(30), primary_key=True)

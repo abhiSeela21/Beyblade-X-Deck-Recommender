@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app.accounts import InventoryUpdate, QuantityUpdate, version_rows
 from app.db import Alias, HostedOwner, PartRecord
 from app.domain.models import normalize
-from app.hosted_sessions import require_session
+from app.hosted_sessions import COOKIE, require_session
+from app.hosted_traffic import admit
 
 
 class BackupRow(BaseModel):
@@ -79,6 +80,11 @@ def register_inventory_routes(app, settings):
             raise HTTPException(409, "The signed-in account changed. Reload before continuing.")
         return owner
 
+    def limit_account_request(request, category):
+        if not request.cookies.get(COOKIE):
+            raise HTTPException(401, "Sign in required.")
+        admit(request, category)
+
     def store(session, owner, rows, version):
         if len(rows) > 10_000:
             raise HTTPException(422, "Inventory exceeds the supported row limit.")
@@ -103,6 +109,7 @@ def register_inventory_routes(app, settings):
 
     @app.get("/api/account/inventory/export")
     def export(request: Request):
+        limit_account_request(request, "backup")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             return {
@@ -122,6 +129,7 @@ def register_inventory_routes(app, settings):
 
     @app.post("/api/account/inventory/preview")
     def preview(payload: AccountBackup, request: Request):
+        limit_account_request(request, "backup")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             return {
@@ -131,6 +139,7 @@ def register_inventory_routes(app, settings):
 
     @app.put("/api/account/inventory")
     def replace(payload: InventoryUpdate, request: Request):
+        limit_account_request(request, "edits")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             if payload.version != owner.inventory_version:
@@ -168,6 +177,7 @@ def register_inventory_routes(app, settings):
 
     @app.patch("/api/account/inventory/{part_id}")
     def quantity(part_id: int, payload: QuantityUpdate, request: Request):
+        limit_account_request(request, "edits")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             part = session.get(PartRecord, part_id) if 0 < part_id < 2**31 else None

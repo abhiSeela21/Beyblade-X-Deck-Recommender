@@ -5,9 +5,18 @@ from time import time
 from fastapi.testclient import TestClient
 
 from app.db import Alias, HostedProject, PartRecord
+from app.hosted_traffic import LIMITS
 
 
-def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hosted_environment):
+def test_hosted_inventory_versions_and_owner_isolation(
+    guest_app, factory, hosted_environment, monkeypatch
+):
+    postgres = factory.kw["bind"].dialect.name == "postgresql"
+    if postgres:
+        monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    else:
+        # SQLite exercises the inventory contract without PostgreSQL advisory locks.
+        monkeypatch.setattr("app.hosted_traffic.charge", lambda *args: None)
     with factory.begin() as session:
         session.add(HostedProject(project_id="deck-scout-fixture", registration_open=True))
     with factory() as session:
@@ -120,6 +129,15 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
             == 200
         )
         assert client.get(export, headers=a).json()["rows"] == []
+        if postgres:
+            monkeypatch.setitem(LIMITS, "backup", (1, 1))
+            for response in (
+                client.get(export, headers=a),
+                client.post(preview, headers=a, json=backup),
+            ):
+                assert response.status_code == 429
+                assert response.headers["cache-control"] == "no-store"
+            assert client.get("/api/account/inventory", headers=a).status_code == 200
         assert (
             client.patch(
                 f"/api/account/inventory/{part_id}",

@@ -16,6 +16,7 @@ from sqlalchemy.pool import NullPool
 
 from app.db import HostedSession, utcnow
 from app.hosted_identity import resolve_hosted_owner
+from app.hosted_traffic import charge, reserve_optimizer
 
 ROOT = Path(__file__).resolve().parents[1]
 ADMIN = "rehearsal_admin"
@@ -26,7 +27,7 @@ ACCOUNT_REVISION = "24c815818fe2"
 IDENTITY_REVISION = "7db28cb4051e"
 SESSION_REVISION = "92be643fa060"
 INVENTORY_REVISION = "b728a70c1d2e"
-HOSTED_HEAD = "2c80114fd6a2"
+HOSTED_HEAD = "53c763014eaa"
 IDENTITY = ("hosted_projects", "hosted_owners")
 SHARED = (
     "parts",
@@ -153,11 +154,11 @@ def verify_runtime_acl(runtime, owners):
             """,
             (relation,) * 5,
         ).fetchone()
-        sessions = name == "hosted_sessions"
-        readable = name in (*SHARED, *IDENTITY) or sessions
-        can_insert = name == "hosted_owners" or sessions
+        writable = name in ("hosted_sessions", "hosted_traffic")
+        readable = name in (*SHARED, *IDENTITY) or writable
+        can_insert = name == "hosted_owners" or writable
         require(
-            privileges == (readable, readable, can_insert, sessions, False),
+            privileges == (readable, readable, can_insert, writable, False),
             f"Unexpected runtime table or column privileges on {relation}: {privileges}",
         )
 
@@ -181,7 +182,8 @@ def verify_roles(socket, database, operator):
     """).fetchall()
     tables = {name for name, kind, _ in owners if kind == "r"}
     require(
-        tables == {*SHARED, *PRIVATE, *IDENTITY, "hosted_sessions", "future_table"},
+        tables
+        == {*SHARED, *PRIVATE, *IDENTITY, "hosted_sessions", "hosted_traffic", "future_table"},
         "Unexpected set of application tables",
     )
     require(
@@ -200,6 +202,16 @@ def verify_roles(socket, database, operator):
         operator.execute("UPDATE hosted_projects SET registration_open = true")
         engine = create_engine(database_url(socket, database, RUNTIME), poolclass=NullPool)
         with Session(engine) as session:
+            charge(session, "csv", "192.0.2.1")
+            reserve_optimizer(session)
+            session.commit()
+            charge(session, "csv", "192.0.2.1")
+            session.commit()
+            require(
+                runtime.execute("SELECT requests FROM hosted_traffic").fetchone() == (2,),
+                "Runtime could not increment shared traffic counters",
+            )
+            runtime.execute("DELETE FROM hosted_traffic")
             identity = {"configured_project": "fixture-project", "project_id": "fixture-project"}
             owner = resolve_hosted_owner(session, **identity, uid="new-fixture")
             session.commit()
@@ -250,6 +262,7 @@ def verify_roles(socket, database, operator):
             "DELETE FROM hosted_projects",
             "UPDATE hosted_sessions SET expires_at = now()",
             "TRUNCATE hosted_sessions",
+            "TRUNCATE hosted_traffic",
             "CREATE TABLE public.rehearsal_ddl (id int)",
             "CREATE TEMP TABLE rehearsal_ddl (id int)",
             "CREATE SCHEMA rehearsal_ddl",
