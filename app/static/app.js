@@ -256,35 +256,48 @@ function restoreInventory() {
   catch { toast("The saved inventory could not be read. Import a CSV or enter your parts."); }
 }
 
+function downloadBackup(backup, filename) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 $("export-backup").addEventListener("click", () => {
   try {
     const backup = { format: "deck-scout-guest-inventory", version: 1, rows: savedRows() };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "deck-scout-inventory.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBackup(backup, "deck-scout-inventory.json");
   } catch { inventoryFeedback("Could not read the saved inventory for export.", true); }
 });
 
-function reviewInventory(rows, source) {
-  const inventory = readInventoryRows(rows);
+function reviewInventory(rows, source, version) {
+  const account = source === "account";
+  const inventory = account ? {
+    amounts: new Map(rows.filter((row) => row.part_id !== null).map((row) => [row.part_id, row.quantity])),
+    unresolved: rows.filter((row) => row.part_id === null),
+  } : readInventoryRows(rows);
   const owned = [...inventory.amounts.values()].filter((quantity) => quantity > 0);
   const copies = rows.reduce((total, row) => total + row.quantity, 0);
-  $("backup-heading").textContent = source === "csv" ? "Review CSV import" : "Review inventory backup";
+  $("backup-heading").textContent = account ? "Review account import"
+    : source === "csv" ? "Review CSV import" : "Review inventory backup";
+  $("backup-target").textContent = account
+    ? "Replace your entire account inventory? Omitted parts will be removed. Unresolved rows stay excluded from lineups."
+    : "Replace the guest inventory saved in this browser?";
+  $("apply-backup").textContent = account ? "Confirm account import" : "Replace inventory";
   $("backup-summary").textContent = `${copies} total copies · ${owned.length} matched owned parts · ${inventory.unresolved.length} unresolved rows`;
   if (hosted) {
     $("matched-inventory").hidden = !inventory.amounts.size;
-    $("matched-inventory").open = false;
+    $("matched-inventory").open = account;
     const matched = parts.filter((part) => inventory.amounts.has(part.id))
       .map((part) => ({ ...part, quantity: inventory.amounts.get(part.id) }));
     renderUnresolvedRows($("matched-list"), matched);
   }
   $("backup-unresolved").hidden = !inventory.unresolved.length;
-  $("backup-unresolved").open = false;
+  $("backup-unresolved").open = account;
   renderUnresolvedRows($("backup-unresolved-list"), inventory.unresolved);
-  pendingBackup = { ...inventory, source };
+  pendingBackup = account ? { source, rows, version } : { ...inventory, source };
   $("backup-review").showModal();
 }
 
@@ -306,9 +319,29 @@ $("backup-file").addEventListener("change", async (event) => {
   }
 });
 $("cancel-backup").addEventListener("click", () => $("backup-review").close());
-$("backup-review").addEventListener("close", () => { pendingBackup = null; });
+$("backup-review").addEventListener("close", () => {
+  pendingBackup = null;
+  if (hosted) {
+    $("matched-list").replaceChildren();
+    $("backup-unresolved-list").replaceChildren();
+    $("backup-summary").textContent = "";
+  }
+});
 $("apply-backup").addEventListener("click", () => {
   if (!pendingBackup) return;
+  if (pendingBackup.source === "account") {
+    const { rows, version } = pendingBackup;
+    pendingBackup = null;
+    $("backup-review").close();
+    accountAction(async () => {
+      await replaceAccountInventory(rows, version);
+      $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
+      $("part-search").value = "";
+      renderCatalog();
+      syncStatus("Account inventory imported.");
+    });
+    return;
+  }
   try { writeInventory(pendingBackup.amounts, pendingBackup.unresolved); }
   catch {
     $("backup-review").close();
@@ -334,7 +367,11 @@ let accountBusy = false;
 let pendingEdit = null;
 
 function syncStatus(message) {
-  if (hosted) $("account-copy").disabled = !accountInventory || Boolean(pendingEdit);
+  if (hosted) {
+    for (const id of ["account-copy", "account-export", "account-import"]) {
+      $(id).disabled = !accountInventory || Boolean(pendingEdit);
+    }
+  }
   $("account-sync-status").textContent = message;
   $("account-retry").hidden = !pendingEdit || $("account-conflict").open;
   updateBuildAvailability();
@@ -428,7 +465,7 @@ function renderAccountInventory() {
   const list = $("account-rows");
   list.replaceChildren();
   $("account-row-details").hidden = !rows.length;
-  $("account-copy").disabled = !accountInventory || Boolean(pendingEdit);
+  if (!hosted) $("account-copy").disabled = !accountInventory || Boolean(pendingEdit);
   if (accountDraft) $("account-row-details").open = true;
   for (const row of rows) {
     list.append(element("li", "", `${row.name} · ${row.kind} × ${row.quantity}${row.part_id === null ? " (unresolved)" : ""}`));
@@ -756,6 +793,28 @@ function bindHostedAccount() {
   $("account-logout").onclick = () => accountAction(logout);
   $("account-reload").onclick = () => accountAction(pendingEdit ? checkPendingEdit : restoreHostedSession);
   $("account-copy").onclick = () => accountAction(compareGuest);
+  $("account-export").onclick = () => accountAction(async () => {
+    const backup = await accountRequest("inventory/export");
+    downloadBackup(backup, "deck-scout-account-inventory.json");
+  });
+  $("account-import").onclick = () => $("account-file").click();
+  $("account-file").onchange = (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file || !accountInventory || pendingEdit) return;
+    accountAction(async () => {
+      if (file.size > 24 * 1024 * 1024) throw new Error("Choose a backup under 24 MB.");
+      let backup;
+      try { backup = JSON.parse(await file.text()); }
+      catch { throw new Error("Choose a valid Deck Scout account inventory JSON file."); }
+      const preview = await accountRequest("inventory/preview", "POST", backup);
+      if (preview.version !== accountInventory.version) {
+        await loadAccountInventory();
+        throw new Error("Your account changed. Review the updated inventory and import again.");
+      }
+      reviewInventory(preview.rows, "account", preview.version);
+    });
+  };
   $("compare-keep").onclick = $("compare-cancel").onclick = closeComparison;
   $("account-compare").oncancel = closeComparison;
   channel.onmessage = () => {
@@ -773,7 +832,8 @@ function bindHostedAccount() {
     }
   });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && ready && accountSession && !pendingEdit && !$("account-compare").open) {
+    if (!document.hidden && ready && accountSession && !pendingEdit &&
+        !$("account-compare").open && !$("backup-review").open) {
       accountAction(restoreHostedSession);
     }
   });
