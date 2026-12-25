@@ -59,9 +59,17 @@ def test_stateless_guest_operations_and_private_isolation(guest_app, hosted_envi
         with TestClient(guest_app, base_url=hosted_environment) as client:
             assert client.get("/api/account/session").status_code == 401
             assert client.get("/recommendations/saved").status_code == 404
-            assert client.get("/api/account/inventory").status_code == 404
-            assert client.put("/api/account/inventory", json={}).status_code == 404
-            assert client.patch("/api/account/inventory/1", json={}).status_code == 404
+            assert client.get("/api/account/inventory").status_code == 401
+            assert (
+                client.put("/api/account/inventory", json={"version": 0, "rows": []}).status_code
+                == 401
+            )
+            assert (
+                client.patch(
+                    "/api/account/inventory/1", json={"row_version": 0, "quantity": 1}
+                ).status_code
+                == 401
+            )
             parts = client.get("/api/guest/parts").json()["parts"]
             assert len(parts) == 9
             assert client.get("/api/guest/evidence").json()["eligible_events"] == 1

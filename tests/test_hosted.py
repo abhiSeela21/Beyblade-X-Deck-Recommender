@@ -50,6 +50,8 @@ def test_only_approved_routes_are_registered(hosted_environment):
         "/api/account/csrf": {"POST"},
         "/api/account/session": {"GET", "POST"},
         "/api/account/logout": {"POST"},
+        "/api/account/inventory": {"GET", "PUT"},
+        "/api/account/inventory/{part_id}": {"PATCH"},
     }
     with TestClient(app, base_url=ORIGIN.replace("https", "http")) as client:
         assert client.get("/health").json() == {"status": "ok"}
@@ -71,7 +73,6 @@ def test_only_approved_routes_are_registered(hosted_environment):
             "/evidence",
             "/inventory/sample",
             "/tournaments/1",
-            "/api/account/inventory",
             "/recommendations/1",
             "/static/other.js",
         ):
@@ -85,10 +86,10 @@ def test_only_approved_routes_are_registered(hosted_environment):
             "/recommendations/explain",
             "/validate",
             "/api/account/recommendations",
-            "/api/account/inventory/csv-preview",
         ):
             assert client.post(path).status_code == 404, path
-        assert client.patch("/api/account/inventory/1").status_code == 404
+        assert client.get("/api/account/inventory").status_code == 401
+        assert client.post("/api/account/inventory/csv-preview").status_code == 405
         assert client.get("/api/account/session").status_code == 401
         assert client.post("/api/account/session").status_code == 403
         assert client.post("/api/account/logout").status_code == 401

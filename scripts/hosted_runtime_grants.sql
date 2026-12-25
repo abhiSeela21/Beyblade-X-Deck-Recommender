@@ -16,6 +16,7 @@ GRANT SELECT ON TABLE public.parts, public.aliases, public.source_parts,
 
 GRANT SELECT ON public.hosted_projects, public.hosted_owners TO deck_scout_runtime;
 GRANT INSERT (id, project_id, uid) ON public.hosted_owners TO deck_scout_runtime;
+GRANT UPDATE (inventory_version, inventory_rows) ON public.hosted_owners TO deck_scout_runtime;
 GRANT SELECT, INSERT, DELETE ON public.hosted_sessions TO deck_scout_runtime;
 
 COMMIT;
