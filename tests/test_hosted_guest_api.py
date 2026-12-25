@@ -56,7 +56,9 @@ def test_stateless_guest_operations_and_private_isolation(guest_app, hosted_envi
     engine = factory.kw["bind"]
     event.listen(engine, "before_cursor_execute", check_sql)
     try:
-        with TestClient(guest_app, base_url=hosted_environment) as client:
+        with TestClient(
+            guest_app, base_url=hosted_environment, headers={"origin": hosted_environment}
+        ) as client:
             assert client.get("/api/account/session").status_code == 401
             assert client.get("/recommendations/saved").status_code == 404
             assert client.get("/api/account/inventory").status_code == 401

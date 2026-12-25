@@ -1,0 +1,104 @@
+"""HTTP boundary for the hosted service, before FastAPI parses any input."""
+
+import asyncio
+
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+BODY_TIMEOUT = 10
+BODY_LIMITS = {
+    "/api/account/session": 16_384,
+    "/api/account/inventory": 4 * 1024**2,
+    "/api/account/inventory/preview": 4 * 1024**2,
+    "/api/guest/csv-preview": 640 * 1024,
+}
+
+
+class HostedHTTP:
+    def __init__(self, app: ASGIApp, origin: str, project: str):
+        self.app = app
+        self.origin = origin
+        self.authority = origin.removeprefix("https://")
+        self.policy = (
+            "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+            "form-action 'self'; script-src 'self' https://www.gstatic.com; "
+            "style-src 'self'; img-src 'self'; "
+            f"frame-src https://{project}.firebaseapp.com; "
+            "connect-src 'self' https://identitytoolkit.googleapis.com "
+            "https://securetoken.googleapis.com https://www.googleapis.com"
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def secure_send(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["Content-Security-Policy"] = self.policy
+                headers["X-Frame-Options"] = "DENY"
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "no-referrer"
+                headers["Cache-Control"] = "no-store"
+            await send(message)
+
+        headers = Headers(scope=scope)
+        if [host.lower() for host in headers.getlist("host")] != [self.authority]:
+            return await self.reject(scope, receive, secure_send, 400, "Unrecognized host.")
+        if scope["method"] not in ("GET", "HEAD", "OPTIONS"):
+            if scope["path"].startswith("/api/") and headers.getlist("origin") != [self.origin]:
+                return await self.reject(scope, receive, secure_send, 403, "Origin check failed.")
+            limit = BODY_LIMITS.get(scope["path"], 64 * 1024)
+            lengths = headers.getlist("content-length")
+            if lengths:
+                length = lengths[0]
+                if (
+                    len(lengths) != 1
+                    or headers.getlist("transfer-encoding")
+                    or not length.isascii()
+                    or not length.isdecimal()
+                    or len(length) > 19
+                ):
+                    return await self.reject(scope, receive, secure_send, 400, "Invalid length.")
+                if int(length) > limit:
+                    return await self.reject(scope, receive, secure_send, 413, "Request too large.")
+            body = bytearray()
+            try:
+                async with asyncio.timeout(BODY_TIMEOUT):
+                    while True:
+                        message = await receive()
+                        if message["type"] == "http.disconnect":
+                            return
+                        chunk = message.get("body", b"")
+                        if len(body) + len(chunk) > limit:
+                            return await self.reject(
+                                scope, receive, secure_send, 413, "Request too large."
+                            )
+                        body.extend(chunk)
+                        if not message.get("more_body"):
+                            break
+            except TimeoutError:
+                return await self.reject(scope, receive, secure_send, 408, "Upload timed out.")
+            if lengths and len(body) != int(lengths[0]):
+                return await self.reject(scope, receive, secure_send, 400, "Invalid length.")
+            if body and (
+                len(headers.getlist("content-type")) != 1
+                or headers["content-type"].split(";")[0].strip().lower() != "application/json"
+            ):
+                return await self.reject(scope, receive, secure_send, 415, "Expected JSON.")
+
+            async def replay():
+                nonlocal body
+                if body is None:
+                    return await receive()
+                data = bytes(body)
+                body = None
+                return {"type": "http.request", "body": data}
+
+            return await self.app(scope, replay, secure_send)
+        await self.app(scope, receive, secure_send)
+
+    @staticmethod
+    async def reject(scope, receive, send, status, detail):
+        await JSONResponse({"detail": detail}, status_code=status)(scope, receive, send)

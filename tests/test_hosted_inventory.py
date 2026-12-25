@@ -51,7 +51,7 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
         preview = "/api/account/inventory/preview"
         assert client.get(export).status_code == 401
         backup = {"format": "deck-scout-account-inventory", "version": 1, "rows": []}
-        assert client.post(preview, json=backup).status_code == 401
+        assert client.post(preview, headers=origin, json=backup).status_code == 401
         a = sign_in("synthetic-a")
         for key in ("origin", "x-csrf-token"):
             assert (

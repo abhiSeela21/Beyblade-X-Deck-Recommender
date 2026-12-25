@@ -109,10 +109,8 @@ def devices(page, browser, guest_app, factory, hosted_environment, monkeypatch):
         def login(device, uid):
             device.evaluate("uid => window.syntheticUid = uid", uid)
             click(device, "google-login")
-            device.wait_for_function("!document.querySelector('#account-controls').disabled")
-            assert device.locator("#account-name").is_visible(), device.locator(
-                "#account-feedback"
-            ).inner_text()
+            expect(device.locator("#account-name")).to_be_visible()
+            expect(device.locator("#account-controls")).not_to_have_attribute("disabled", "")
             assert device.evaluate("window.active === false && window.deleted")
 
         for device in (page, second):

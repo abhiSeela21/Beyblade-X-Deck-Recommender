@@ -11,13 +11,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
 from app.domain.assemblies import ASSEMBLY_DRAFT_RULESET, ASSEMBLY_RULESET
 from app.hosted_firebase import firebase_verifier
 from app.hosted_guest import register_guest_routes
+from app.hosted_http import HostedHTTP
 from app.hosted_inventory import register_inventory_routes
 from app.hosted_sessions import register_session_routes
 
@@ -50,7 +51,7 @@ def pooled_database_url(database_url):
 
 def create_hosted_engine(database_url):
     """Create a lazy, bounded pool for the hosted runtime login."""
-    return create_engine(
+    engine = create_engine(
         pooled_database_url(database_url),
         pool_size=2,
         max_overflow=0,
@@ -63,6 +64,14 @@ def create_hosted_engine(database_url):
             "prepare_threshold": None,
         },
     )
+
+    @event.listens_for(engine, "begin")
+    def bound_queries(connection):
+        # Transaction pooling requires local settings on each transaction.
+        connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
+        connection.exec_driver_sql("SET LOCAL lock_timeout = '3s'")
+
+    return engine
 
 
 def required(name):
@@ -111,7 +120,6 @@ class HostedSettings:
 
 def create_hosted_app() -> FastAPI:
     settings = HostedSettings.from_environment()
-    authority = settings.origin.removeprefix("https://")
 
     @asynccontextmanager
     async def lifespan(app):
@@ -134,14 +142,7 @@ def create_hosted_app() -> FastAPI:
     )
     templates = Jinja2Templates(directory=ROOT / "templates")
 
-    @app.middleware("http")
-    async def canonical_host(request: Request, call_next):
-        if [host.lower() for host in request.headers.getlist("host")] != [authority]:
-            return JSONResponse({"detail": "Unrecognized host."}, status_code=400)
-        response = await call_next(request)
-        if request.url.path.startswith(("/api/account/", "/api/guest/")):
-            response.headers["Cache-Control"] = "no-store"
-        return response
+    app.add_middleware(HostedHTTP, origin=settings.origin, project=settings.firebase_project)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):

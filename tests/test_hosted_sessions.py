@@ -151,7 +151,7 @@ def test_origin_and_pre_login_csrf_before_verification(client, monkeypatch):
     assert (
         client.post(SESSION, headers=good, json={"id_token": "test", "uid": "x"}).status_code == 422
     )
-    assert client.post(SESSION, headers=good, json={"id_token": "x" * 17_000}).status_code == 422
+    assert client.post(SESSION, headers=good, json={"id_token": "x" * 17_000}).status_code == 413
     client.cookies.clear()
     assert client.post(SESSION, headers=good, json={"id_token": "test"}).status_code == 403
 
