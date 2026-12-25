@@ -9,7 +9,12 @@ from tempfile import TemporaryDirectory
 
 import psycopg
 from psycopg import sql
+from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
+
+from app.hosted_identity import resolve_hosted_owner
 
 ROOT = Path(__file__).resolve().parents[1]
 ADMIN = "rehearsal_admin"
@@ -61,13 +66,17 @@ def connect(socket, database, role):
     return psycopg.connect(host=socket, port=5432, dbname=database, user=role, autocommit=True)
 
 
-def database_env(socket, database):
-    url = URL.create(
+def database_url(socket, database, role):
+    return URL.create(
         "postgresql+psycopg",
-        username=OPERATOR,
+        username=role,
         database=database,
         query={"host": socket, "port": "5432"},
     )
+
+
+def database_env(socket, database):
+    url = database_url(socket, database, OPERATOR)
     return {**os.environ, "DATABASE_URL": str(url), "TEST_DATABASE_URL": str(url)}
 
 
@@ -183,6 +192,16 @@ def verify_roles(socket, database, operator):
             "Runtime catalog and evidence rows differ from the operator's rows",
         )
         verify_runtime_acl(runtime, owners)
+        operator.execute("UPDATE hosted_projects SET registration_open = true")
+        engine = create_engine(database_url(socket, database, RUNTIME), poolclass=NullPool)
+        with Session(engine) as session:
+            identity = {"configured_project": "fixture-project", "project_id": "fixture-project"}
+            owner = resolve_hosted_owner(session, **identity, uid="new-fixture")
+            session.commit()
+            require(
+                resolve_hosted_owner(session, **identity, uid="new-fixture") == owner,
+                "Runtime registration did not retain its owner",
+            )
         for table in SHARED:
             denied(runtime, f"INSERT INTO public.{table} SELECT * FROM public.{table}")
             denied(runtime, f"UPDATE public.{table} SET id = id")

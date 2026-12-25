@@ -38,7 +38,7 @@ noon placeholders. See [local ingestion](TOURNAMENT-INGESTION.md) and
 
 Run from the repository root with PostgreSQL 17 binaries and the project
 virtual environment. The runner starts a private Unix-socket cluster, applies
-Alembic head `24c815818fe2`, and removes the cluster on exit. The optional
+the checkout's Alembic head, and removes the cluster on exit. The optional
 `--regression` flag also runs the full suite in a separate scratch database.
 
 ```sh

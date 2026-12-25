@@ -82,7 +82,14 @@ def test_only_approved_routes_are_registered(hosted_environment):
             "/static/app.js",
         ):
             assert client.get(path).status_code == 404, path
-        for path in ("/api/account/login", "/inventory/import", "/recommendations"):
+        for path in (
+            "/api/account/login",
+            "/api/account/register",
+            "/api/account/session",
+            "/api/account/suspend",
+            "/inventory/import",
+            "/recommendations",
+        ):
             assert client.post(path).status_code == 404, path
         assert client.patch("/api/account/inventory/1").status_code == 404
         assert client.get("/health", headers={"Host": "example.invalid"}).status_code == 400
