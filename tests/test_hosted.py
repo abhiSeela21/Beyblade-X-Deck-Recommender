@@ -1,5 +1,3 @@
-import json
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,28 +8,6 @@ DATABASE = (
     "postgresql+psycopg://deck_scout_runtime:fixture@ep-fixture-pooler.region.aws.neon.tech/scout"
     "?sslmode=verify-full&sslrootcert=system"
 )
-
-
-@pytest.fixture
-def hosted_environment(monkeypatch, tmp_path):
-    credentials = tmp_path / "firebase.json"
-    credentials.write_text(
-        json.dumps(
-            {
-                "type": "service_account",
-                "project_id": "deck-scout-fixture",
-                "client_email": "fixture@example.test",
-                "private_key": "dummy credentials for configuration tests",
-            }
-        )
-    )
-    for name, value in {
-        "DECK_SCOUT_PUBLIC_ORIGIN": ORIGIN,
-        "DATABASE_URL": DATABASE,
-        "FIREBASE_PROJECT_ID": "deck-scout-fixture",
-        "FIREBASE_ADMIN_CREDENTIALS_FILE": str(credentials),
-    }.items():
-        monkeypatch.setenv(name, value)
 
 
 def test_hosted_pool_is_lazy_bounded_and_disposed(hosted_environment, monkeypatch):
@@ -50,20 +26,48 @@ def test_hosted_pool_is_lazy_bounded_and_disposed(hosted_environment, monkeypatc
     assert engine.pool is not pool
 
 
-def test_only_approved_routes_are_registered(hosted_environment):
+def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
     app = create_hosted_app()
-    assert {route.path: route.methods for route in app.routes} == {
+    routes = {}
+    for route in app.routes:
+        routes.setdefault(route.path, set()).update(route.methods)
+    assert routes == {
         "/": {"GET"},
         "/health": {"GET", "HEAD"},
         "/static/style.css": {"GET", "HEAD"},
         "/static/mark.svg": {"GET", "HEAD"},
+        "/static/app.js": {"GET", "HEAD"},
+        "/api/meta/blades": {"GET"},
+        "/api/meta/blades/{part_id}": {"GET"},
+        "/api/meta/combos": {"GET"},
+        "/api/meta/parts": {"GET"},
+        "/api/guest/parts": {"GET"},
+        "/api/guest/evidence": {"GET"},
+        "/api/guest/csv-preview": {"POST"},
+        "/api/guest/validate": {"POST"},
+        "/api/guest/recommendations": {"POST"},
+        "/api/guest/recommendations/explain": {"POST"},
+        "/api/account/csrf": {"POST"},
+        "/api/account/session": {"GET", "POST"},
+        "/api/account/logout": {"POST"},
+        "/api/account/inventory": {"GET", "PUT"},
+        "/api/account/inventory/export": {"GET"},
+        "/api/account/inventory/preview": {"POST"},
+        "/api/account/inventory/{part_id}": {"PATCH"},
     }
     with TestClient(app, base_url=ORIGIN.replace("https", "http")) as client:
         assert client.get("/health").json() == {"status": "ok"}
         home = client.get("/")
         assert home.status_code == 200
-        assert "Hosted sign-in" in home.text
+        assert "Build from" in home.text
         assert "fixture" not in home.text
+        monkeypatch.setenv("FIREBASE_WEB_API_KEY", "public-web-key")
+        monkeypatch.setenv("FIREBASE_WEB_APP_ID", "public-web-app")
+        configured = client.get("/").text
+        assert "public-web-key" in configured
+        assert "public-web-app" in configured
+        assert "fixture@example.test" not in configured
+        assert "dummy credentials" not in configured
         assert client.get("/static/style.css").status_code == 200
         assert client.head("/static/mark.svg").status_code == 200
         assert client.post("/health").status_code == 405
@@ -75,23 +79,29 @@ def test_only_approved_routes_are_registered(hosted_environment):
             "/parts",
             "/events",
             "/tournaments",
-            "/api/meta/blades",
-            "/api/account/session",
-            "/api/account/inventory",
+            "/evidence",
+            "/inventory/sample",
+            "/tournaments/1",
             "/recommendations/1",
-            "/static/app.js",
+            "/static/other.js",
         ):
             assert client.get(path).status_code == 404, path
         for path in (
             "/api/account/login",
             "/api/account/register",
-            "/api/account/session",
             "/api/account/suspend",
             "/inventory/import",
             "/recommendations",
+            "/recommendations/explain",
+            "/validate",
+            "/api/account/recommendations",
         ):
             assert client.post(path).status_code == 404, path
-        assert client.patch("/api/account/inventory/1").status_code == 404
+        assert client.get("/api/account/inventory").status_code == 401
+        assert client.post("/api/account/inventory/csv-preview").status_code == 405
+        assert client.get("/api/account/session").status_code == 401
+        assert client.post("/api/account/session").status_code == 403
+        assert client.post("/api/account/logout").status_code == 401
         assert client.get("/health", headers={"Host": "example.invalid"}).status_code == 400
         assert (
             client.get(

@@ -19,6 +19,8 @@ EXPOSE 8000
 CMD ["sh", "scripts/start.sh"]
 
 FROM runtime AS hosted
+COPY hosted-requirements.txt ./
+RUN uv pip install --require-hashes -r hosted-requirements.txt
 COPY --chown=scout:scout scripts/start-hosted.sh ./scripts/start-hosted.sh
 USER scout
 EXPOSE 10000

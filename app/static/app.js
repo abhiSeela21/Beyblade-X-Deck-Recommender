@@ -2,7 +2,9 @@
 
 const rules = JSON.parse(document.getElementById("rules-config").textContent);
 const draftRules = JSON.parse(document.getElementById("draft-rules-config").textContent);
-const storageKey = "deck-scout-inventory-v1";
+const hosted = document.body.hasAttribute("data-hosted");
+const storageKey = hosted ? "deck-scout-guest-inventory-v1" : "deck-scout-inventory-v1";
+const guestPrefix = hosted ? "/api/guest" : "";
 const lanSync = document.body.hasAttribute("data-lan-sync");
 let parts = [];
 let quantities = new Map();
@@ -144,8 +146,8 @@ function toast(message) {
 
 async function api(url, options = {}) {
   let response;
-  try { response = await fetch(url, options); }
-  catch { throw new Error("Could not reach Deck Scout. Check the local server, then try again."); }
+  try { response = await fetch(url, hosted ? { ...options, credentials: "omit" } : options); }
+  catch { throw new Error("Could not reach Deck Scout. Check your connection, then try again."); }
   let data;
   try { data = await response.json(); }
   catch { throw new Error("Deck Scout returned an unreadable response. Try again."); }
@@ -173,7 +175,8 @@ function inventoryFeedback(message, error = false) {
 
 function setInventoryLoading(value) {
   inventoryLoading = value;
-  for (const id of ["load-sample", "import-csv", "clear-inventory"]) $(id).disabled = value;
+  for (const id of ["import-csv", "clear-inventory"]) $(id).disabled = value;
+  if (!hosted) $("load-sample").disabled = value;
   $("import-backup").disabled = value || !ready;
   updateBuildAvailability();
 }
@@ -250,20 +253,53 @@ function showInventoryRows(inventory) {
 
 function restoreInventory() {
   try { showInventoryRows(readInventoryRows(savedRows())); }
-  catch { toast("The saved inventory could not be read. Load a sample or import your CSV."); }
+  catch { toast("The saved inventory could not be read. Import a CSV or enter your parts."); }
+}
+
+function downloadBackup(backup, filename) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 $("export-backup").addEventListener("click", () => {
   try {
     const backup = { format: "deck-scout-guest-inventory", version: 1, rows: savedRows() };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "deck-scout-inventory.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBackup(backup, "deck-scout-inventory.json");
   } catch { inventoryFeedback("Could not read the saved inventory for export.", true); }
 });
+
+function reviewInventory(rows, source, version) {
+  const account = source === "account";
+  const inventory = account ? {
+    amounts: new Map(rows.filter((row) => row.part_id !== null).map((row) => [row.part_id, row.quantity])),
+    unresolved: rows.filter((row) => row.part_id === null),
+  } : readInventoryRows(rows);
+  const owned = [...inventory.amounts.values()].filter((quantity) => quantity > 0);
+  const copies = rows.reduce((total, row) => total + row.quantity, 0);
+  $("backup-heading").textContent = account ? "Review account import"
+    : source === "csv" ? "Review CSV import" : "Review inventory backup";
+  $("backup-target").textContent = account
+    ? "Replace your entire account inventory? Omitted parts will be removed. Unresolved rows stay excluded from lineups."
+    : "Replace the guest inventory saved in this browser?";
+  $("apply-backup").textContent = account ? "Confirm account import" : "Replace inventory";
+  $("backup-summary").textContent = `${copies} total copies · ${owned.length} matched owned parts · ${inventory.unresolved.length} unresolved rows`;
+  if (hosted) {
+    $("matched-inventory").hidden = !inventory.amounts.size;
+    $("matched-inventory").open = account;
+    const matched = parts.filter((part) => inventory.amounts.has(part.id))
+      .map((part) => ({ ...part, quantity: inventory.amounts.get(part.id) }));
+    renderUnresolvedRows($("matched-list"), matched);
+  }
+  $("backup-unresolved").hidden = !inventory.unresolved.length;
+  $("backup-unresolved").open = account;
+  renderUnresolvedRows($("backup-unresolved-list"), inventory.unresolved);
+  pendingBackup = account ? { source, rows, version } : { ...inventory, source };
+  $("backup-review").showModal();
+}
 
 $("import-backup").addEventListener("click", () => $("backup-file").click());
 $("backup-file").addEventListener("change", async (event) => {
@@ -275,15 +311,7 @@ $("backup-file").addEventListener("change", async (event) => {
     if (backup?.format !== "deck-scout-guest-inventory" || backup.version !== 1) {
       throw new Error("Choose a Deck Scout version 1 inventory backup.");
     }
-    const inventory = readInventoryRows(backup.rows);
-    const owned = [...inventory.amounts.values()].filter((quantity) => quantity > 0);
-    const copies = backup.rows.reduce((total, row) => total + row.quantity, 0);
-    $("backup-summary").textContent = `${copies} total copies · ${owned.length} matched owned parts · ${inventory.unresolved.length} unresolved rows`;
-    $("backup-unresolved").hidden = !inventory.unresolved.length;
-    $("backup-unresolved").open = false;
-    renderUnresolvedRows($("backup-unresolved-list"), inventory.unresolved);
-    pendingBackup = inventory;
-    $("backup-review").showModal();
+    reviewInventory(backup.rows, "backup");
   } catch (error) { inventoryFeedback(error.message, true); }
   finally {
     event.target.value = "";
@@ -291,9 +319,29 @@ $("backup-file").addEventListener("change", async (event) => {
   }
 });
 $("cancel-backup").addEventListener("click", () => $("backup-review").close());
-$("backup-review").addEventListener("close", () => { pendingBackup = null; });
+$("backup-review").addEventListener("close", () => {
+  pendingBackup = null;
+  if (hosted) {
+    $("matched-list").replaceChildren();
+    $("backup-unresolved-list").replaceChildren();
+    $("backup-summary").textContent = "";
+  }
+});
 $("apply-backup").addEventListener("click", () => {
   if (!pendingBackup) return;
+  if (pendingBackup.source === "account") {
+    const { rows, version } = pendingBackup;
+    pendingBackup = null;
+    $("backup-review").close();
+    accountAction(async () => {
+      await replaceAccountInventory(rows, version);
+      $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
+      $("part-search").value = "";
+      renderCatalog();
+      syncStatus("Account inventory imported.");
+    });
+    return;
+  }
   try { writeInventory(pendingBackup.amounts, pendingBackup.unresolved); }
   catch {
     $("backup-review").close();
@@ -301,10 +349,15 @@ $("apply-backup").addEventListener("click", () => {
     return;
   }
   showInventoryRows(pendingBackup);
+  const fromCsv = pendingBackup.source === "csv";
+  if (fromCsv) {
+    $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
+    $("part-search").value = "";
+  }
   $("backup-review").close();
   renderCatalog();
   invalidateResults();
-  inventoryFeedback("Guest inventory restored from backup.");
+  inventoryFeedback(fromCsv ? "Inventory imported on this device." : "Guest inventory restored from backup.");
 });
 
 let accountSession = null;
@@ -314,6 +367,11 @@ let accountBusy = false;
 let pendingEdit = null;
 
 function syncStatus(message) {
+  if (hosted) {
+    for (const id of ["account-copy", "account-export", "account-import"]) {
+      $(id).disabled = !accountInventory || Boolean(pendingEdit);
+    }
+  }
   $("account-sync-status").textContent = message;
   $("account-retry").hidden = !pendingEdit || $("account-conflict").open;
   updateBuildAvailability();
@@ -322,6 +380,7 @@ function syncStatus(message) {
 async function accountRequest(path, method = "GET", body) {
   const headers = { "X-Deck-Scout": "account" };
   if (accountSession) headers["X-CSRF-Token"] = accountSession.csrf_token;
+  if (hosted && accountSession) headers["X-Account-ID"] = accountSession.username;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const result = await fetch(`/api/account/${path}`, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
@@ -329,7 +388,10 @@ async function accountRequest(path, method = "GET", body) {
   if (result.status === 204) return null;
   const data = await result.json();
   if (!result.ok) {
-    if (result.status === 401 && path !== "login") showAccount(null);
+    if (result.status === 401 && path !== "login" && (accountSession || !hosted)) showAccount(null);
+    if (hosted && result.status === 409 && !data.inventory && path === "inventory" && method === "GET") {
+      showAccount(null);
+    }
     const error = new Error(typeof data.detail === "string" ? data.detail : "Check the account input and try again.");
     error.status = result.status;
     error.data = data;
@@ -344,19 +406,47 @@ function showAccount(login) {
   accountInventory = null;
   accountDraft = null;
   pendingEdit = null;
-  $("account-login").hidden = Boolean(accountSession);
+  $(hosted ? "google-login" : "account-login").hidden = Boolean(accountSession);
   $("account-inventory").hidden = !accountSession;
-  $("account-name").textContent = accountSession ? `Signed in as ${accountSession.username}` : "";
+  $("account-name").textContent = !accountSession ? "" : hosted
+    ? `Google account · ${accountSession.username.slice(0, 8)}`
+    : `Signed in as ${accountSession.username}`;
+  if (hosted) {
+    $("account-conflict").close();
+    $("account-conflict-summary").textContent = "";
+    closeComparison();
+    $("backup-review").close();
+    pendingBackup = null;
+    $("inventory-feedback").hidden = true;
+    $("result-message").replaceChildren();
+    $("results").replaceChildren();
+    $("matched-list").replaceChildren();
+    $("backup-unresolved-list").replaceChildren();
+    $("backup-summary").textContent = "";
+    $("account-row-details").open = false;
+    $("unresolved-inventory").open = false;
+    $("inventory-feedback").textContent = "";
+    $("account-feedback").textContent = "";
+    $("account-sync-status").textContent = "";
+    $("owned-only").checked = false;
+    $("import-csv").hidden = Boolean(accountSession);
+    document.querySelector(".workspace-label").lastChild.textContent =
+      accountSession ? " Account workspace" : " Guest workspace";
+  }
   $("account-sync").hidden = !accountSession;
   for (const id of ["load-sample", "export-backup", "import-backup"]) {
-    $(id).hidden = Boolean(accountSession) || lanSync;
+    if ($(id)) $(id).hidden = Boolean(accountSession) || lanSync;
   }
-  $("import-csv").hidden = $("clear-inventory").hidden = lanSync && !accountSession;
+  $("clear-inventory").hidden = lanSync && !accountSession;
+  if (!hosted) $("import-csv").hidden = lanSync && !accountSession;
   $("guest-inventory-note").hidden = lanSync || Boolean(accountSession);
   if (wasSignedIn || accountSession) {
     if (accountSession) showInventoryRows({ amounts: new Map(), unresolved: [] });
     else if (lanSync) showInventoryRows({ amounts: new Map(), unresolved: [] });
-    else restoreInventory();
+    else {
+      showInventoryRows({ amounts: new Map(), unresolved: [] });
+      restoreInventory();
+    }
     renderCatalog();
     invalidateResults();
   }
@@ -375,10 +465,12 @@ function renderAccountInventory() {
   const list = $("account-rows");
   list.replaceChildren();
   $("account-row-details").hidden = !rows.length;
+  if (!hosted) $("account-copy").disabled = !accountInventory || Boolean(pendingEdit);
   if (accountDraft) $("account-row-details").open = true;
   for (const row of rows) {
     list.append(element("li", "", `${row.name} · ${row.kind} × ${row.quantity}${row.part_id === null ? " (unresolved)" : ""}`));
   }
+  if (hosted) return;
   $("account-save").disabled = !accountDraft;
   $("account-save").textContent = accountInventory?.version
     ? "Replace saved account inventory" : "Save inventory to account";
@@ -430,50 +522,56 @@ async function accountAction(action) {
   }
 }
 
-$("account-login").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (accountBusy) return;
-  const password = $("account-password").value;
-  $("account-password").value = "";
-  accountAction(async () => {
-    showAccount(await accountRequest("login", "POST", { username: $("account-username").value, password }));
-    await loadAccountInventory();
+function bindLocalAccount() {
+  $("account-login").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (accountBusy) return;
+    const password = $("account-password").value;
+    $("account-password").value = "";
+    accountAction(async () => {
+      showAccount(await accountRequest("login", "POST", { username: $("account-username").value, password }));
+      await loadAccountInventory();
+    });
   });
-});
-$("account-reload").addEventListener("click", () => accountAction(async () => {
-  if (pendingEdit) await checkPendingEdit();
-  else await loadAccountInventory();
-}));
-$("account-logout").addEventListener("click", () => accountAction(async () => {
-  await accountRequest("logout", "POST");
-  showAccount(null);
-}));
-$("account-copy").addEventListener("click", () => accountAction(() => {
-  if (!ready || inventoryLoading || !accountInventory) throw new Error("Wait for the catalog and account inventory to load.");
-  const guest = readInventoryRows(savedRows());
-  const matched = parts.filter((part) => guest.amounts.get(part.id) > 0).map((part) => ({
-    part_id: part.id, kind: part.kind, name: part.name, quantity: guest.amounts.get(part.id),
+  $("account-reload").addEventListener("click", () => accountAction(async () => {
+    if (pendingEdit) await checkPendingEdit();
+    else await loadAccountInventory();
   }));
-  const unresolved = guest.unresolved.map(({ kind, name, quantity }) => ({ part_id: null, kind, name, quantity }));
-  accountDraft = { rows: matched.concat(unresolved), version: accountInventory.version, label: "Guest copy preview" };
-  renderAccountInventory();
-}));
-$("account-save").addEventListener("click", () => accountAction(async () => {
-  if (!accountDraft || !accountInventory || pendingEdit) return;
-  await replaceAccountInventory(accountDraft.rows, accountDraft.version);
-  $("account-feedback").textContent = "Inventory saved to your account.";
-}));
+  $("account-logout").addEventListener("click", () => accountAction(async () => {
+    await accountRequest("logout", "POST");
+    showAccount(null);
+  }));
+  $("account-copy").addEventListener("click", () => accountAction(() => {
+    if (!ready || inventoryLoading || !accountInventory) throw new Error("Wait for the catalog and account inventory to load.");
+    const guest = readInventoryRows(savedRows());
+    const matched = parts.filter((part) => guest.amounts.get(part.id) > 0).map((part) => ({
+      part_id: part.id, kind: part.kind, name: part.name, quantity: guest.amounts.get(part.id),
+    }));
+    const unresolved = guest.unresolved.map(({ kind, name, quantity }) => ({ part_id: null, kind, name, quantity }));
+    accountDraft = { rows: matched.concat(unresolved), version: accountInventory.version, label: "Guest copy preview" };
+    renderAccountInventory();
+  }));
+  $("account-save").addEventListener("click", () => accountAction(async () => {
+    if (!accountDraft || !accountInventory || pendingEdit) return;
+    await replaceAccountInventory(accountDraft.rows, accountDraft.version);
+    $("account-feedback").textContent = "Inventory saved to your account.";
+  }));
+}
 
 async function replaceAccountInventory(rows, version) {
   try {
     const saved = await accountRequest("inventory", "PUT", { version, rows });
-    applyAccountInventory({ ...saved, username: accountSession.username });
+    applyAccountInventory(hosted ? saved : { ...saved, username: accountSession.username });
     syncStatus("Saved to your account.");
   } catch (error) {
     if (error.status === 409) {
       await loadAccountInventory();
       syncStatus("Another device changed the inventory. Review the current inventory before replacing it.");
     } else if (!error.status || error.status >= 500) {
+      if (hosted && accountSession) {
+        accountInventory = null;
+        renderAccountInventory();
+      }
       syncStatus("Replacement unconfirmed. Reload saved inventory before trying again.");
     }
     throw error;
@@ -527,20 +625,219 @@ async function checkPendingEdit() {
   }
 }
 
-$("account-retry").addEventListener("click", () => accountAction(checkPendingEdit));
-$("account-keep-mine").addEventListener("click", () => {
-  $("account-conflict").close();
-  accountAction(sendPendingEdit);
-});
-function keepSavedQuantity() {
-  pendingEdit = null;
-  syncStatus("Kept the saved quantity.");
+function bindLocalSync() {
+  $("account-retry").addEventListener("click", () => accountAction(checkPendingEdit));
+  $("account-keep-mine").addEventListener("click", () => {
+    $("account-conflict").close();
+    accountAction(sendPendingEdit);
+  });
+  function keepSavedQuantity() {
+    pendingEdit = null;
+    syncStatus("Kept the saved quantity.");
+  }
+  $("account-keep-server").addEventListener("click", () => {
+    $("account-conflict").close();
+    keepSavedQuantity();
+  });
+  $("account-conflict").addEventListener("cancel", keepSavedQuantity);
 }
-$("account-keep-server").addEventListener("click", () => {
-  $("account-conflict").close();
-  keepSavedQuantity();
-});
-$("account-conflict").addEventListener("cancel", keepSavedQuantity);
+
+async function googleSignIn() {
+  const config = JSON.parse($("firebase-config").textContent);
+  if (!config) throw new Error("Google sign-in is unavailable.");
+  const sdk = "https://www.gstatic.com/firebasejs/13.5.1";
+  const [firebase, auth] = await Promise.all([
+    import(`${sdk}/firebase-app.js`), import(`${sdk}/firebase-auth.js`),
+  ]);
+  const app = firebase.initializeApp(config);
+  try {
+    const session = auth.initializeAuth(app, {
+      persistence: auth.inMemoryPersistence,
+      popupRedirectResolver: auth.browserPopupRedirectResolver,
+    });
+    try {
+      const provider = new auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const result = await auth.signInWithPopup(session, provider);
+      const challenge = await accountRequest("csrf", "POST");
+      const response = await fetch("/api/account/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": challenge.csrf_token },
+        body: JSON.stringify({ id_token: await result.user.getIdToken() }),
+      });
+      if (!response.ok) throw new Error("Sign-in failed.");
+      return await response.json();
+    } finally {
+      await auth.signOut(session);
+    }
+  } finally {
+    await firebase.deleteApp(app);
+  }
+}
+
+async function restoreHostedSession() {
+  let login;
+  try { login = await accountRequest("session"); }
+  catch (error) {
+    if (error.status === 401) return;
+    throw error;
+  }
+  if (login.username === accountSession?.username && login.csrf_token === accountSession.csrf_token) {
+    if (pendingEdit || $("account-compare").open) return;
+  } else showAccount(login);
+  await loadAccountInventory();
+}
+
+function closeComparison() {
+  $("account-compare").close();
+  $("compare-rows").replaceChildren();
+  $("compare-rows").onchange = null;
+  $("compare-replace").onclick = null;
+  $("compare-save").onclick = null;
+  $("compare-status").textContent = "";
+}
+
+function compareGuest() {
+  const guest = readInventoryRows(savedRows());
+  const matched = parts.filter((part) => guest.amounts.get(part.id) > 0).map((part) => ({
+    part_id: part.id, kind: part.kind, name: part.name, quantity: guest.amounts.get(part.id),
+  }));
+  const unresolved = guest.unresolved.map(({ kind, name, quantity }) => ({
+    part_id: null, kind, name, quantity,
+  }));
+  const differences = new Map();
+  function collect(rows, source) {
+    const occurrences = new Map();
+    for (const { part_id, kind, name, quantity } of rows) {
+      if (part_id !== null && !quantity) continue;
+      const key = JSON.stringify([part_id, kind, name]);
+      const index = occurrences.get(key) || 0;
+      occurrences.set(key, index + 1);
+      const id = part_id ?? `${key}:${index}`;
+      if (!differences.has(id)) differences.set(id, {});
+      differences.get(id)[source] = { part_id, kind, name, quantity };
+    }
+  }
+  collect(accountInventory.rows, "account");
+  collect(matched.concat(unresolved), "guest");
+  const version = accountInventory.version;
+  const list = $("compare-rows");
+  list.replaceChildren();
+  for (const entry of differences.values()) {
+    const row = entry.account || entry.guest;
+    if (entry.account?.quantity === entry.guest?.quantity) continue;
+    const label = element("label", "", `${row.name} · ${row.kind}${row.part_id === null ? " (unresolved)" : ""}`);
+    const choice = document.createElement("select");
+    for (const source of ["account", "guest"]) {
+      const value = entry[source]?.quantity ?? "Remove";
+      choice.add(new Option(`${source === "account" ? "Account" : "Guest"} · ${value}`, source));
+    }
+    entry.choice = choice;
+    label.append(choice);
+    list.append(label);
+  }
+  $("compare-status").textContent = list.childElementCount ? "" : "Both copies match.";
+  const save = $("compare-save");
+  const update = () => {
+    save.disabled = !list.querySelector("select") ||
+      ![...list.querySelectorAll("select")].some((choice) => choice.value === "guest");
+  };
+  list.onchange = update;
+  $("compare-replace").onclick = () => {
+    for (const choice of list.querySelectorAll("select")) choice.value = "guest";
+    update();
+  };
+  save.onclick = () => accountAction(async () => {
+    const rows = [...differences.values()]
+      .map((entry) => entry[entry.choice?.value || "account"]).filter(Boolean);
+    closeComparison();
+    await replaceAccountInventory(rows, version);
+  });
+  update();
+  $("account-compare").showModal();
+}
+
+function bindHostedAccount() {
+  const channel = new BroadcastChannel("deck-scout-session");
+  const login = $("google-login");
+  let logoutPending = false;
+  async function logout() {
+    try {
+      if (!accountSession) accountSession = await accountRequest("session");
+      await accountRequest("logout", "POST");
+    } catch (error) {
+      if (error.status !== 401) {
+        logoutPending = true;
+        login.textContent = "Retry sign-out";
+        throw new Error("Sign-out unconfirmed. Retry before leaving this device.");
+      }
+    } finally {
+      showAccount(null);
+      channel.postMessage("changed");
+    }
+    logoutPending = false;
+    login.textContent = "Sign in with Google";
+  }
+  login.onclick = () => accountAction(async () => {
+    if (logoutPending) return logout();
+    let signedIn;
+    try { signedIn = await googleSignIn(); }
+    catch {
+      throw new Error("Google sign-in could not be confirmed. Reload to check your session.");
+    }
+    showAccount(signedIn);
+    channel.postMessage("changed");
+    await loadAccountInventory();
+    if (savedRows().length) compareGuest();
+  });
+  $("account-logout").onclick = () => accountAction(logout);
+  $("account-reload").onclick = () => accountAction(pendingEdit ? checkPendingEdit : restoreHostedSession);
+  $("account-copy").onclick = () => accountAction(compareGuest);
+  $("account-export").onclick = () => accountAction(async () => {
+    const backup = await accountRequest("inventory/export");
+    downloadBackup(backup, "deck-scout-account-inventory.json");
+  });
+  $("account-import").onclick = () => $("account-file").click();
+  $("account-file").onchange = (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file || !accountInventory || pendingEdit) return;
+    accountAction(async () => {
+      if (file.size > 24 * 1024 * 1024) throw new Error("Choose a backup under 24 MB.");
+      let backup;
+      try { backup = JSON.parse(await file.text()); }
+      catch { throw new Error("Choose a valid Deck Scout account inventory JSON file."); }
+      const preview = await accountRequest("inventory/preview", "POST", backup);
+      if (preview.version !== accountInventory.version) {
+        await loadAccountInventory();
+        throw new Error("Your account changed. Review the updated inventory and import again.");
+      }
+      reviewInventory(preview.rows, "account", preview.version);
+    });
+  };
+  $("compare-keep").onclick = $("compare-cancel").onclick = closeComparison;
+  $("account-compare").oncancel = closeComparison;
+  channel.onmessage = () => {
+    if (accountBusy) {
+      window.location.reload();
+      return;
+    }
+    if (accountSession) showAccount(null);
+    if (!logoutPending && ready) accountAction(restoreHostedSession);
+  };
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      showAccount(null);
+      if (!logoutPending) accountAction(restoreHostedSession);
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && ready && accountSession && !pendingEdit &&
+        !$("account-compare").open && !$("backup-review").open) {
+      accountAction(restoreHostedSession);
+    }
+  });
+}
 
 function refreshAccountOnReturn() {
   if (!accountSession || !ready || accountDraft || $("account-conflict").open) return;
@@ -552,11 +849,18 @@ function refreshAccountOnReturn() {
     }
   });
 }
-window.addEventListener("focus", refreshAccountOnReturn);
-window.addEventListener("online", refreshAccountOnReturn);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshAccountOnReturn();
-});
+if (hosted) {
+  bindHostedAccount();
+  bindLocalSync();
+} else {
+  bindLocalAccount();
+  bindLocalSync();
+  window.addEventListener("focus", refreshAccountOnReturn);
+  window.addEventListener("online", refreshAccountOnReturn);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshAccountOnReturn();
+  });
+}
 
 function updateCategoryCounts() {
   const counts = { all: 0, blade: 0, ratchet: 0, bit: 0, cx: 0 };
@@ -655,7 +959,7 @@ function renderCatalog() {
     ["lockChip", "Lock chips"], ["overBlade", "Over blades"], ["assistBlade", "Assist blades"],
   ];
   if (!parts.length) {
-    catalog.append(element("p", "small-note", "Import your CSV to add parts, or seed the sample catalog using the README."));
+    catalog.append(element("p", "small-note", hosted ? "No catalog parts are available yet." : "Import your CSV to add parts, or seed the sample catalog using the README."));
   }
   for (const [kind, label] of groups) {
     if (catalogCategory === "cx" && !CX_ROLES.has(kind)) continue;
@@ -735,6 +1039,7 @@ $("close-inspection").addEventListener("click", () => {
 function invalidateResults(message = "Inventory changed. Run the builder again to update these results.") {
   inventoryRevision += 1;
   if ($("results").dataset.generated === "true") {
+    if (hosted) $("results").replaceChildren();
     $("result-message").replaceChildren(element("p", "notice", message));
   }
 }
@@ -744,13 +1049,13 @@ function dateLabel(value) {
 }
 
 async function refreshCoverage() {
-  const data = await api("/evidence");
+  const data = await api(`${guestPrefix}/evidence`);
   eligibleEvents = data.eligible_events;
   if (!working) resetBuildButton();
   $("eligible-count").textContent = data.eligible_events;
   $("evidence-window").textContent = data.first_event
     ? `${dateLabel(data.first_event)} – ${dateLabel(data.last_event)}` : "No eligible reports imported";
-  $("last-sync").textContent = dateLabel(data.last_sync) || "Not yet imported";
+  $("last-sync").textContent = dateLabel(hosted ? data.last_event : data.last_sync) || "Not yet imported";
   const failed = ["failed", "partial"].includes(data.last_attempt_status)
     || data.coverage.pending > 0 || data.coverage.upstream_failure > 0;
   $("coverage-note").textContent = failed
@@ -770,14 +1075,14 @@ function evidenceDetails(events, label) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     details.append(link);
+    if ((hosted || event.observations?.length) && event.stage_source_url && event.stage_source_url !== event.url) {
+      const stageLink = element("a", "report-stage-link", "Stage format source");
+      stageLink.href = event.stage_source_url;
+      stageLink.target = "_blank";
+      stageLink.rel = "noopener noreferrer";
+      details.append(stageLink);
+    }
     if (event.observations?.length) {
-      if (event.stage_source_url && event.stage_source_url !== event.url) {
-        const stageLink = element("a", "report-stage-link", "Stage format source");
-        stageLink.href = event.stage_source_url;
-        stageLink.target = "_blank";
-        stageLink.rel = "noopener noreferrer";
-        details.append(stageLink);
-      }
       const rows = element("ul", "report-observations");
       for (const observation of event.observations) {
         const stages = [];
@@ -804,7 +1109,7 @@ function reportStageLabel(event, stage, battleType, sourceLabel) {
   return `${stage} (${format})`;
 }
 
-function renderResults(data) {
+function renderResults(data, request) {
   const results = $("results");
   results.replaceChildren();
   results.dataset.generated = "true";
@@ -815,6 +1120,7 @@ function renderResults(data) {
     message.append(element("p", "notice", data.message));
     return;
   }
+  const catalog = new Map(parts.map((part) => [part.id, part]));
   data.lineups.forEach((lineup, index) => {
     const card = element("article", "result-card");
     const header = element("div", "result-heading");
@@ -843,7 +1149,11 @@ function renderResults(data) {
       const row = element("div", "combo-row bey-card");
       const slotRow = element("div", "bey-card-head");
       slotRow.append(element("span", "bey-slot-badge", ROMAN_SLOTS[comboIndex] || String(comboIndex + 1)));
-      const bladePart = (combo.components || []).find((part) => part.role === "blade");
+      const components = combo.components || (hosted ? combo.part_ids.map((id) => {
+        const part = catalog.get(id);
+        return { role: part.kind, name: part.name };
+      }) : []);
+      const bladePart = components.find((part) => part.role === "blade");
       const heroRole = bladePart ? bladePart.role : "blade";
       const heroName = bladePart ? bladePart.name : combo.label;
       const hero = element("div", "bey-hero");
@@ -852,9 +1162,9 @@ function renderResults(data) {
       const title = element("div", "combo-title");
       title.append(element("h4", "", combo.label));
       row.append(slotRow, title);
-      if (combo.components) {
+      if (components.length) {
         const compList = element("div", "bey-components");
-        for (const part of combo.components) {
+        for (const part of components) {
           const chip = element("span", "bey-comp-chip");
           chip.append(renderPartSprite(part.role, part.name, 34));
           const textWrap = element("span", "bey-comp-text");
@@ -873,11 +1183,33 @@ function renderResults(data) {
       beysGrid.append(row);
     });
     card.append(beysGrid);
+    if (hosted) {
+      const check = element("button", "button secondary", "Check lineup");
+      check.type = "button";
+      const status = element("p", "small-note");
+      status.setAttribute("role", "status");
+      check.addEventListener("click", async () => {
+        check.disabled = true;
+        try {
+          const combos = lineup.combos.map((combo) => combo.part_ids);
+          const validation = await api("/api/guest/validate", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...request, combos }),
+          });
+          status.textContent = validation.errors.join(" ") || (validation.legal
+            ? "Passed base deck checks." : "Provisional lineup. Check event rules before play.");
+        } catch (error) { status.textContent = error.message; }
+        finally { check.disabled = false; }
+      });
+      const controls = element("div", "result-footnote");
+      controls.append(check, status);
+      card.append(controls);
+    }
     card.append(element("div", "result-footnote", `${lineup.event_support} total combo-event supports. Reports do not show that these three combos were used together.`));
     results.append(card);
   });
   const method = element("div", "explanation");
-  method.append(element("strong", "", "WHY THESE LINEUPS?"), element("span", "", data.message));
+  method.append(element("strong", "", "WHY THESE LINEUPS?"), element("span", "", data.explanation?.text || data.message));
   results.append(method);
   if (!data.evidence.eligible_events) {
     message.prepend(element("p", "notice", "No eligible tournament evidence has been imported. These previews use a stable ordering, not predicted performance."));
@@ -888,7 +1220,7 @@ function renderResults(data) {
   }
 }
 
-$("load-sample").addEventListener("click", async () => {
+if (!hosted) $("load-sample").addEventListener("click", async () => {
   if (inventoryLoading) return;
   setInventoryLoading(true);
   try {
@@ -918,12 +1250,16 @@ $("clear-inventory").addEventListener("click", () => {
     }
     return;
   }
+  if (hosted) {
+    try { localStorage.removeItem(storageKey); }
+    catch { inventoryFeedback("Could not clear browser storage. Try again.", true); return; }
+  }
   showInventoryRows({ amounts: new Map(), unresolved: [] });
   $("owned-only").checked = false;
   renderCatalog();
-  saveInventory();
+  if (!hosted) saveInventory();
   invalidateResults();
-  inventoryFeedback("Inventory cleared. Import a CSV, load the sample, or set quantities below.");
+  inventoryFeedback(hosted ? "Guest inventory cleared from this device." : "Inventory cleared. Import a CSV, load the sample, or set quantities below.");
 });
 
 $("import-csv").addEventListener("click", () => $("csv-file").click());
@@ -946,10 +1282,19 @@ $("csv-file").addEventListener("change", async (event) => {
   setInventoryLoading(true);
   try {
     if (file.size > 100_000) throw new Error("Inventory CSV must be smaller than 100 KB.");
-    const data = await api("/inventory/import", {
+    const data = await api(hosted ? "/api/guest/csv-preview" : "/inventory/import", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ csv_text: await file.text() }),
     });
+    if (hosted) {
+      const catalog = new Map(parts.map((part) => [part.id, part]));
+      reviewInventory(data.rows.map((row) => {
+        const part = catalog.get(row.part_id);
+        return part ? { kind: part.kind, name: part.name, quantity: row.quantity }
+          : { ...row, unresolved: true };
+      }), "csv");
+      return;
+    }
     parts = data.parts;
     quantities = new Map(data.inventory.map((row) => [row.part_id, row.quantity]));
     $("owned-only").checked = true;
@@ -981,9 +1326,9 @@ $("build-form").addEventListener("submit", async (event) => {
         .map(([part_id, quantity]) => ({ part_id, quantity })),
       ruleset: preview ? draftRules.id : rules.id, allow_provisional: preview,
     };
-    const data = accountSession
+    const data = accountSession && !hosted
       ? await accountRequest("recommendations", "POST", request)
-      : await api("/recommendations", {
+      : await api(`${guestPrefix}/recommendations`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
       });
@@ -991,7 +1336,7 @@ $("build-form").addEventListener("submit", async (event) => {
     if (revision !== inventoryRevision) {
       $("result-message").replaceChildren(element("p", "notice", "Inventory or rule profile changed while building. Run the builder again for current results."));
     } else {
-      renderResults(data);
+      renderResults(data, request);
       const target = $("results").querySelector("h3") || $("result-message");
       target.tabIndex = -1;
       target.focus();
@@ -1013,7 +1358,7 @@ async function initialize() {
   $("retry-connection").disabled = true;
   $("catalog").setAttribute("aria-busy", "true");
   try {
-    const data = await api("/parts");
+    const data = await api(`${guestPrefix}/parts`);
     parts = data.parts;
     if (accountInventory) {
       const existing = accountInventory;
@@ -1027,7 +1372,9 @@ async function initialize() {
     await refreshCoverage();
     ready = true;
     $("connection-status").hidden = true;
-    if (!accountSession) {
+    if (hosted && !accountSession) {
+      await accountAction(restoreHostedSession);
+    } else if (!accountSession) {
       await accountAction(async () => {
         showAccount(await accountRequest("session"));
         if (accountSession) await loadAccountInventory();

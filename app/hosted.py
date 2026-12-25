@@ -1,18 +1,25 @@
-"""Hosted entry point for the owner-only beta."""
+"""Hosted entry point with Firebase sign-in and private device sessions."""
 
 import json
 import os
 import re
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ArgumentError
+from sqlalchemy.exc import ArgumentError, SQLAlchemyError
+
+from app.domain.assemblies import ASSEMBLY_DRAFT_RULESET, ASSEMBLY_RULESET
+from app.hosted_firebase import firebase_verifier
+from app.hosted_guest import register_guest_routes
+from app.hosted_inventory import register_inventory_routes
+from app.hosted_sessions import register_session_routes
 
 ROOT = Path(__file__).resolve().parent
 HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -111,7 +118,9 @@ def create_hosted_app() -> FastAPI:
         engine = create_hosted_engine(settings.database_url)
         app.state.database_engine = engine
         try:
-            yield
+            with firebase_verifier(settings) as verify:
+                app.state.verify_id_token = verify
+                yield
         finally:
             engine.dispose()
 
@@ -129,7 +138,20 @@ def create_hosted_app() -> FastAPI:
     async def canonical_host(request: Request, call_next):
         if [host.lower() for host in request.headers.getlist("host")] != [authority]:
             return JSONResponse({"detail": "Unrecognized host."}, status_code=400)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path.startswith(("/api/account/", "/api/guest/")):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        return JSONResponse(
+            {"detail": "Check the submitted fields and try again."}, status_code=422
+        )
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, exc: SQLAlchemyError):
+        return JSONResponse({"detail": "Database unavailable. Try again."}, status_code=503)
 
     @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
     def health():
@@ -137,7 +159,30 @@ def create_hosted_app() -> FastAPI:
 
     @app.get("/")
     def home(request: Request):
-        return templates.TemplateResponse(request=request, name="hosted.html")
+        api_key = os.getenv("FIREBASE_WEB_API_KEY")
+        app_id = os.getenv("FIREBASE_WEB_APP_ID")
+        firebase = None
+        if api_key and app_id:
+            firebase = {
+                "projectId": settings.firebase_project,
+                "authDomain": f"{settings.firebase_project}.firebaseapp.com",
+                "apiKey": api_key,
+                "appId": app_id,
+            }
+        return templates.TemplateResponse(
+            request=request,
+            name="index.html",
+            context={
+                "hosted": True,
+                "firebase": firebase,
+                "rules": asdict(ASSEMBLY_RULESET),
+                "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
+            },
+        )
+
+    @app.api_route("/static/app.js", methods=["GET", "HEAD"], include_in_schema=False)
+    def javascript():
+        return FileResponse(ROOT / "static/app.js", media_type="text/javascript")
 
     @app.api_route("/static/style.css", methods=["GET", "HEAD"], include_in_schema=False)
     def stylesheet():
@@ -147,4 +192,7 @@ def create_hosted_app() -> FastAPI:
     def mark():
         return FileResponse(ROOT / "static/mark.svg", media_type="image/svg+xml")
 
+    register_guest_routes(app)
+    register_session_routes(app, settings)
+    register_inventory_routes(app, settings)
     return app
