@@ -76,13 +76,13 @@
               <summary>Review unresolved rows</summary>
               <ul id="backup-unresolved-list"></ul>
             </details>
-            <p>Replace the guest inventory saved in this browser?</p>
+            <p id="backup-target">Replace the guest inventory saved in this browser?</p>
             <button type="button" id="cancel-backup" class="button secondary" autofocus>Cancel</button>
             <button type="button" id="apply-backup" class="button secondary">Replace inventory</button>
           </dialog>
           <details id="unresolved-inventory" hidden>
             <summary id="unresolved-count"></summary>
-            <p>These rows are saved in this browser and excluded from lineup generation.</p>
+            <p>These rows are excluded from lineup generation.</p>
             <ul id="unresolved-list"></ul>
           </details>
           {% if hosted %}
@@ -108,6 +108,11 @@
                 <p id="account-name"></p>
                 <div class="inventory-actions">
                   <button class="button secondary" id="account-copy" type="button"{% if request.state.lan_sync %} hidden{% endif %}>Review guest copy</button>
+                  {% if hosted %}
+                  <button class="button secondary" id="account-export" type="button">Export account</button>
+                  <button class="button secondary" id="account-import" type="button">Import to account</button>
+                  <input type="file" id="account-file" accept=".json,application/json" hidden>
+                  {% endif %}
                   <button class="button secondary" id="account-reload" type="button">Reload saved inventory</button>
                   <button class="button secondary" id="account-logout" type="button">Sign out</button>
                 </div>
