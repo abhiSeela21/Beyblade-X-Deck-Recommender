@@ -18,6 +18,7 @@ from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 from app.domain.assemblies import ASSEMBLY_DRAFT_RULESET, ASSEMBLY_RULESET
 from app.hosted_firebase import firebase_verifier
 from app.hosted_guest import register_guest_routes
+from app.hosted_inventory import register_inventory_routes
 from app.hosted_sessions import register_session_routes
 
 ROOT = Path(__file__).resolve().parent
@@ -182,4 +183,5 @@ def create_hosted_app() -> FastAPI:
 
     register_guest_routes(app)
     register_session_routes(app, settings)
+    register_inventory_routes(app, settings)
     return app

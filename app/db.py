@@ -145,6 +145,8 @@ class HostedOwner(Base):
     uid: Mapped[str] = mapped_column(String(128))
     accepted: Mapped[bool] = mapped_column(Boolean, server_default=false())
     suspended: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    inventory_version: Mapped[int] = mapped_column(server_default="0")
+    inventory_rows: Mapped[list] = mapped_column(JSON, server_default="[]")
 
 
 class HostedSession(Base):

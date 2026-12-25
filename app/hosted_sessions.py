@@ -125,13 +125,13 @@ def register_session_routes(app: FastAPI, settings):
         response.set_cookie(
             COOKIE, device_token, max_age=int(SESSION_AGE.total_seconds()), **COOKIE_OPTIONS
         )
-        return {"csrf_token": csrf}
+        return {"csrf_token": csrf, "username": str(owner)}
 
     @app.get("/api/account/session")
     def current(request: Request):
         with Session(request.app.state.database_engine) as session:
             login = require_session(request, session, settings)
-            return {"csrf_token": login.csrf_token}
+            return {"csrf_token": login.csrf_token, "username": str(login.owner_id)}
 
     @app.post("/api/account/logout", status_code=204)
     def logout(request: Request, response: Response):
