@@ -2,7 +2,9 @@
 
 const rules = JSON.parse(document.getElementById("rules-config").textContent);
 const draftRules = JSON.parse(document.getElementById("draft-rules-config").textContent);
-const storageKey = "deck-scout-inventory-v1";
+const hosted = document.body.hasAttribute("data-hosted");
+const storageKey = hosted ? "deck-scout-guest-inventory-v1" : "deck-scout-inventory-v1";
+const guestPrefix = hosted ? "/api/guest" : "";
 const lanSync = document.body.hasAttribute("data-lan-sync");
 let parts = [];
 let quantities = new Map();
@@ -144,8 +146,8 @@ function toast(message) {
 
 async function api(url, options = {}) {
   let response;
-  try { response = await fetch(url, options); }
-  catch { throw new Error("Could not reach Deck Scout. Check the local server, then try again."); }
+  try { response = await fetch(url, hosted ? { ...options, credentials: "omit" } : options); }
+  catch { throw new Error("Could not reach Deck Scout. Check your connection, then try again."); }
   let data;
   try { data = await response.json(); }
   catch { throw new Error("Deck Scout returned an unreadable response. Try again."); }
@@ -173,7 +175,8 @@ function inventoryFeedback(message, error = false) {
 
 function setInventoryLoading(value) {
   inventoryLoading = value;
-  for (const id of ["load-sample", "import-csv", "clear-inventory"]) $(id).disabled = value;
+  for (const id of ["import-csv", "clear-inventory"]) $(id).disabled = value;
+  if (!hosted) $("load-sample").disabled = value;
   $("import-backup").disabled = value || !ready;
   updateBuildAvailability();
 }
@@ -250,7 +253,7 @@ function showInventoryRows(inventory) {
 
 function restoreInventory() {
   try { showInventoryRows(readInventoryRows(savedRows())); }
-  catch { toast("The saved inventory could not be read. Load a sample or import your CSV."); }
+  catch { toast("The saved inventory could not be read. Import a CSV or enter your parts."); }
 }
 
 $("export-backup").addEventListener("click", () => {
@@ -265,6 +268,26 @@ $("export-backup").addEventListener("click", () => {
   } catch { inventoryFeedback("Could not read the saved inventory for export.", true); }
 });
 
+function reviewInventory(rows, source) {
+  const inventory = readInventoryRows(rows);
+  const owned = [...inventory.amounts.values()].filter((quantity) => quantity > 0);
+  const copies = rows.reduce((total, row) => total + row.quantity, 0);
+  $("backup-heading").textContent = source === "csv" ? "Review CSV import" : "Review inventory backup";
+  $("backup-summary").textContent = `${copies} total copies · ${owned.length} matched owned parts · ${inventory.unresolved.length} unresolved rows`;
+  if (hosted) {
+    $("matched-inventory").hidden = !inventory.amounts.size;
+    $("matched-inventory").open = false;
+    const matched = parts.filter((part) => inventory.amounts.has(part.id))
+      .map((part) => ({ ...part, quantity: inventory.amounts.get(part.id) }));
+    renderUnresolvedRows($("matched-list"), matched);
+  }
+  $("backup-unresolved").hidden = !inventory.unresolved.length;
+  $("backup-unresolved").open = false;
+  renderUnresolvedRows($("backup-unresolved-list"), inventory.unresolved);
+  pendingBackup = { ...inventory, source };
+  $("backup-review").showModal();
+}
+
 $("import-backup").addEventListener("click", () => $("backup-file").click());
 $("backup-file").addEventListener("change", async (event) => {
   const file = event.target.files[0];
@@ -275,15 +298,7 @@ $("backup-file").addEventListener("change", async (event) => {
     if (backup?.format !== "deck-scout-guest-inventory" || backup.version !== 1) {
       throw new Error("Choose a Deck Scout version 1 inventory backup.");
     }
-    const inventory = readInventoryRows(backup.rows);
-    const owned = [...inventory.amounts.values()].filter((quantity) => quantity > 0);
-    const copies = backup.rows.reduce((total, row) => total + row.quantity, 0);
-    $("backup-summary").textContent = `${copies} total copies · ${owned.length} matched owned parts · ${inventory.unresolved.length} unresolved rows`;
-    $("backup-unresolved").hidden = !inventory.unresolved.length;
-    $("backup-unresolved").open = false;
-    renderUnresolvedRows($("backup-unresolved-list"), inventory.unresolved);
-    pendingBackup = inventory;
-    $("backup-review").showModal();
+    reviewInventory(backup.rows, "backup");
   } catch (error) { inventoryFeedback(error.message, true); }
   finally {
     event.target.value = "";
@@ -301,10 +316,15 @@ $("apply-backup").addEventListener("click", () => {
     return;
   }
   showInventoryRows(pendingBackup);
+  const fromCsv = pendingBackup.source === "csv";
+  if (fromCsv) {
+    $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
+    $("part-search").value = "";
+  }
   $("backup-review").close();
   renderCatalog();
   invalidateResults();
-  inventoryFeedback("Guest inventory restored from backup.");
+  inventoryFeedback(fromCsv ? "Inventory imported on this device." : "Guest inventory restored from backup.");
 });
 
 let accountSession = null;
@@ -430,39 +450,41 @@ async function accountAction(action) {
   }
 }
 
-$("account-login").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (accountBusy) return;
-  const password = $("account-password").value;
-  $("account-password").value = "";
-  accountAction(async () => {
-    showAccount(await accountRequest("login", "POST", { username: $("account-username").value, password }));
-    await loadAccountInventory();
+function bindLocalAccount() {
+  $("account-login").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (accountBusy) return;
+    const password = $("account-password").value;
+    $("account-password").value = "";
+    accountAction(async () => {
+      showAccount(await accountRequest("login", "POST", { username: $("account-username").value, password }));
+      await loadAccountInventory();
+    });
   });
-});
-$("account-reload").addEventListener("click", () => accountAction(async () => {
-  if (pendingEdit) await checkPendingEdit();
-  else await loadAccountInventory();
-}));
-$("account-logout").addEventListener("click", () => accountAction(async () => {
-  await accountRequest("logout", "POST");
-  showAccount(null);
-}));
-$("account-copy").addEventListener("click", () => accountAction(() => {
-  if (!ready || inventoryLoading || !accountInventory) throw new Error("Wait for the catalog and account inventory to load.");
-  const guest = readInventoryRows(savedRows());
-  const matched = parts.filter((part) => guest.amounts.get(part.id) > 0).map((part) => ({
-    part_id: part.id, kind: part.kind, name: part.name, quantity: guest.amounts.get(part.id),
+  $("account-reload").addEventListener("click", () => accountAction(async () => {
+    if (pendingEdit) await checkPendingEdit();
+    else await loadAccountInventory();
   }));
-  const unresolved = guest.unresolved.map(({ kind, name, quantity }) => ({ part_id: null, kind, name, quantity }));
-  accountDraft = { rows: matched.concat(unresolved), version: accountInventory.version, label: "Guest copy preview" };
-  renderAccountInventory();
-}));
-$("account-save").addEventListener("click", () => accountAction(async () => {
-  if (!accountDraft || !accountInventory || pendingEdit) return;
-  await replaceAccountInventory(accountDraft.rows, accountDraft.version);
-  $("account-feedback").textContent = "Inventory saved to your account.";
-}));
+  $("account-logout").addEventListener("click", () => accountAction(async () => {
+    await accountRequest("logout", "POST");
+    showAccount(null);
+  }));
+  $("account-copy").addEventListener("click", () => accountAction(() => {
+    if (!ready || inventoryLoading || !accountInventory) throw new Error("Wait for the catalog and account inventory to load.");
+    const guest = readInventoryRows(savedRows());
+    const matched = parts.filter((part) => guest.amounts.get(part.id) > 0).map((part) => ({
+      part_id: part.id, kind: part.kind, name: part.name, quantity: guest.amounts.get(part.id),
+    }));
+    const unresolved = guest.unresolved.map(({ kind, name, quantity }) => ({ part_id: null, kind, name, quantity }));
+    accountDraft = { rows: matched.concat(unresolved), version: accountInventory.version, label: "Guest copy preview" };
+    renderAccountInventory();
+  }));
+  $("account-save").addEventListener("click", () => accountAction(async () => {
+    if (!accountDraft || !accountInventory || pendingEdit) return;
+    await replaceAccountInventory(accountDraft.rows, accountDraft.version);
+    $("account-feedback").textContent = "Inventory saved to your account.";
+  }));
+}
 
 async function replaceAccountInventory(rows, version) {
   try {
@@ -527,20 +549,22 @@ async function checkPendingEdit() {
   }
 }
 
-$("account-retry").addEventListener("click", () => accountAction(checkPendingEdit));
-$("account-keep-mine").addEventListener("click", () => {
-  $("account-conflict").close();
-  accountAction(sendPendingEdit);
-});
-function keepSavedQuantity() {
-  pendingEdit = null;
-  syncStatus("Kept the saved quantity.");
+function bindLocalSync() {
+  $("account-retry").addEventListener("click", () => accountAction(checkPendingEdit));
+  $("account-keep-mine").addEventListener("click", () => {
+    $("account-conflict").close();
+    accountAction(sendPendingEdit);
+  });
+  function keepSavedQuantity() {
+    pendingEdit = null;
+    syncStatus("Kept the saved quantity.");
+  }
+  $("account-keep-server").addEventListener("click", () => {
+    $("account-conflict").close();
+    keepSavedQuantity();
+  });
+  $("account-conflict").addEventListener("cancel", keepSavedQuantity);
 }
-$("account-keep-server").addEventListener("click", () => {
-  $("account-conflict").close();
-  keepSavedQuantity();
-});
-$("account-conflict").addEventListener("cancel", keepSavedQuantity);
 
 function refreshAccountOnReturn() {
   if (!accountSession || !ready || accountDraft || $("account-conflict").open) return;
@@ -552,11 +576,15 @@ function refreshAccountOnReturn() {
     }
   });
 }
-window.addEventListener("focus", refreshAccountOnReturn);
-window.addEventListener("online", refreshAccountOnReturn);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshAccountOnReturn();
-});
+if (!hosted) {
+  bindLocalAccount();
+  bindLocalSync();
+  window.addEventListener("focus", refreshAccountOnReturn);
+  window.addEventListener("online", refreshAccountOnReturn);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshAccountOnReturn();
+  });
+}
 
 function updateCategoryCounts() {
   const counts = { all: 0, blade: 0, ratchet: 0, bit: 0, cx: 0 };
@@ -655,7 +683,7 @@ function renderCatalog() {
     ["lockChip", "Lock chips"], ["overBlade", "Over blades"], ["assistBlade", "Assist blades"],
   ];
   if (!parts.length) {
-    catalog.append(element("p", "small-note", "Import your CSV to add parts, or seed the sample catalog using the README."));
+    catalog.append(element("p", "small-note", hosted ? "No catalog parts are available yet." : "Import your CSV to add parts, or seed the sample catalog using the README."));
   }
   for (const [kind, label] of groups) {
     if (catalogCategory === "cx" && !CX_ROLES.has(kind)) continue;
@@ -735,6 +763,7 @@ $("close-inspection").addEventListener("click", () => {
 function invalidateResults(message = "Inventory changed. Run the builder again to update these results.") {
   inventoryRevision += 1;
   if ($("results").dataset.generated === "true") {
+    if (hosted) $("results").replaceChildren();
     $("result-message").replaceChildren(element("p", "notice", message));
   }
 }
@@ -744,13 +773,13 @@ function dateLabel(value) {
 }
 
 async function refreshCoverage() {
-  const data = await api("/evidence");
+  const data = await api(`${guestPrefix}/evidence`);
   eligibleEvents = data.eligible_events;
   if (!working) resetBuildButton();
   $("eligible-count").textContent = data.eligible_events;
   $("evidence-window").textContent = data.first_event
     ? `${dateLabel(data.first_event)} – ${dateLabel(data.last_event)}` : "No eligible reports imported";
-  $("last-sync").textContent = dateLabel(data.last_sync) || "Not yet imported";
+  $("last-sync").textContent = dateLabel(hosted ? data.last_event : data.last_sync) || "Not yet imported";
   const failed = ["failed", "partial"].includes(data.last_attempt_status)
     || data.coverage.pending > 0 || data.coverage.upstream_failure > 0;
   $("coverage-note").textContent = failed
@@ -770,14 +799,14 @@ function evidenceDetails(events, label) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     details.append(link);
+    if ((hosted || event.observations?.length) && event.stage_source_url && event.stage_source_url !== event.url) {
+      const stageLink = element("a", "report-stage-link", "Stage format source");
+      stageLink.href = event.stage_source_url;
+      stageLink.target = "_blank";
+      stageLink.rel = "noopener noreferrer";
+      details.append(stageLink);
+    }
     if (event.observations?.length) {
-      if (event.stage_source_url && event.stage_source_url !== event.url) {
-        const stageLink = element("a", "report-stage-link", "Stage format source");
-        stageLink.href = event.stage_source_url;
-        stageLink.target = "_blank";
-        stageLink.rel = "noopener noreferrer";
-        details.append(stageLink);
-      }
       const rows = element("ul", "report-observations");
       for (const observation of event.observations) {
         const stages = [];
@@ -804,7 +833,7 @@ function reportStageLabel(event, stage, battleType, sourceLabel) {
   return `${stage} (${format})`;
 }
 
-function renderResults(data) {
+function renderResults(data, request) {
   const results = $("results");
   results.replaceChildren();
   results.dataset.generated = "true";
@@ -815,6 +844,7 @@ function renderResults(data) {
     message.append(element("p", "notice", data.message));
     return;
   }
+  const catalog = new Map(parts.map((part) => [part.id, part]));
   data.lineups.forEach((lineup, index) => {
     const card = element("article", "result-card");
     const header = element("div", "result-heading");
@@ -843,7 +873,11 @@ function renderResults(data) {
       const row = element("div", "combo-row bey-card");
       const slotRow = element("div", "bey-card-head");
       slotRow.append(element("span", "bey-slot-badge", ROMAN_SLOTS[comboIndex] || String(comboIndex + 1)));
-      const bladePart = (combo.components || []).find((part) => part.role === "blade");
+      const components = combo.components || (hosted ? combo.part_ids.map((id) => {
+        const part = catalog.get(id);
+        return { role: part.kind, name: part.name };
+      }) : []);
+      const bladePart = components.find((part) => part.role === "blade");
       const heroRole = bladePart ? bladePart.role : "blade";
       const heroName = bladePart ? bladePart.name : combo.label;
       const hero = element("div", "bey-hero");
@@ -852,9 +886,9 @@ function renderResults(data) {
       const title = element("div", "combo-title");
       title.append(element("h4", "", combo.label));
       row.append(slotRow, title);
-      if (combo.components) {
+      if (components.length) {
         const compList = element("div", "bey-components");
-        for (const part of combo.components) {
+        for (const part of components) {
           const chip = element("span", "bey-comp-chip");
           chip.append(renderPartSprite(part.role, part.name, 34));
           const textWrap = element("span", "bey-comp-text");
@@ -873,11 +907,33 @@ function renderResults(data) {
       beysGrid.append(row);
     });
     card.append(beysGrid);
+    if (hosted) {
+      const check = element("button", "button secondary", "Check lineup");
+      check.type = "button";
+      const status = element("p", "small-note");
+      status.setAttribute("role", "status");
+      check.addEventListener("click", async () => {
+        check.disabled = true;
+        try {
+          const combos = lineup.combos.map((combo) => combo.part_ids);
+          const validation = await api("/api/guest/validate", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...request, combos }),
+          });
+          status.textContent = validation.errors.join(" ") || (validation.legal
+            ? "Passed base deck checks." : "Provisional lineup. Check event rules before play.");
+        } catch (error) { status.textContent = error.message; }
+        finally { check.disabled = false; }
+      });
+      const controls = element("div", "result-footnote");
+      controls.append(check, status);
+      card.append(controls);
+    }
     card.append(element("div", "result-footnote", `${lineup.event_support} total combo-event supports. Reports do not show that these three combos were used together.`));
     results.append(card);
   });
   const method = element("div", "explanation");
-  method.append(element("strong", "", "WHY THESE LINEUPS?"), element("span", "", data.message));
+  method.append(element("strong", "", "WHY THESE LINEUPS?"), element("span", "", data.explanation?.text || data.message));
   results.append(method);
   if (!data.evidence.eligible_events) {
     message.prepend(element("p", "notice", "No eligible tournament evidence has been imported. These previews use a stable ordering, not predicted performance."));
@@ -888,7 +944,7 @@ function renderResults(data) {
   }
 }
 
-$("load-sample").addEventListener("click", async () => {
+if (!hosted) $("load-sample").addEventListener("click", async () => {
   if (inventoryLoading) return;
   setInventoryLoading(true);
   try {
@@ -918,12 +974,16 @@ $("clear-inventory").addEventListener("click", () => {
     }
     return;
   }
+  if (hosted) {
+    try { localStorage.removeItem(storageKey); }
+    catch { inventoryFeedback("Could not clear browser storage. Try again.", true); return; }
+  }
   showInventoryRows({ amounts: new Map(), unresolved: [] });
   $("owned-only").checked = false;
   renderCatalog();
-  saveInventory();
+  if (!hosted) saveInventory();
   invalidateResults();
-  inventoryFeedback("Inventory cleared. Import a CSV, load the sample, or set quantities below.");
+  inventoryFeedback(hosted ? "Guest inventory cleared from this device." : "Inventory cleared. Import a CSV, load the sample, or set quantities below.");
 });
 
 $("import-csv").addEventListener("click", () => $("csv-file").click());
@@ -946,10 +1006,19 @@ $("csv-file").addEventListener("change", async (event) => {
   setInventoryLoading(true);
   try {
     if (file.size > 100_000) throw new Error("Inventory CSV must be smaller than 100 KB.");
-    const data = await api("/inventory/import", {
+    const data = await api(hosted ? "/api/guest/csv-preview" : "/inventory/import", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ csv_text: await file.text() }),
     });
+    if (hosted) {
+      const catalog = new Map(parts.map((part) => [part.id, part]));
+      reviewInventory(data.rows.map((row) => {
+        const part = catalog.get(row.part_id);
+        return part ? { kind: part.kind, name: part.name, quantity: row.quantity }
+          : { ...row, unresolved: true };
+      }), "csv");
+      return;
+    }
     parts = data.parts;
     quantities = new Map(data.inventory.map((row) => [row.part_id, row.quantity]));
     $("owned-only").checked = true;
@@ -983,7 +1052,7 @@ $("build-form").addEventListener("submit", async (event) => {
     };
     const data = accountSession
       ? await accountRequest("recommendations", "POST", request)
-      : await api("/recommendations", {
+      : await api(`${guestPrefix}/recommendations`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
       });
@@ -991,7 +1060,7 @@ $("build-form").addEventListener("submit", async (event) => {
     if (revision !== inventoryRevision) {
       $("result-message").replaceChildren(element("p", "notice", "Inventory or rule profile changed while building. Run the builder again for current results."));
     } else {
-      renderResults(data);
+      renderResults(data, request);
       const target = $("results").querySelector("h3") || $("result-message");
       target.tabIndex = -1;
       target.focus();
@@ -1013,7 +1082,7 @@ async function initialize() {
   $("retry-connection").disabled = true;
   $("catalog").setAttribute("aria-busy", "true");
   try {
-    const data = await api("/parts");
+    const data = await api(`${guestPrefix}/parts`);
     parts = data.parts;
     if (accountInventory) {
       const existing = accountInventory;
@@ -1027,7 +1096,7 @@ async function initialize() {
     await refreshCoverage();
     ready = true;
     $("connection-status").hidden = true;
-    if (!accountSession) {
+    if (!hosted && !accountSession) {
       await accountAction(async () => {
         showAccount(await accountRequest("session"));
         if (accountSession) await loadAccountInventory();

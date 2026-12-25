@@ -9,6 +9,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base
+from app.hosted import create_hosted_app
+from app.imports.snapshot import import_snapshot
 
 ORIGIN = "https://deck-scout.example"
 DATABASE = (
@@ -81,6 +83,37 @@ def factory(request):
         with admin.begin() as conn:
             conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         admin.dispose()
+
+
+@pytest.fixture
+def guest_app(request, factory, snapshot, hosted_environment, monkeypatch):
+    """Serve only synthetic catalog and reports from the isolated test schema."""
+    if getattr(request, "param", None) == "capacity":
+        snapshot["parts"] = [
+            {"kind": kind, "external_id": n, "name": f"Test {kind} {n}"}
+            for kind in ("blade", "ratchet", "bit")
+            for n in range(1, 65)
+        ]
+    for part in snapshot["parts"]:
+        part["raw"] = {"Name": part["name"], "Lifecycle": "available"}
+    snapshot["parts"][0]["aliases"] = ["First blade"]
+    report = snapshot["events"][0]
+    report["configuration_source_url"] = "https://worldbeyblade.org/Thread-synthetic-stage"
+    report["raw"] = {
+        "private_capture": "fixture-private",
+        "_deck_scout_stage_verification": {
+            "first_stage_label": "3on3",
+            "method": "fixture-private",
+        },
+    }
+    template = report["observations"][0]
+    report["observations"] = [
+        {**template, "source_row_id": str(n), "parts": {k: n for k in ("blade", "ratchet", "bit")}}
+        for n in range(1, 4)
+    ]
+    import_snapshot(factory, snapshot, allow_synthetic=True)
+    monkeypatch.setattr("app.hosted.create_hosted_engine", lambda url: factory.kw["bind"])
+    return create_hosted_app()
 
 
 @pytest.fixture

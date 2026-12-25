@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.db import LocalAccount, LocalSession, PartRecord, utcnow
 from app.domain.inventory import read_inventory
-from app.repository import resolve_part
+from app.repository import preview_inventory
 
 COOKIE = "__Host-deck-scout"
 SESSION_AGE = timedelta(days=7)
@@ -276,25 +276,7 @@ def account_router(session_dependency):
             items = read_inventory(payload.csv_text)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        matches = []
-        for item in items:
-            try:
-                part = resolve_part(session, item.kind, item.name)
-            except ValueError:
-                part = None
-            matches.append(part.id if part is not None else None)
-        counts = Counter(matches)
-        return {
-            "rows": [
-                {
-                    "part_id": match if counts[match] == 1 else None,
-                    "kind": item.kind,
-                    "name": item.name,
-                    "quantity": item.quantity,
-                }
-                for item, match in zip(items, matches, strict=True)
-            ]
-        }
+        return {"rows": preview_inventory(session, items)}
 
     @router.put("/inventory")
     def save_inventory(payload: InventoryUpdate, request: Request, session: Session = db):
