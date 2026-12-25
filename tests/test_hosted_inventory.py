@@ -4,7 +4,7 @@ from time import time
 
 from fastapi.testclient import TestClient
 
-from app.db import HostedProject, PartRecord
+from app.db import Alias, HostedProject, PartRecord
 
 
 def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hosted_environment):
@@ -47,6 +47,11 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
             }
 
         assert client.get("/api/account/inventory").status_code == 401
+        export = "/api/account/inventory/export"
+        preview = "/api/account/inventory/preview"
+        assert client.get(export).status_code == 401
+        backup = {"format": "deck-scout-account-inventory", "version": 1, "rows": []}
+        assert client.post(preview, json=backup).status_code == 401
         a = sign_in("synthetic-a")
         for key in ("origin", "x-csrf-token"):
             assert (
@@ -65,6 +70,31 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
         )
         assert first.status_code == 200
         assert first.json()["rows"][0]["quantity"] == 2
+        saved = client.get(export, headers=a)
+        assert saved.headers["cache-control"] == "no-store"
+        row = saved.json()["rows"][0]
+        assert set(row) == {"kind", "name", "quantity", "unresolved"}
+        assert row["quantity"] == 2
+        assert client.post(preview, headers=origin, json=backup).status_code == 403
+        for invalid in ({"part_id": part_id}, {"quantity": True}, {"name": " "}, {"quantity": 100}):
+            payload = {**backup, "rows": [{**row, **invalid}]}
+            assert client.post(preview, headers=a, json=payload).status_code == 422
+        with factory.begin() as session:
+            parts = session.query(PartRecord).filter_by(kind=row["kind"]).all()
+            for part in parts[:2]:
+                session.add(Alias(kind=part.kind, normalized_name="shared", part_id=part.id))
+        rows = [
+            row,
+            {**row, "name": "Shared"},
+            {**row, "name": "Missing"},
+            {**row, "unresolved": True},
+        ]
+        result = client.post(preview, headers=a, json={**backup, "rows": rows}).json()
+        assert result["version"] == 1
+        assert [r["part_id"] for r in result["rows"]] == [part_id, None, None, None]
+        duplicate = client.post(preview, headers=a, json={**backup, "rows": [row, row]})
+        assert all(r["part_id"] is None for r in duplicate.json()["rows"])
+        assert client.get("/api/account/inventory", headers=a).json() == first.json()
         conflict = client.patch(
             f"/api/account/inventory/{part_id}", headers=a, json={"row_version": 0, "quantity": 3}
         )
@@ -77,6 +107,8 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
             == 409
         )
         b = sign_in("synthetic-b")
+        assert client.get(export, headers=a).status_code == 409
+        assert client.get(export, headers=b).json()["rows"] == []
         assert client.get("/api/account/inventory", headers=a).status_code == 409
         assert client.get("/api/account/inventory", headers=b).json()["rows"] == []
         a = sign_in("synthetic-a")
@@ -87,6 +119,7 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
             ).status_code
             == 200
         )
+        assert client.get(export, headers=a).json()["rows"] == []
         assert (
             client.patch(
                 f"/api/account/inventory/{part_id}",
