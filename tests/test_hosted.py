@@ -51,6 +51,8 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         "/api/account/session": {"GET", "POST"},
         "/api/account/logout": {"POST"},
         "/api/account/inventory": {"GET", "PUT"},
+        "/api/account/inventory/export": {"GET"},
+        "/api/account/inventory/preview": {"POST"},
         "/api/account/inventory/{part_id}": {"PATCH"},
     }
     with TestClient(app, base_url=ORIGIN.replace("https", "http")) as client:

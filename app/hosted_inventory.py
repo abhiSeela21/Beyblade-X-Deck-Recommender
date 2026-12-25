@@ -1,13 +1,66 @@
 """Versioned private inventory for hosted owners."""
 
+from collections import Counter, defaultdict
+from typing import Literal
+
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.accounts import InventoryUpdate, QuantityUpdate, version_rows
-from app.db import HostedOwner, PartRecord
+from app.db import Alias, HostedOwner, PartRecord
+from app.domain.models import normalize
 from app.hosted_sessions import require_session
+
+
+class BackupRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=250)
+    quantity: int = Field(ge=0, le=99)
+    unresolved: bool = False
+
+
+class AccountBackup(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    format: Literal["deck-scout-account-inventory"]
+    version: int = Field(ge=1, le=1)
+    rows: list[BackupRow] = Field(max_length=10_000)
+
+
+def preview_rows(session, rows):
+    """Resolve physical identities in bulk and quarantine every collision."""
+    canonical = {}
+    candidates = defaultdict(set)
+    for part in session.scalars(select(PartRecord)):
+        canonical[part.kind, part.name] = part.id
+        candidates[part.kind, part.normalized_name].add(part.id)
+    for kind, name, part_id in session.execute(
+        select(Alias.kind, Alias.normalized_name, Alias.part_id)
+    ):
+        candidates[kind, name].add(part_id)
+    matches = []
+    for row in rows:
+        if not row.kind.strip() or not row.name.strip() or "\x00" in row.kind + row.name:
+            raise HTTPException(422, "Inventory rows need a valid kind and name.")
+        match = None
+        if not row.unresolved:
+            match = canonical.get((row.kind, row.name))
+            normal = normalize(row.name)
+            options = candidates.get((row.kind, normal))
+            if match is None and normal and options and len(options) == 1:
+                match = next(iter(options))
+        matches.append(match)
+    counts = Counter(matches)
+    return [
+        {
+            **row.model_dump(exclude={"unresolved"}),
+            "part_id": match if counts[match] == 1 else None,
+        }
+        for row, match in zip(rows, matches, strict=True)
+    ]
 
 
 def snapshot(owner):
@@ -47,6 +100,34 @@ def register_inventory_routes(app, settings):
     def inventory(request: Request):
         with Session(request.app.state.database_engine) as session:
             return snapshot(owner_for(request, session))
+
+    @app.get("/api/account/inventory/export")
+    def export(request: Request):
+        with Session(request.app.state.database_engine) as session:
+            owner = owner_for(request, session)
+            return {
+                "format": "deck-scout-account-inventory",
+                "version": 1,
+                "rows": [
+                    {
+                        "kind": row["kind"],
+                        "name": row["name"],
+                        "quantity": row["quantity"],
+                        "unresolved": row["part_id"] is None,
+                    }
+                    for row in owner.inventory_rows
+                    if row["quantity"] or row["part_id"] is None
+                ],
+            }
+
+    @app.post("/api/account/inventory/preview")
+    def preview(payload: AccountBackup, request: Request):
+        with Session(request.app.state.database_engine) as session:
+            owner = owner_for(request, session)
+            return {
+                "version": owner.inventory_version,
+                "rows": preview_rows(session, payload.rows),
+            }
 
     @app.put("/api/account/inventory")
     def replace(payload: InventoryUpdate, request: Request):
