@@ -147,6 +147,16 @@ class HostedOwner(Base):
     suspended: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
+class HostedSession(Base):
+    __tablename__ = "hosted_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hosted_owners.id", ondelete="CASCADE"), index=True
+    )
+    csrf_token: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class LocalAccount(Base):
     __tablename__ = "local_accounts"
     id: Mapped[int] = mapped_column(primary_key=True)

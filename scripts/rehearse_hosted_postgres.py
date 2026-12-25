@@ -23,6 +23,7 @@ RUNTIME = "deck_scout_runtime"
 CATALOG_REVISION = "d2e9e4522dce"
 ACCOUNT_REVISION = "24c815818fe2"
 IDENTITY_REVISION = "7db28cb4051e"
+SESSION_REVISION = "92be643fa060"
 IDENTITY = ("hosted_projects", "hosted_owners")
 SHARED = (
     "parts",
@@ -149,10 +150,11 @@ def verify_runtime_acl(runtime, owners):
             """,
             (relation,) * 5,
         ).fetchone()
-        readable = name in (*SHARED, *IDENTITY)
-        can_insert = name == "hosted_owners"
+        sessions = name == "hosted_sessions"
+        readable = name in (*SHARED, *IDENTITY) or sessions
+        can_insert = name == "hosted_owners" or sessions
         require(
-            privileges == (readable, readable, can_insert, False, False),
+            privileges == (readable, readable, can_insert, sessions, False),
             f"Unexpected runtime table or column privileges on {relation}: {privileges}",
         )
 
@@ -176,7 +178,7 @@ def verify_roles(socket, database, operator):
     """).fetchall()
     tables = {name for name, kind, _ in owners if kind == "r"}
     require(
-        tables == {*SHARED, *PRIVATE, *IDENTITY, "future_table"},
+        tables == {*SHARED, *PRIVATE, *IDENTITY, "hosted_sessions", "future_table"},
         "Unexpected set of application tables",
     )
     require(
@@ -220,6 +222,8 @@ def verify_roles(socket, database, operator):
             "INSERT INTO hosted_owners (suspended) VALUES (false)",
             "DELETE FROM hosted_owners",
             "DELETE FROM hosted_projects",
+            "UPDATE hosted_sessions SET expires_at = now()",
+            "TRUNCATE hosted_sessions",
             "CREATE TABLE public.rehearsal_ddl (id int)",
             "CREATE TEMP TABLE rehearsal_ddl (id int)",
             "CREATE SCHEMA rehearsal_ddl",
@@ -241,11 +245,11 @@ def rehearse(socket):
     alembic(socket, "clean", "upgrade", "head")
     alembic(socket, "clean", "check")
     with connect(socket, "clean", OPERATOR) as conn:
-        verify_revision(conn, IDENTITY_REVISION)
+        verify_revision(conn, SESSION_REVISION)
         require(
             conn.execute("SELECT count(*) FROM parts").fetchone() == (0,), "Catalog is not empty"
         )
-    print(f"Clean upgrade reached {IDENTITY_REVISION} with an empty catalog.")
+    print(f"Clean upgrade reached {SESSION_REVISION} with an empty catalog.")
 
     create_database(socket, "baseline")
     alembic(socket, "baseline", "upgrade", CATALOG_REVISION)
@@ -258,8 +262,7 @@ def rehearse(socket):
         require(snapshot(conn, SHARED) == catalog, "Catalog or evidence changed during upgrade")
         conn.execute(ACCOUNT_FIXTURE)
         accounts = snapshot(conn, ("local_accounts", "local_sessions"))
-        alembic(socket, "baseline", "upgrade", "head")
-        alembic(socket, "baseline", "check")
+        alembic(socket, "baseline", "upgrade", IDENTITY_REVISION)
         verify_revision(conn, IDENTITY_REVISION)
         for table in IDENTITY:
             require(conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,), table)
@@ -277,7 +280,16 @@ def rehearse(socket):
             raise AssertionError("Duplicate hosted mapping was accepted")
         identities = snapshot(conn, IDENTITY)
         alembic(socket, "baseline", "upgrade", "head")
-        verify_revision(conn, IDENTITY_REVISION)
+        alembic(socket, "baseline", "check")
+        verify_revision(conn, SESSION_REVISION)
+        require(conn.execute("SELECT count(*) FROM hosted_sessions").fetchone() == (0,), "Sessions")
+        conn.execute("""
+            INSERT INTO hosted_sessions (token_hash, owner_id, csrf_token, expires_at)
+            SELECT 'fixture-session', id, 'fixture-csrf', now() FROM hosted_owners
+        """)
+        sessions = snapshot(conn, ("hosted_sessions",))
+        alembic(socket, "baseline", "upgrade", "head")
+        require(snapshot(conn, tuple(sessions)) == sessions, "Sessions changed on replay")
         require(snapshot(conn, IDENTITY) == identities, "Hosted identities changed on replay")
         require(snapshot(conn, SHARED) == catalog, "Catalog or evidence changed on repeat upgrade")
         require(snapshot(conn, tuple(accounts)) == accounts, "Accounts changed on repeat upgrade")
