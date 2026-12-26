@@ -27,7 +27,7 @@ ACCOUNT_REVISION = "24c815818fe2"
 IDENTITY_REVISION = "7db28cb4051e"
 SESSION_REVISION = "92be643fa060"
 INVENTORY_REVISION = "b728a70c1d2e"
-HOSTED_HEAD = "2fa70c682ed1"
+HOSTED_HEAD = "69c2eab49817"
 IDENTITY = ("hosted_projects", "hosted_owners")
 SHARED = (
     "parts",
@@ -162,10 +162,11 @@ def verify_runtime_acl(runtime, owners):
             (relation,) * 5,
         ).fetchone()
         writable = name in ("hosted_sessions", "hosted_traffic")
-        readable = name in (*SHARED, *IDENTITY) or writable
-        can_insert = name == "hosted_owners" or writable
+        approvals = name == "hosted_signin_approvals"
+        readable = name in (*SHARED, *IDENTITY) or writable or approvals
+        can_insert = name == "hosted_owners" or writable or approvals
         require(
-            privileges == (readable, readable, can_insert, writable, False),
+            privileges == (readable, readable, can_insert, writable or approvals, False),
             f"Unexpected runtime table or column privileges on {relation}: {privileges}",
         )
 
@@ -190,7 +191,15 @@ def verify_roles(socket, database, operator):
     tables = {name for name, kind, _ in owners if kind == "r"}
     require(
         tables
-        == {*SHARED, *PRIVATE, *IDENTITY, "hosted_sessions", "hosted_traffic", "future_table"},
+        == {
+            *SHARED,
+            *PRIVATE,
+            *IDENTITY,
+            "hosted_sessions",
+            "hosted_traffic",
+            "hosted_signin_approvals",
+            "future_table",
+        },
         "Unexpected set of application tables",
     )
     require(
@@ -293,6 +302,9 @@ def verify_roles(socket, database, operator):
             "INSERT INTO hosted_owners (suspended) VALUES (false)",
             "DELETE FROM hosted_owners",
             "DELETE FROM hosted_projects",
+            "INSERT INTO hosted_signin_approvals DEFAULT VALUES",
+            "UPDATE hosted_signin_approvals SET uid_hash = 'other'",
+            "UPDATE hosted_signin_approvals SET expires_at = now()",
             "UPDATE hosted_sessions SET expires_at = now()",
             "TRUNCATE hosted_sessions",
             "TRUNCATE hosted_traffic",

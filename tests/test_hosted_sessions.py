@@ -2,6 +2,7 @@
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from time import time
@@ -9,12 +10,25 @@ from time import time
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
-from app.db import HostedDeletion, HostedOwner, HostedProject, HostedSession, utcnow
+from app.db import (
+    HostedDeletion,
+    HostedOwner,
+    HostedProject,
+    HostedSession,
+    HostedSignInApproval,
+    utcnow,
+)
 from app.hosted import create_hosted_app
 from app.hosted_sessions import COOKIE, LOGIN_COOKIE, token_hash
 from app.hosted_traffic import LIMITS
-from scripts.hosted_session_admin import revoke_all, set_registration_paused
+from scripts.hosted_session_admin import (
+    issue_sign_in_approval,
+    revoke_all,
+    set_registration_paused,
+    withdraw_sign_in_approval,
+)
 
 PROJECT = "deck-scout-fixture"
 SESSION = "/api/account/session"
@@ -47,8 +61,13 @@ def claims(uid):
     }
 
 
-def exchange(client, token="synthetic"):
-    challenge = client.post(CSRF, headers=HEADERS)
+def approval(client, uid):
+    with Session(client.app.state.database_engine) as session, session.begin():
+        return issue_sign_in_approval(session, project_id=PROJECT, uid=uid)
+
+
+def exchange(client, token, uid=None):
+    challenge = client.post(CSRF, headers=HEADERS, json={"code": approval(client, uid or token)})
     assert challenge.status_code == 200
     assert challenge.headers["cache-control"] == "no-store"
     return client.post(
@@ -61,6 +80,7 @@ def exchange(client, token="synthetic"):
 def test_admin_verifier_integration(client, factory, monkeypatch):
     # Exercise the full rejection matrix within one synthetic minute.
     monkeypatch.setitem(LIMITS, "exchange", (20, 20))
+    monkeypatch.setitem(LIMITS, "approval", (20, 20))
     pytest.importorskip("firebase_admin")
     import jwt
     from cryptography.hazmat.primitives import serialization
@@ -108,23 +128,91 @@ def test_admin_verifier_integration(client, factory, monkeypatch):
         signed(firebase={"sign_in_provider": "google.com", "tenant": "other"}),
         "malformed",
     ):
-        result = exchange(client, token)
+        result = exchange(client, token, "owner")
         assert result.status_code == 401
         assert token not in result.text
         assert COOKIE not in client.cookies
     record["validSince"] = now + 60
-    assert exchange(client, signed()).status_code == 401
+    assert exchange(client, signed(), "owner").status_code == 401
     record.update(validSince=now - 100, disabled=True)
-    assert exchange(client, signed()).status_code == 401
+    assert exchange(client, signed(), "owner").status_code == 401
     with factory() as session:
         assert session.scalar(select(HostedOwner)) is None
         assert session.scalar(select(HostedSession)) is None
     record["disabled"] = False
     monkeypatch.setenv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099")
-    assert exchange(client, signed()).status_code == 503
+    assert exchange(client, signed(), "owner").status_code == 503
     monkeypatch.delenv("FIREBASE_AUTH_EMULATOR_HOST")
-    assert exchange(client, signed()).status_code == 200
+    assert exchange(client, signed(), "owner").status_code == 200
     assert client.get(SESSION).status_code == 200
+
+
+def test_approval_required_before_firebase(client, factory):
+    client.app.state.verify_id_token = lambda token: pytest.fail("Unexpected Firebase verification")
+    assert client.post(CSRF, headers=HEADERS).status_code == 422
+    assert client.post(CSRF, headers=HEADERS, json={"code": "x" * 43}).status_code == 403
+    assert LOGIN_COOKIE not in client.cookies
+    code = approval(client, "owner")
+    with factory.begin() as session:
+        session.execute(
+            update(HostedSignInApproval).values(expires_at=utcnow() - timedelta(seconds=1))
+        )
+    assert client.post(CSRF, headers=HEADERS, json={"code": code}).status_code == 403
+    client.cookies.set(LOGIN_COOKIE, "forged")
+    headers = {**HEADERS, "x-csrf-token": "forged"}
+    assert client.post(SESSION, headers=headers, json={"id_token": "owner"}).status_code == 403
+    client.app.state.verify_id_token = claims
+    assert exchange(client, "other", "owner").status_code == 403
+    assert COOKIE not in client.cookies
+    with factory() as session:
+        assert session.scalar(select(HostedOwner)) is None
+        assert session.scalar(select(HostedSession)) is None
+
+
+def test_concurrent_approval_requests(client):
+    code = approval(client, "owner")
+
+    def redeem():
+        return client.post(CSRF, headers=HEADERS, json={"code": code}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(redeem) for _ in range(2)]
+    assert sorted(attempt.result() for attempt in attempts) == [200, 403]
+
+
+def test_single_use_approval_and_withdrawal(client, factory):
+    code = approval(client, "owner")
+    challenge = client.post(CSRF, headers=HEADERS, json={"code": code})
+    assert challenge.status_code == 200
+    assert client.post(CSRF, headers=HEADERS, json={"code": code}).status_code == 403
+    nonce = challenge.json()["csrf_token"]
+    headers = {**HEADERS, "x-csrf-token": nonce}
+
+    def withdraw(uid):
+        with factory.begin() as session:
+            withdraw_sign_in_approval(session, project_id=PROJECT, uid=uid)
+        return claims(uid)
+
+    client.app.state.verify_id_token = withdraw
+    assert client.post(SESSION, headers=headers, json={"id_token": "owner"}).status_code == 403
+    client.app.state.verify_id_token = lambda token: pytest.fail("Replayed challenge")
+    assert client.post(SESSION, headers=headers, json={"id_token": "owner"}).status_code == 403
+    with factory() as session:
+        assert session.scalar(select(HostedOwner)) is None
+    client.app.state.verify_id_token = claims
+    devices = []
+    for _ in range(2):
+        client.cookies.clear()
+        assert exchange(client, "owner").status_code == 200
+        devices.append(client.cookies[COOKIE])
+    outstanding = approval(client, "owner")
+    withdraw("owner")
+    assert client.post(CSRF, headers=HEADERS, json={"code": outstanding}).status_code == 403
+    for token in devices:
+        client.cookies.clear()
+        client.cookies.set(COOKIE, token)
+        assert client.get(SESSION).status_code == 401
+    assert exchange(client, "owner").status_code == 403
 
 
 def test_origin_and_pre_login_csrf_before_verification(client, monkeypatch):
@@ -135,7 +223,7 @@ def test_origin_and_pre_login_csrf_before_verification(client, monkeypatch):
     for headers in ({}, {"origin": "https://other.example"}, {"origin": "null"}):
         assert client.post(CSRF, headers=headers).status_code == 403
     assert client.post(SESSION, headers=HEADERS, json={"id_token": "test"}).status_code == 403
-    challenge = client.post(CSRF, headers=HEADERS)
+    challenge = client.post(CSRF, headers=HEADERS, json={"code": approval(client, "test")})
     nonce = challenge.json()["csrf_token"]
     assert LOGIN_COOKIE in client.cookies
     assert "HttpOnly" in challenge.headers["set-cookie"]

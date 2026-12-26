@@ -6,11 +6,12 @@ import secrets
 from datetime import timedelta
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from sqlalchemy import delete, func, or_, select
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.db import HostedOwner, HostedProject, HostedSession, utcnow
+from app.db import HostedOwner, HostedProject, HostedSession, HostedSignInApproval, utcnow
 from app.hosted_firebase import verified_identity
 from app.hosted_identity import resolve_hosted_owner
 from app.hosted_traffic import admit
@@ -65,11 +66,44 @@ def require_session(request, session, settings):
     return login
 
 
+class ApprovalCode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+
+
 def register_session_routes(app: FastAPI, settings):
+    approval = HostedSignInApproval
+
+    def active_approval():
+        return (approval.project_id == settings.firebase_project, approval.expires_at > utcnow())
+
+    def denied():
+        return HTTPException(403, "Sign-in approval is invalid, expired or already used.")
+
     @app.post("/api/account/csrf")
-    def pre_login(request: Request, response: Response):
+    def pre_login(request: Request, response: Response, payload: ApprovalCode):
         check_origin(request, settings.origin)
+        admit(request, "approval")
         nonce = secrets.token_urlsafe(32)
+        with Session(request.app.state.database_engine) as session, session.begin():
+            session.execute(delete(approval).where(approval.expires_at <= utcnow()))
+            deadline = utcnow() + timedelta(minutes=5)
+            claimed = session.execute(
+                update(approval)
+                .where(
+                    *active_approval(),
+                    approval.code_hash == token_hash(payload.code),
+                    approval.challenge_hash.is_(None),
+                )
+                .values(
+                    challenge_hash=token_hash(nonce),
+                    expires_at=case(
+                        (approval.expires_at < deadline, approval.expires_at), else_=deadline
+                    ),
+                )
+            )
+            if claimed.rowcount != 1:
+                raise denied()
         response.set_cookie(LOGIN_COOKIE, nonce, max_age=300, **COOKIE_OPTIONS)
         return {"csrf_token": nonce}
 
@@ -97,11 +131,32 @@ def register_session_routes(app: FastAPI, settings):
 
     def sign_in(request, response, token):
         admit(request, "exchange")
+        # Claim once before contacting Firebase. Withdrawal can still cancel the claim.
+        claim = token_hash(secrets.token_urlsafe(32))
+        with Session(request.app.state.database_engine) as session, session.begin():
+            expected = session.scalar(
+                update(approval)
+                .where(
+                    *active_approval(),
+                    approval.challenge_hash == token_hash(request.cookies[LOGIN_COOKIE]),
+                )
+                .values(challenge_hash=claim)
+                .returning(approval.uid_hash)
+            )
+        if expected is None:
+            raise denied()
         claims = request.app.state.verify_id_token(token)
         project, uid = verified_identity(claims, settings.firebase_project)
+        if not secrets.compare_digest(expected, token_hash(uid)):
+            raise denied()
         device_token = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32)
         with Session(request.app.state.database_engine) as session, session.begin():
+            consumed = session.execute(
+                delete(approval).where(*active_approval(), approval.challenge_hash == claim)
+            )
+            if consumed.rowcount != 1:
+                raise denied()
             owner = resolve_hosted_owner(
                 session, configured_project=settings.firebase_project, project_id=project, uid=uid
             )

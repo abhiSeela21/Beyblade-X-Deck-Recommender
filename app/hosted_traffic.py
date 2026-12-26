@@ -12,6 +12,7 @@ from app.db import HostedTraffic
 
 # Per-minute ceilings (visitor, service) for one free instance.
 LIMITS = {
+    "approval": (10, 20),
     "exchange": (10, 20),
     "csv": (4, 8),
     "recommendations": (4, 5),

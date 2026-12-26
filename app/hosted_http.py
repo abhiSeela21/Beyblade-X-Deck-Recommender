@@ -8,6 +8,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 BODY_TIMEOUT = 10
 BODY_LIMITS = {
+    "/api/account/csrf": 256,
     "/api/account/session": 16_384,
     "/api/account/inventory": 4 * 1024**2,
     "/api/account/inventory/preview": 4 * 1024**2,

@@ -18,6 +18,8 @@ GRANT SELECT ON public.hosted_projects, public.hosted_owners TO deck_scout_runti
 GRANT INSERT (id, project_id, uid) ON public.hosted_owners TO deck_scout_runtime;
 GRANT UPDATE (inventory_version, inventory_rows) ON public.hosted_owners TO deck_scout_runtime;
 GRANT SELECT, INSERT, DELETE ON public.hosted_sessions TO deck_scout_runtime;
+GRANT SELECT, DELETE ON public.hosted_signin_approvals TO deck_scout_runtime;
+GRANT UPDATE (challenge_hash) ON public.hosted_signin_approvals TO deck_scout_runtime;
 GRANT EXECUTE ON FUNCTION public.delete_hosted_account(uuid, text, text) TO deck_scout_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.hosted_traffic TO deck_scout_runtime;
 

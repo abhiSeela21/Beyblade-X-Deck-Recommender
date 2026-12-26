@@ -40,6 +40,8 @@ def run():
         f"container:{pg}",
         "-v",
         f"{Path(__file__).resolve()}:/app/load.py:ro",
+        "-v",
+        f"{ROOT}/scripts/hosted_session_admin.py:/app/hosted_session_admin.py:ro",
     ]
     print("Image", docker("image", "inspect", IMAGE, "--format", "{{.Id}}"), flush=True)
     docker(
@@ -361,8 +363,14 @@ def timed(label, operation, count=1):
 
 
 def account(client, uid):
+    from hosted_session_admin import issue_sign_in_approval
+
+    from app.db import make_session_factory
+
+    with make_session_factory(DATABASE.format("postgres")).begin() as session:
+        code = issue_sign_in_approval(session, project_id=PROJECT, uid=uid)
     # Loopback HTTP carries the synthetic Secure cookies explicitly.
-    challenge = client.post(ACCOUNT + "csrf").raise_for_status()
+    challenge = client.post(ACCOUNT + "csrf", json={"code": code}).raise_for_status()
     response = client.post(
         ACCOUNT + "session",
         headers={

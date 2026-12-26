@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.db import Alias, HostedProject, PartRecord
 from app.hosted_traffic import LIMITS
+from scripts.hosted_session_admin import issue_sign_in_approval
 
 
 def test_hosted_inventory_versions_and_owner_isolation(
@@ -41,7 +42,10 @@ def test_hosted_inventory_versions_and_owner_isolation(
         origin = {"origin": hosted_environment}
 
         def sign_in(uid):
-            nonce = client.post("/api/account/csrf", headers=origin).json()["csrf_token"]
+            with factory.begin() as session:
+                code = issue_sign_in_approval(session, project_id="deck-scout-fixture", uid=uid)
+            challenge = client.post("/api/account/csrf", headers=origin, json={"code": code})
+            nonce = challenge.json()["csrf_token"]
             response = client.post(
                 "/api/account/session",
                 headers={**origin, "x-csrf-token": nonce},

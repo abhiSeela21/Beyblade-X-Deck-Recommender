@@ -144,6 +144,17 @@ class HostedProject(Base):
     registration_paused: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
+class HostedSignInApproval(Base):
+    """An operator-issued approval for one sign-in with an intended identity."""
+
+    __tablename__ = "hosted_signin_approvals"
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("hosted_projects.project_id"))
+    uid_hash: Mapped[str] = mapped_column(String(64))
+    challenge_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class HostedOwner(Base):
     __tablename__ = "hosted_owners"
     __table_args__ = (
