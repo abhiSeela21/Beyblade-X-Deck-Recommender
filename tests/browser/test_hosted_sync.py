@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 
 from app.db import HostedProject
 from app.hosted_traffic import LIMITS
+from scripts.hosted_session_admin import issue_sign_in_approval
 from tests.browser.test_hosted_guest import preview_csv
 from tests.browser.test_layout import assert_no_overflow
 
@@ -108,8 +109,12 @@ def devices(page, browser, guest_app, factory, hosted_environment, monkeypatch):
             device.locator("#" + name).click()
 
         def login(device, uid):
+            with factory.begin() as session:
+                code = issue_sign_in_approval(session, project_id="deck-scout-fixture", uid=uid)
             device.evaluate("uid => window.syntheticUid = uid", uid)
             click(device, "google-login")
+            device.locator("#approval-code").fill(code)
+            click(device, "approval-submit")
             expect(device.locator("#account-name")).to_be_visible()
             expect(device.locator("#account-controls")).not_to_have_attribute("disabled", "")
             assert device.evaluate("window.active === false && window.deleted")
@@ -268,6 +273,23 @@ def test_retry_keeps_reviewed_backup(devices, monkeypatch):
     click(page, "apply-backup")
     expect(page.locator("#backup-review")).to_be_hidden()
     expect(field).to_have_value("5")
+
+
+def test_rejected_approval_before_google(devices):
+    page, _, _, click, *_ = devices
+    sdk_requests = []
+    page.on(
+        "request", lambda req: sdk_requests.append(req.url) if "gstatic.com" in req.url else None
+    )
+    click(page, "google-login")
+    page.locator("#approval-code").fill("x" * 43)
+    click(page, "approval-submit")
+    expect(page.locator("#approval-status")).to_contain_text("invalid")
+    assert not sdk_requests
+    assert not page.context.cookies()
+    assert_no_overflow(page)
+    click(page, "approval-cancel")
+    expect(page.locator("#google-login")).to_be_enabled()
 
 
 def test_information_pages(devices):

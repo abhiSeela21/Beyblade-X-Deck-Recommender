@@ -138,6 +138,19 @@
             <p id="account-feedback" role="status"></p>
           {% if hosted %}
           </div>
+          <dialog id="sign-in-review" aria-labelledby="sign-in-title">
+            <h2 id="sign-in-title">Sign in with Google</h2>
+            <p class="section-copy">Account access is by invitation during testing. Enter the one-time code from Deck Scout. Guests can use Builder and Explorer without signing in.</p>
+            <form id="sign-in-approval">
+              <label for="approval-code">Approval code</label>
+              <input id="approval-code" type="password" autocomplete="off" required maxlength="43" pattern="[A-Za-z0-9_\-]{43}" autofocus>
+              <p id="approval-status" role="status"></p>
+              <div class="inventory-actions">
+                <button class="button secondary" type="button" id="approval-cancel">Cancel</button>
+                <button class="button secondary" type="submit" id="approval-submit">Continue with Google</button>
+              </div>
+            </form>
+          </dialog>
           <dialog id="delete-review" aria-labelledby="delete-title">
             <h2 id="delete-title">Delete your Deck Scout account?</h2>
             <p>This permanently deletes your saved inventory and account link and signs you out on every device. Signing in again can create an empty account.</p>

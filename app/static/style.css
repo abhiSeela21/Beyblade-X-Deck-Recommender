@@ -180,6 +180,8 @@ body[data-hosted] dialog::backdrop{background:#172c2a66}
 #account-data{margin-block:16px;font-size:14px}
 #account-delete,#delete-confirm{color:#8a3024;border-color:#cfa49d}
 #delete-review p{font-size:14px;line-height:1.6}
+#sign-in-approval{font-size:14px}
+#approval-code{display:block;width:100%;min-height:44px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:6px}
 .information-header{flex-wrap:wrap}
 .information-nav{display:flex;gap:18px;align-items:center;font-size:14px}
 .information-nav a{padding-block:12px}

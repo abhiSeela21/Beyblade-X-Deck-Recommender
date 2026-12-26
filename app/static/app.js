@@ -450,6 +450,8 @@ function showAccount(login) {
     $("backup-summary").textContent = "";
     $("account-row-details").open = false;
     $("account-data").open = false;
+    $("sign-in-review").close();
+    $("approval-code").value = "";
     $("delete-review").close();
     $("delete-status").textContent = "";
     $("unresolved-inventory").open = false;
@@ -673,7 +675,7 @@ function bindLocalSync() {
   $("account-conflict").addEventListener("cancel", keepSavedQuantity);
 }
 
-async function googleSignIn() {
+async function googleSignIn(challenge) {
   const config = JSON.parse($("firebase-config").textContent);
   if (!config) throw new Error("Google sign-in is unavailable.");
   const sdk = "https://www.gstatic.com/firebasejs/13.5.1";
@@ -690,7 +692,6 @@ async function googleSignIn() {
       const provider = new auth.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       const result = await auth.signInWithPopup(session, provider);
-      const challenge = await accountRequest("csrf", "POST");
       const response = await fetch("/api/account/session", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": challenge.csrf_token },
@@ -819,19 +820,48 @@ function bindHostedAccount() {
     logoutPending = false;
     login.textContent = "Sign in with Google";
   }
-  login.onclick = () => accountAction(async () => {
-    if (logoutPending) return logout();
-    let signedIn;
-    try { signedIn = await googleSignIn(); }
-    catch (error) {
-      if (error.status === 429) throw error;
-      throw new Error("Google sign-in could not be confirmed. Reload to check your session.");
-    }
-    showAccount(signedIn);
-    channel.postMessage("changed");
-    await loadAccountInventory();
-    if (savedRows().length) compareGuest();
-  });
+  const signInReview = $("sign-in-review");
+  const code = $("approval-code");
+  const submit = $("approval-submit");
+  const cancelApproval = $("approval-cancel");
+  login.onclick = () => {
+    if (logoutPending) return accountAction(logout);
+    $("approval-status").textContent = "";
+    signInReview.showModal();
+  };
+  cancelApproval.onclick = () => signInReview.close();
+  signInReview.onclose = () => { code.value = ""; };
+  signInReview.oncancel = (event) => {
+    if (accountBusy) event.preventDefault();
+  };
+  $("sign-in-approval").onsubmit = (event) => {
+    event.preventDefault();
+    accountAction(async () => {
+      submit.disabled = cancelApproval.disabled = true;
+      $("approval-status").textContent = "Checking approval…";
+      let challenge;
+      try {
+        challenge = await accountRequest("csrf", "POST", { code: code.value });
+      } catch (error) {
+        $("approval-status").textContent = error.status ? error.message : "Could not check approval. Try again.";
+        return;
+      } finally {
+        submit.disabled = cancelApproval.disabled = false;
+        code.value = "";
+      }
+      signInReview.close();
+      let signedIn;
+      try { signedIn = await googleSignIn(challenge); }
+      catch (error) {
+        if (error.status === 429) throw error;
+        throw new Error("Reload to check your session. If sign-in failed, use a new approval code.");
+      }
+      showAccount(signedIn);
+      channel.postMessage("changed");
+      await loadAccountInventory();
+      if (savedRows().length) compareGuest();
+    });
+  };
   $("account-logout").onclick = () => accountAction(logout);
   $("account-reload").onclick = () => accountAction(pendingEdit ? checkPendingEdit : restoreHostedSession);
   $("account-copy").onclick = () => accountAction(compareGuest);
