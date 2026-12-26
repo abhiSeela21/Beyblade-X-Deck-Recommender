@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
-from app.db import HostedOwner, HostedProject, HostedSession, utcnow
+from app.db import HostedDeletion, HostedOwner, HostedProject, HostedSession, utcnow
 from app.hosted import create_hosted_app
 from app.hosted_sessions import COOKIE, LOGIN_COOKIE, token_hash
 from app.hosted_traffic import LIMITS
@@ -227,6 +227,63 @@ def test_pause_only_new_registrations(client, factory):
         assert session.scalars(select(HostedOwner.uid)).all() == ["existing"]
         set_registration_paused(session, project_id=PROJECT, paused=False)
     assert exchange(client, "new").status_code == 200
+
+
+def test_account_export_and_deletion(client, factory):
+    client.app.state.verify_id_token = claims
+    export = "/api/account/export"
+    assert client.get(export).status_code == 401
+    assert client.delete("/api/account", headers=HEADERS).status_code == 401
+    devices = []
+    for uid in ("other", "owner", "owner"):
+        client.cookies.clear()
+        login = exchange(client, uid).json()
+        headers = {
+            **HEADERS,
+            "x-account-id": login["username"],
+            "x-csrf-token": login["csrf_token"],
+        }
+        devices.append((client.cookies[COOKIE], headers))
+    other, first, second = devices
+    assert client.get(export, headers=other[1]).status_code == 409
+    inventory = {
+        "version": 0,
+        "rows": [{"kind": "bit", "name": "Unknown", "part_id": None, "quantity": 4}],
+    }
+    saved = client.put("/api/account/inventory", headers=headers, json=inventory).json()
+    response = client.get(export, headers=headers)
+    assert response.headers["cache-control"] == "no-store"
+    data = response.json()
+    assert data["account_id"] == headers["x-account-id"]
+    assert data["firebase_uid"] == "owner"
+    assert data["inventory"] == {"version": 1, "rows": saved["rows"]}
+    assert len(data["session_expirations"]) == 2
+    for token, device_headers in devices:
+        assert token not in response.text
+        assert device_headers["x-csrf-token"] not in response.text
+    for key, status in (("x-account-id", 409), ("origin", 403), ("x-csrf-token", 403)):
+        assert client.delete("/api/account", headers={**headers, key: "bad"}).status_code == status
+    response = client.delete("/api/account", headers=headers)
+    assert response.status_code == 204
+    assert COOKIE not in client.cookies
+    for token, device_headers in (first, second):
+        client.cookies.clear()
+        client.cookies.set(COOKIE, token)
+        assert client.get(SESSION).status_code == 401
+        assert client.get(export, headers=device_headers).status_code == 401
+        assert client.delete("/api/account", headers=device_headers).status_code == 401
+    client.cookies.clear()
+    client.cookies.set(COOKIE, other[0])
+    assert client.get(export, headers=other[1]).json()["firebase_uid"] == "other"
+    with factory() as session:
+        assert session.scalars(select(HostedOwner.uid)).all() == ["other"]
+        assert len(session.scalars(select(HostedSession)).all()) == 1
+        assert [str(id_) for id_ in session.scalars(select(HostedDeletion.owner_id))] == [
+            data["account_id"]
+        ]
+    client.cookies.clear()
+    assert exchange(client, "owner").json()["username"] != data["account_id"]
+    assert client.get(SESSION).status_code == 200
 
 
 def test_suspension_membership_and_operator_revoke_all(client, factory, monkeypatch):

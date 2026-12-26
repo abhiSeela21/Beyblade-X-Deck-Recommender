@@ -2,6 +2,7 @@ import json
 import os
 import uuid
 from copy import deepcopy
+from importlib import import_module
 
 import pytest
 from sqlalchemy import create_engine, event, text
@@ -79,6 +80,10 @@ def factory(request):
             connection.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(engine)
+    if schema:
+        migration = import_module("migrations.versions.2fa70c682ed1_hosted_deletion")
+        with engine.begin() as conn:
+            conn.exec_driver_sql(migration.deletion_function(schema))
     yield sessionmaker(engine, expire_on_commit=False)
     engine.dispose()
     if schema:

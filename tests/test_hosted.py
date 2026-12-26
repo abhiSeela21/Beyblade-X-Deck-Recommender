@@ -134,6 +134,8 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         "/api/account/csrf": {"POST"},
         "/api/account/session": {"GET", "POST"},
         "/api/account/logout": {"POST"},
+        "/api/account": {"DELETE"},
+        "/api/account/export": {"GET"},
         "/api/account/inventory": {"GET", "PUT"},
         "/api/account/inventory/export": {"GET"},
         "/api/account/inventory/preview": {"POST"},

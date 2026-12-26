@@ -27,7 +27,7 @@ ACCOUNT_REVISION = "24c815818fe2"
 IDENTITY_REVISION = "7db28cb4051e"
 SESSION_REVISION = "92be643fa060"
 INVENTORY_REVISION = "b728a70c1d2e"
-HOSTED_HEAD = "53c763014eaa"
+HOSTED_HEAD = "2fa70c682ed1"
 IDENTITY = ("hosted_projects", "hosted_owners")
 SHARED = (
     "parts",
@@ -38,7 +38,14 @@ SHARED = (
     "combo_components",
     "observations",
 )
-PRIVATE = ("import_runs", "recommendations", "local_accounts", "local_sessions", "alembic_version")
+PRIVATE = (
+    "import_runs",
+    "recommendations",
+    "local_accounts",
+    "local_sessions",
+    "alembic_version",
+    "hosted_deletions",
+)
 CATALOG_FIXTURE = """
 INSERT INTO parts (kind, name, normalized_name, configuration, duplicate_group, metadata_json)
 VALUES ('blade', 'Fixture Blade', 'fixture blade', 'integrated', '', '{}'),
@@ -244,6 +251,32 @@ def verify_roles(socket, database, operator):
             denied(runtime, f"UPDATE public.{table} SET id = id")
             denied(runtime, f"DELETE FROM public.{table}")
             denied(runtime, f"TRUNCATE public.{table} CASCADE")
+        runtime.execute(
+            "INSERT INTO hosted_sessions VALUES "
+            "('delete-device', %s, 'fixture', now() + interval '1 day')",
+            (owner,),
+        )
+        remove = "SELECT delete_hosted_account(%s, %s, 'fixture-project')"
+        require(runtime.execute(remove, (owner, "wrong")).fetchone() == (False,), "Wrong device")
+        require(
+            runtime.execute(remove, (owner, "delete-device")).fetchone() == (True,),
+            "Deletion failed",
+        )
+        require(
+            runtime.execute(remove, (owner, "delete-device")).fetchone() == (False,),
+            "Repeated deletion",
+        )
+        require(
+            operator.execute("SELECT owner_id FROM hosted_deletions").fetchall() == [(owner,)],
+            "Restore marker missing",
+        )
+        require(
+            runtime.execute(
+                "SELECT count(*) FROM hosted_sessions WHERE owner_id = %s", (owner,)
+            ).fetchone()
+            == (0,),
+            "Device survived deletion",
+        )
         for table in (*PRIVATE, "future_table"):
             denied(runtime, f"SELECT * FROM public.{table}")
             denied(runtime, f"INSERT INTO public.{table} DEFAULT VALUES")

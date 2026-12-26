@@ -6,7 +6,7 @@ import secrets
 from datetime import timedelta
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -139,4 +139,21 @@ def register_session_routes(app: FastAPI, settings):
     def logout(request: Request, response: Response):
         with Session(request.app.state.database_engine) as session, session.begin():
             session.delete(require_session(request, session, settings))
+        response.delete_cookie(COOKIE, **COOKIE_OPTIONS)
+
+    @app.delete("/api/account", status_code=204)
+    def delete_account(request: Request, response: Response):
+        with Session(request.app.state.database_engine) as session, session.begin():
+            login = require_session(request, session, settings)
+            if request.headers.getlist("x-account-id") != [str(login.owner_id)]:
+                raise HTTPException(409, "The signed-in account changed. Reload before continuing.")
+            removed = session.scalar(
+                select(
+                    func.delete_hosted_account(
+                        login.owner_id, login.token_hash, settings.firebase_project
+                    )
+                )
+            )
+            if not removed:
+                raise HTTPException(401, "Sign in required.")
         response.delete_cookie(COOKIE, **COOKIE_OPTIONS)
