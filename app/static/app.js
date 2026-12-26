@@ -392,7 +392,7 @@ let pendingEdit = null;
 
 function syncStatus(message) {
   if (hosted) {
-    for (const id of ["account-copy", "account-export", "account-import"]) {
+    for (const id of ["account-copy", "account-export", "account-import", "account-data-export", "account-delete"]) {
       $(id).disabled = !accountInventory || Boolean(pendingEdit);
     }
   }
@@ -406,7 +406,7 @@ async function accountRequest(path, method = "GET", body) {
   if (accountSession) headers["X-CSRF-Token"] = accountSession.csrf_token;
   if (hosted && accountSession) headers["X-Account-ID"] = accountSession.username;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const result = await fetch(`/api/account/${path}`, {
+  const result = await fetch(path ? `/api/account/${path}` : "/api/account", {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (result.status === 204) return null;
@@ -449,6 +449,9 @@ function showAccount(login) {
     $("backup-unresolved-list").replaceChildren();
     $("backup-summary").textContent = "";
     $("account-row-details").open = false;
+    $("account-data").open = false;
+    $("delete-review").close();
+    $("delete-status").textContent = "";
     $("unresolved-inventory").open = false;
     $("inventory-feedback").textContent = "";
     $("account-feedback").textContent = "";
@@ -835,6 +838,40 @@ function bindHostedAccount() {
   $("account-export").onclick = () => accountAction(async () => {
     const backup = await accountRequest("inventory/export");
     downloadBackup(backup, "deck-scout-account-inventory.json");
+  });
+  $("account-data-export").onclick = () => accountAction(async () => {
+    const data = await accountRequest("export");
+    downloadBackup(data, "deck-scout-account-data.json");
+  });
+  const review = $("delete-review");
+  const confirm = $("delete-confirm");
+  const cancel = $("delete-cancel");
+  $("account-delete").onclick = () => {
+    $("delete-status").textContent = "";
+    review.showModal();
+  };
+  cancel.onclick = () => review.close();
+  review.oncancel = (event) => {
+    if (accountBusy) event.preventDefault();
+  };
+  confirm.onclick = () => accountAction(async () => {
+    cancel.disabled = confirm.disabled = true;
+    $("delete-status").textContent = "Deleting account…";
+    try {
+      await accountRequest("", "DELETE");
+      showAccount(null);
+      channel.postMessage("changed");
+      $("account-feedback").textContent = "Account deleted. All devices signed out.";
+    } catch (error) {
+      if (error.status === 401) {
+        channel.postMessage("changed");
+        throw new Error("Session ended. Contact Support to confirm deletion.");
+      }
+      $("delete-status").textContent = error.status
+        ? error.message : "Deletion unconfirmed. Reload to check your session or contact Support.";
+    } finally {
+      cancel.disabled = confirm.disabled = false;
+    }
   });
   $("account-import").onclick = () => $("account-file").click();
   $("account-file").onchange = (event) => {

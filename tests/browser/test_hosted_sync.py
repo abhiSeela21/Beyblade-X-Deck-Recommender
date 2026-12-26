@@ -92,7 +92,7 @@ def devices(page, browser, guest_app, factory, hosted_environment, monkeypatch):
                 headers=request.all_headers(),
                 content=request.post_data_buffer,
             )
-            if path.startswith("/api/account/inventory"):
+            if path.startswith("/api/account/inventory") or path == "/api/account":
                 calls.append(request.method)
                 if drop and request.method == drop[0]:
                     assert response.status_code == 200
@@ -268,6 +268,44 @@ def test_retry_keeps_reviewed_backup(devices, monkeypatch):
     click(page, "apply-backup")
     expect(page.locator("#backup-review")).to_be_hidden()
     expect(field).to_have_value("5")
+
+
+def test_account_data_and_deletion(devices):
+    page, second, login, click, calls, _ = devices
+    preview_csv(page, "Item,Type,Qty\nTest blade 1,Blade,2")
+    click(page, "apply-backup")
+    guest = page.evaluate("JSON.stringify(localStorage)")
+    login(page, "delete-owner")
+    click(page, "compare-replace")
+    click(page, "compare-save")
+    expect(page.locator("#account-summary")).to_contain_text("2 copies")
+    login(second, "delete-owner")
+    page.locator("#account-data summary").click()
+    with page.expect_download() as download:
+        click(page, "account-data-export")
+    data = json.loads(download.value.path().read_text())
+    assert data["firebase_uid"] == "delete-owner"
+    assert data["inventory"]["rows"][0]["quantity"] == 2
+    assert len(data["session_expirations"]) == 2
+    click(page, "account-delete")
+    expect(page.locator("#delete-review")).to_be_visible()
+    assert_no_overflow(page)
+    click(page, "delete-cancel")
+    assert "DELETE" not in calls
+    click(page, "account-delete")
+    click(page, "delete-confirm")
+    expect(page.locator("#account-feedback")).to_contain_text("Account deleted")
+    expect(page.locator("#account-name")).to_be_empty()
+    assert calls.count("DELETE") == 1
+    assert page.evaluate("JSON.stringify(localStorage)") == guest
+    expect(page.get_by_label("Test blade 1 quantity")).to_have_value("2")
+    click(second, "account-reload")
+    expect(second.locator("#google-login")).to_be_visible()
+    expect(second.locator("#account-rows")).to_be_empty()
+    expect(second.get_by_label("Test blade 1 quantity")).to_have_value("0")
+    page.reload()
+    expect(page.locator("#google-login")).to_be_visible()
+    expect(page.get_by_label("Test blade 1 quantity")).to_have_value("2")
 
 
 def test_account_backup_round_trip(devices):

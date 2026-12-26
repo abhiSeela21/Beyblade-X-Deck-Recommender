@@ -110,7 +110,7 @@
                 <div class="inventory-actions">
                   <button class="button secondary" id="account-copy" type="button"{% if request.state.lan_sync %} hidden{% endif %}>Review guest copy</button>
                   {% if hosted %}
-                  <button class="button secondary" id="account-export" type="button">Export account</button>
+                  <button class="button secondary" id="account-export" type="button">Export inventory</button>
                   <button class="button secondary" id="account-import" type="button">Import to account</button>
                   <input type="file" id="account-file" accept=".json,application/json" hidden>
                   {% endif %}
@@ -122,12 +122,32 @@
                   <summary>View inventory rows</summary>
                   <ul id="account-rows"></ul>
                 </details>
+                {% if hosted %}
+                <details id="account-data">
+                  <summary>Account data and deletion</summary>
+                  <p class="small-note">Download your identity, inventory and device expiry dates as private JSON. Use Export inventory for a backup you can import.</p>
+                  <div class="inventory-actions">
+                    <button class="button secondary" id="account-data-export" type="button">Download account data</button>
+                    <button class="button secondary" id="account-delete" type="button">Delete account</button>
+                  </div>
+                </details>
+                {% endif %}
                 {% if not hosted %}<button class="button secondary" id="account-save" type="button" disabled>Save inventory to account</button>{% endif %}
               </div>
             </fieldset>
             <p id="account-feedback" role="status"></p>
           {% if hosted %}
           </div>
+          <dialog id="delete-review" aria-labelledby="delete-title">
+            <h2 id="delete-title">Delete your Deck Scout account?</h2>
+            <p>This permanently deletes your saved inventory and account link and signs you out on every device. Signing in again can create an empty account.</p>
+            <p>Your guest copy, downloads, Google account and Firebase sign-in profile stay separate. Encrypted backups may retain data for up to seven days.</p>
+            <p id="delete-status" role="status"></p>
+            <div class="inventory-actions">
+              <button class="button secondary" id="delete-cancel" type="button" autofocus>Cancel</button>
+              <button class="button secondary" id="delete-confirm" type="button">Permanently delete account</button>
+            </div>
+          </dialog>
           <dialog id="account-compare" aria-labelledby="compare-title">
             <h2 id="compare-title">Guest and account inventory</h2>
             <p>Only differences are shown. Your guest copy stays on this device.</p>
