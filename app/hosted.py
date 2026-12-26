@@ -88,6 +88,7 @@ class HostedSettings:
     database_url: str = field(repr=False)
     firebase_project: str
     firebase_credentials: Path = field(repr=False)
+    support_email: str
 
     @classmethod
     def from_environment(cls):
@@ -116,7 +117,12 @@ class HostedSettings:
             )
         ):
             raise ValueError("Firebase service account credentials must match FIREBASE_PROJECT_ID.")
-        return cls(origin, database_url, project, credentials)
+        email = required("DECK_SCOUT_SUPPORT_EMAIL")
+        if len(email) > 254 or not re.fullmatch(
+            rf"[a-zA-Z0-9_+-]+(?:\.[a-zA-Z0-9_+-]+)*@{HOSTNAME}", email
+        ):
+            raise ValueError("DECK_SCOUT_SUPPORT_EMAIL must be a public email address.")
+        return cls(origin, database_url, project, credentials, email)
 
 
 def create_hosted_app() -> FastAPI:
@@ -181,6 +187,16 @@ def create_hosted_app() -> FastAPI:
                 "rules": asdict(ASSEMBLY_RULESET),
                 "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
             },
+        )
+
+    @app.get("/privacy")
+    @app.get("/support")
+    @app.get("/sources")
+    def information(request: Request):
+        return templates.TemplateResponse(
+            request=request,
+            name="information.html",
+            context={"page": request.url.path, "support_email": settings.support_email},
         )
 
     @app.api_route("/static/app.js", methods=["GET", "HEAD"], include_in_schema=False)

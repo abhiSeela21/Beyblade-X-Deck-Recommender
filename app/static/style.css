@@ -180,6 +180,15 @@ body[data-hosted] dialog::backdrop{background:#172c2a66}
 #account-data{margin-block:16px;font-size:14px}
 #account-delete,#delete-confirm{color:#8a3024;border-color:#cfa49d}
 #delete-review p{font-size:14px;line-height:1.6}
+.information-header{flex-wrap:wrap}
+.information-nav{display:flex;gap:18px;align-items:center;font-size:14px}
+.information-nav a{padding-block:12px}
+.information-nav a[aria-current]{color:var(--green);font-weight:600}
+.information{max-width:780px;padding-block:48px;overflow-wrap:anywhere}
+.information h2{margin-top:32px}
+.information p{font-size:16px;line-height:1.7;color:var(--muted)}
+.information p a{color:var(--green)}
+.information .button{margin-top:18px;text-decoration:none}
 body[data-hosted] #backup-review details{margin-block:12px}
 #account-controls{min-inline-size:0;border:1px solid var(--line);border-radius:7px}
 #account-login{display:grid;gap:8px}

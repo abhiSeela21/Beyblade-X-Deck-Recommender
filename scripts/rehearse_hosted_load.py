@@ -293,6 +293,7 @@ def serve():
         FIREBASE_PROJECT_ID=PROJECT,
         FIREBASE_ADMIN_CREDENTIALS_FILE=str(fixture),
         DECK_SCOUT_PUBLIC_ORIGIN=ORIGIN,
+        DECK_SCOUT_SUPPORT_EMAIL="support@example.test",
         DECK_SCOUT_TRUSTED_PROXIES="127.0.0.1/32",
     )
 

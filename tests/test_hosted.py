@@ -117,6 +117,9 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         routes.setdefault(route.path, set()).update(route.methods)
     assert routes == {
         "/": {"GET"},
+        "/privacy": {"GET"},
+        "/sources": {"GET"},
+        "/support": {"GET"},
         "/health": {"GET", "HEAD"},
         "/static/style.css": {"GET", "HEAD"},
         "/static/mark.svg": {"GET", "HEAD"},
@@ -147,6 +150,14 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         assert home.status_code == 200
         assert "Build from" in home.text
         assert "fixture" not in home.text
+        for page in ("privacy", "support", "sources"):
+            assert f'href="/{page}"' in home.text
+            result = client.get(f"/{page}")
+            assert result.status_code == 200
+            assert result.headers["cache-control"] == "no-store"
+            assert f"<h1>{page.title()}</h1>" in result.text
+            assert "fixture@example.test" not in result.text
+        assert 'href="mailto:support@example.test"' in client.get("/support").text
         monkeypatch.setenv("FIREBASE_WEB_API_KEY", "public-web-key")
         monkeypatch.setenv("FIREBASE_WEB_APP_ID", "public-web-app")
         configured = client.get("/").text
@@ -210,6 +221,8 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
     ("name", "value", "message"),
     [
         ("DECK_SCOUT_PUBLIC_ORIGIN", None, "DECK_SCOUT_PUBLIC_ORIGIN"),
+        ("DECK_SCOUT_SUPPORT_EMAIL", None, "DECK_SCOUT_SUPPORT_EMAIL"),
+        ("DECK_SCOUT_SUPPORT_EMAIL", "user@example.test?cc=bad", "DECK_SCOUT_SUPPORT_EMAIL"),
         ("DECK_SCOUT_PUBLIC_ORIGIN", "http://deck-scout.example", "DECK_SCOUT_PUBLIC_ORIGIN"),
         ("DECK_SCOUT_PUBLIC_ORIGIN", ORIGIN + "/x", "DECK_SCOUT_PUBLIC_ORIGIN"),
         ("DECK_SCOUT_TRUSTED_PROXIES", "0.0.0.0/0", "DECK_SCOUT_TRUSTED_PROXIES"),

@@ -270,6 +270,17 @@ def test_retry_keeps_reviewed_backup(devices, monkeypatch):
     expect(field).to_have_value("5")
 
 
+def test_information_pages(devices):
+    page, second, *_ = devices
+    for device in (page, second):
+        for title in ("Privacy", "Support", "Sources"):
+            device.get_by_role("link", name=title, exact=True).first.click()
+            expect(device.get_by_role("heading", name=title, exact=True)).to_be_visible()
+            assert_no_overflow(device)
+        device.get_by_role("link", name="Return to Deck Scout").click()
+        expect(device.locator("#google-login")).to_be_enabled()
+
+
 def test_account_data_and_deletion(devices):
     page, second, login, click, calls, _ = devices
     preview_csv(page, "Item,Type,Qty\nTest blade 1,Blade,2")

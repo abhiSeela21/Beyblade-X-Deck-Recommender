@@ -35,6 +35,7 @@ def hosted_environment(monkeypatch, tmp_path):
     )
     for name, value in {
         "DECK_SCOUT_PUBLIC_ORIGIN": ORIGIN,
+        "DECK_SCOUT_SUPPORT_EMAIL": "support@example.test",
         "DATABASE_URL": DATABASE,
         "FIREBASE_PROJECT_ID": "deck-scout-fixture",
         "FIREBASE_ADMIN_CREDENTIALS_FILE": str(credentials),

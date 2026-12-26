@@ -377,7 +377,11 @@
 
     <section id="method" class="method-section"><div><h2>Evidence, without the guesswork.</h2></div><div class="method-grid"><article><h3>Coverage comes first</h3><p>Prefer lineups with more combos reported in eligible 3on3 events, then compare their total distinct-event support.</p></article><article><h3>Unreported is still an option</h3><p>Build compatible combos even without a matching report. Zero evidence is shown plainly; popularity notes never become a score.</p></article><article><h3>Support isn’t a win rate</h3><p>Reports do not establish matchup strength, lineup balance, or guaranteed performance. Equal scores use a stable ordering.</p></article></div></section>
   </main>
-  <footer><span>DECK SCOUT <span class="footer-x">/</span> An independent Beyblade X project</span><span>No affiliation with WBO, Takara Tomy, or Hasbro.</span></footer>
+  <footer>
+    <span>DECK SCOUT <span class="footer-x">/</span> An independent Beyblade X project</span>
+    {% if hosted %}{% include "information-nav.html" %}{% endif %}
+    <span>No affiliation with WBO, Takara Tomy, or Hasbro.</span>
+  </footer>
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p class="noscript">Enable JavaScript to enter inventory and generate lineups.</p></noscript>
 </body>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page[1:] | title }} · Deck Scout</title>
+  <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar information-header">
+    <a class="brand" href="/"><img src="/static/mark.svg" alt="" width="34" height="34">DECK SCOUT</a>
+    {% include "information-nav.html" %}
+  </header>
+  <main class="information">
+    <h1>{{ page[1:] | title }}</h1>
+    {% if page == "/privacy" %}
+    <h2>Using Deck Scout as a guest</h2>
+    <p>Explorer and Builder work without an account. Your browser stores your guest inventory until you clear it. When you preview a CSV or build a deck, the server processes the submitted file or quantities for that request. Use Clear inventory to remove the guest copy on this device.</p>
+    <h2>Signing in with Google</h2>
+    <p>Google and Firebase Authentication handle sign-in. Deck Scout uses your Firebase project and user ID to link your account across devices. We store that link, an account ID, access settings and your saved inventory, including unresolved rows and edit versions. Google handles your password.</p>
+    <p>A secure device cookie keeps you signed in for up to seven days. A separate sign-in cookie expires after five minutes. We store a hash of the device token, a request security token and an expiration time. Sign out to end the current session.</p>
+    <h2>Traffic and hosting</h2>
+    <p>Render hosts the app and Neon hosts the database. To limit requests, we count activity by category and minute using a hash of the network address and minute. Old counters are cleared when that category next receives traffic in a new minute. Hosting and authentication providers may keep their own service logs.</p>
+    <h2>Your data and deletion</h2>
+    <p>In Builder, open Account data and deletion. Download account data includes your account identifiers, access settings, inventory and device expiry dates. Export inventory creates a separate file you can import later. Keep both downloads private.</p>
+    <p>Deleting your Deck Scout account immediately removes the live inventory and identity link and ends all device sessions. Your guest copy and downloads stay on your device. A later sign-in can create a new account.</p>
+    <p>Encrypted recovery copies may retain deleted data for up to seven days. We keep the former account ID and deletion time to prevent recovery of a deleted account. Neon Free has up to six hours of restore history.</p>
+    <p>Your Google account and Firebase sign-in profile remain separate. For help removing the Firebase profile, contact Support. Firebase says removal from its live and backup systems can take up to 180 days after the operator requests deletion. <a href="https://firebase.google.com/support/privacy">Firebase privacy details</a></p>
+    <h2>Privacy requests</h2>
+    <p>Contact <a href="/support">Support</a> about access, corrections or deletion. Parents and guardians can also ask about a child’s data or withdraw permission.</p>
+    {% elif page == "/support" %}
+    <p>Email <a href="mailto:{{ support_email }}">{{ support_email }}</a> for account help, privacy requests, corrections or abuse reports.</p>
+    <h2>Account recovery</h2>
+    <p>Use <a href="https://support.google.com/accounts/answer/7682439?hl=en">Google Account recovery</a> to regain access to the Google account you used with Deck Scout. Then sign in with that account and select Reload saved inventory. If you have an inventory backup, review it before replacing your saved copy.</p>
+    <p>For a lost device or suspected unauthorized access, contact us to request a sign-out on all devices. Include the short account ID from Builder if available. We verify ownership before acting. Keep passwords, sign-in codes, tokens and backup files private.</p>
+    <h2>Corrections and abuse</h2>
+    <p>For a correction, include the event link, date, stage and build, plus the source for the correction. For abuse, describe what happened and when, with the affected page link. Leave out personal details about other players.</p>
+    <h2>Privacy and family requests</h2>
+    <p>For access, deletion, a Firebase profile request or a child’s privacy concern, describe the request and a way to reach you. We’ll explain the verification steps before asking for any additional information.</p>
+    {% else %}
+    <p>Deck Scout is an independent project. It uses published tournament reports from the <a href="https://community.worldbeyblade.org/t/new-org-tools-waitlists-multi-schedule-judge-recruit-more/21771">World Beyblade Organization</a> and <a href="https://bblovea.netlify.app/record/">Ai no Athlete Cup</a>.</p>
+    <h2>What the reports show</h2>
+    <p>Explorer links to the original event and stage evidence when available. A reported build shows what a finisher used. Counts measure reported appearances and distinct events. They cannot tell you how often a build won a battle.</p>
+    <h2>Coverage gaps</h2>
+    <p>Reports vary by organizer and stage. Missing reports, uncertain dates, ambiguous builds and incomplete stage information can leave gaps. The eligible view uses confirmed 3on3 evidence. The broader view includes additional imported reports.</p>
+    <p>Events from December 18–31, 2026 are reserved for independent evaluation. Later events may also be held out while that evaluation window is completed. Check the Builder for the latest eligible event date.</p>
+    <h2>Corrections</h2>
+    <p>Send the original report and supporting evidence to <a href="/support">Support</a>. We review corrections against the source before changing the dataset.</p>
+    {% endif %}
+    <a class="button secondary" href="/">Return to Deck Scout</a>
+  </main>
+</body>
+</html>
