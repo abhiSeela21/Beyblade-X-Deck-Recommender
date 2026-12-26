@@ -10,10 +10,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
-from app.db import HostedOwner, HostedProject, HostedSession, utcnow
+from app.db import HostedDeletion, HostedOwner, HostedProject, HostedSession, utcnow
 from app.hosted import create_hosted_app
 from app.hosted_sessions import COOKIE, LOGIN_COOKIE, token_hash
-from scripts.hosted_session_admin import revoke_all
+from app.hosted_traffic import LIMITS
+from scripts.hosted_session_admin import revoke_all, set_registration_paused
 
 PROJECT = "deck-scout-fixture"
 SESSION = "/api/account/session"
@@ -58,6 +59,8 @@ def exchange(client, token="synthetic"):
 
 
 def test_admin_verifier_integration(client, factory, monkeypatch):
+    # Exercise the full rejection matrix within one synthetic minute.
+    monkeypatch.setitem(LIMITS, "exchange", (20, 20))
     pytest.importorskip("firebase_admin")
     import jwt
     from cryptography.hazmat.primitives import serialization
@@ -151,7 +154,7 @@ def test_origin_and_pre_login_csrf_before_verification(client, monkeypatch):
     assert (
         client.post(SESSION, headers=good, json={"id_token": "test", "uid": "x"}).status_code == 422
     )
-    assert client.post(SESSION, headers=good, json={"id_token": "x" * 17_000}).status_code == 422
+    assert client.post(SESSION, headers=good, json={"id_token": "x" * 17_000}).status_code == 413
     client.cookies.clear()
     assert client.post(SESSION, headers=good, json={"id_token": "test"}).status_code == 403
 
@@ -195,6 +198,92 @@ def test_cookie_rotation_logout_and_expiry(client, factory, monkeypatch):
     with factory.begin() as session:
         session.execute(update(HostedSession).values(expires_at=utcnow() - timedelta(seconds=1)))
     assert client.get(SESSION).status_code == 401
+
+
+def test_exchange_limit_before_firebase(client, monkeypatch):
+    monkeypatch.setitem(LIMITS, "exchange", (1, 2))
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    client.app.state.verify_id_token = claims
+    assert exchange(client, "existing").status_code == 200
+    client.app.state.verify_id_token = lambda uid: pytest.fail("Firebase called after limit")
+    response = exchange(client, "new")
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "55"
+    assert response.headers["cache-control"] == "no-store"
+    assert client.get(SESSION).status_code == 200
+
+
+def test_pause_only_new_registrations(client, factory):
+    client.app.state.verify_id_token = claims
+    assert exchange(client, "existing").status_code == 200
+    with factory.begin() as session:
+        with pytest.raises(ValueError):
+            set_registration_paused(session, project_id="missing-project", paused=True)
+        set_registration_paused(session, project_id=PROJECT, paused=True)
+    assert client.get(SESSION).status_code == 200
+    assert exchange(client, "new").status_code == 403
+    assert exchange(client, "existing").status_code == 200
+    with factory.begin() as session:
+        assert session.scalars(select(HostedOwner.uid)).all() == ["existing"]
+        set_registration_paused(session, project_id=PROJECT, paused=False)
+    assert exchange(client, "new").status_code == 200
+
+
+def test_account_export_and_deletion(client, factory):
+    client.app.state.verify_id_token = claims
+    export = "/api/account/export"
+    assert client.get(export).status_code == 401
+    assert client.delete("/api/account", headers=HEADERS).status_code == 401
+    devices = []
+    for uid in ("other", "owner", "owner"):
+        client.cookies.clear()
+        login = exchange(client, uid).json()
+        headers = {
+            **HEADERS,
+            "x-account-id": login["username"],
+            "x-csrf-token": login["csrf_token"],
+        }
+        devices.append((client.cookies[COOKIE], headers))
+    other, first, second = devices
+    assert client.get(export, headers=other[1]).status_code == 409
+    inventory = {
+        "version": 0,
+        "rows": [{"kind": "bit", "name": "Unknown", "part_id": None, "quantity": 4}],
+    }
+    saved = client.put("/api/account/inventory", headers=headers, json=inventory).json()
+    response = client.get(export, headers=headers)
+    assert response.headers["cache-control"] == "no-store"
+    data = response.json()
+    assert data["account_id"] == headers["x-account-id"]
+    assert data["firebase_uid"] == "owner"
+    assert data["inventory"] == {"version": 1, "rows": saved["rows"]}
+    assert len(data["session_expirations"]) == 2
+    for token, device_headers in devices:
+        assert token not in response.text
+        assert device_headers["x-csrf-token"] not in response.text
+    for key, status in (("x-account-id", 409), ("origin", 403), ("x-csrf-token", 403)):
+        assert client.delete("/api/account", headers={**headers, key: "bad"}).status_code == status
+    response = client.delete("/api/account", headers=headers)
+    assert response.status_code == 204
+    assert COOKIE not in client.cookies
+    for token, device_headers in (first, second):
+        client.cookies.clear()
+        client.cookies.set(COOKIE, token)
+        assert client.get(SESSION).status_code == 401
+        assert client.get(export, headers=device_headers).status_code == 401
+        assert client.delete("/api/account", headers=device_headers).status_code == 401
+    client.cookies.clear()
+    client.cookies.set(COOKIE, other[0])
+    assert client.get(export, headers=other[1]).json()["firebase_uid"] == "other"
+    with factory() as session:
+        assert session.scalars(select(HostedOwner.uid)).all() == ["other"]
+        assert len(session.scalars(select(HostedSession)).all()) == 1
+        assert [str(id_) for id_ in session.scalars(select(HostedDeletion.owner_id))] == [
+            data["account_id"]
+        ]
+    client.cookies.clear()
+    assert exchange(client, "owner").json()["username"] != data["account_id"]
+    assert client.get(SESSION).status_code == 200
 
 
 def test_suspension_membership_and_operator_revoke_all(client, factory, monkeypatch):

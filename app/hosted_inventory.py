@@ -10,9 +10,10 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.accounts import InventoryUpdate, QuantityUpdate, version_rows
-from app.db import Alias, HostedOwner, PartRecord
+from app.db import Alias, HostedOwner, HostedSession, PartRecord, utcnow
 from app.domain.models import normalize
-from app.hosted_sessions import require_session
+from app.hosted_sessions import COOKIE, require_session
+from app.hosted_traffic import admit
 
 
 class BackupRow(BaseModel):
@@ -74,10 +75,17 @@ def snapshot(owner):
 def register_inventory_routes(app, settings):
     def owner_for(request, session):
         login = require_session(request, session, settings)
-        owner = session.get(HostedOwner, login.owner_id)
-        if request.headers.get("x-account-id") != str(owner.id):
+        if request.headers.getlist("x-account-id") != [str(login.owner_id)]:
             raise HTTPException(409, "The signed-in account changed. Reload before continuing.")
+        owner = session.get(HostedOwner, login.owner_id)
+        if owner is None:
+            raise HTTPException(401, "Sign in required.")
         return owner
+
+    def limit_account_request(request, category):
+        if not request.cookies.get(COOKIE):
+            raise HTTPException(401, "Sign in required.")
+        admit(request, category)
 
     def store(session, owner, rows, version):
         if len(rows) > 10_000:
@@ -101,8 +109,31 @@ def register_inventory_routes(app, settings):
         with Session(request.app.state.database_engine) as session:
             return snapshot(owner_for(request, session))
 
+    @app.get("/api/account/export")
+    def export_account(request: Request):
+        limit_account_request(request, "backup")
+        with Session(request.app.state.database_engine) as session:
+            owner = owner_for(request, session)
+            expirations = session.scalars(
+                select(HostedSession.expires_at)
+                .where(HostedSession.owner_id == owner.id, HostedSession.expires_at > utcnow())
+                .order_by(HostedSession.expires_at)
+            ).all()
+            return {
+                "format": "deck-scout-account-data",
+                "version": 1,
+                "account_id": str(owner.id),
+                "firebase_project": owner.project_id,
+                "firebase_uid": owner.uid,
+                "accepted": owner.accepted,
+                "suspended": owner.suspended,
+                "inventory": {"version": owner.inventory_version, "rows": owner.inventory_rows},
+                "session_expirations": expirations,
+            }
+
     @app.get("/api/account/inventory/export")
     def export(request: Request):
+        limit_account_request(request, "backup")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             return {
@@ -122,6 +153,7 @@ def register_inventory_routes(app, settings):
 
     @app.post("/api/account/inventory/preview")
     def preview(payload: AccountBackup, request: Request):
+        limit_account_request(request, "backup")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             return {
@@ -131,6 +163,7 @@ def register_inventory_routes(app, settings):
 
     @app.put("/api/account/inventory")
     def replace(payload: InventoryUpdate, request: Request):
+        limit_account_request(request, "edits")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             if payload.version != owner.inventory_version:
@@ -168,6 +201,7 @@ def register_inventory_routes(app, settings):
 
     @app.patch("/api/account/inventory/{part_id}")
     def quantity(part_id: int, payload: QuantityUpdate, request: Request):
+        limit_account_request(request, "edits")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             part = session.get(PartRecord, part_id) if 0 < part_id < 2**31 else None

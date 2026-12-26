@@ -6,13 +6,14 @@ import secrets
 from datetime import timedelta
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.db import HostedOwner, HostedProject, HostedSession, utcnow
 from app.hosted_firebase import verified_identity
 from app.hosted_identity import resolve_hosted_owner
+from app.hosted_traffic import admit
 
 COOKIE = "__Host-deck-scout-hosted"
 LOGIN_COOKIE = "__Host-deck-scout-login"
@@ -95,6 +96,7 @@ def register_session_routes(app: FastAPI, settings):
         return await run_in_threadpool(sign_in, request, response, token)
 
     def sign_in(request, response, token):
+        admit(request, "exchange")
         claims = request.app.state.verify_id_token(token)
         project, uid = verified_identity(claims, settings.firebase_project)
         device_token = secrets.token_urlsafe(32)
@@ -137,4 +139,21 @@ def register_session_routes(app: FastAPI, settings):
     def logout(request: Request, response: Response):
         with Session(request.app.state.database_engine) as session, session.begin():
             session.delete(require_session(request, session, settings))
+        response.delete_cookie(COOKIE, **COOKIE_OPTIONS)
+
+    @app.delete("/api/account", status_code=204)
+    def delete_account(request: Request, response: Response):
+        with Session(request.app.state.database_engine) as session, session.begin():
+            login = require_session(request, session, settings)
+            if request.headers.getlist("x-account-id") != [str(login.owner_id)]:
+                raise HTTPException(409, "The signed-in account changed. Reload before continuing.")
+            removed = session.scalar(
+                select(
+                    func.delete_hosted_account(
+                        login.owner_id, login.token_hash, settings.firebase_project
+                    )
+                )
+            )
+            if not removed:
+                raise HTTPException(401, "Sign in required.")
         response.delete_cookie(COOKIE, **COOKIE_OPTIONS)

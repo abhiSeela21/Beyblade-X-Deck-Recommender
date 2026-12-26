@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import expect
 
+from app.hosted_traffic import LIMITS
 from tests.browser.test_layout import assert_no_overflow
 
 pytestmark = [pytest.mark.browser, pytest.mark.parametrize("factory", ["postgres"], indirect=True)]
@@ -106,6 +107,25 @@ def test_guest_inventory_preview_reload_build_and_clear(guest_page, inventory_cs
     expect(page.get_by_role("spinbutton", name="Test blade 1 quantity")).to_have_value("0")
 
 
+def test_guest_retry_keeps_inventory_and_explorer(guest_page, monkeypatch):
+    page = guest_page
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    monkeypatch.setitem(LIMITS, "recommendations", (1, 2))
+    page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+    page.locator("#build-button").click()
+    expect(page.locator("#build-button")).to_be_enabled()
+    page.locator("#build-button").click()
+    expect(page.locator("#result-message")).to_contain_text("Try again in 55 seconds")
+    page.locator("#nav-meta").click()
+    expect(page.locator(".meta-card").first).to_be_visible()
+    page.locator("#nav-builder").click()
+    expect(page.locator("#inventory-count")).to_have_text("1 part")
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1260)
+    page.locator("#build-button").click()
+    expect(page.locator("#build-button")).to_be_enabled()
+    expect(page.locator("#result-message")).not_to_contain_text("Try again in 55 seconds")
+
+
 def test_guest_explorer_citations_and_inventory(guest_page):
     page = guest_page
     page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
@@ -139,7 +159,7 @@ def test_guest_capacity_error_preserves_inventory(guest_page):
     page.locator("#apply-backup").click()
     expect(page.locator("#inventory-count")).to_have_text("192 parts")
     page.locator("#build-button").click()
-    expect(page.locator("#result-message")).to_contain_text("250,000 candidate combos")
+    expect(page.locator("#result-message")).to_contain_text("16,384 candidate combos")
     expect(page.locator(".result-card")).to_have_count(0)
     expect(page.locator("#inventory-count")).to_have_text("192 parts")
     expect(page.locator("#build-button")).to_be_enabled()

@@ -1,13 +1,97 @@
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.hosted import create_hosted_app
+from app.hosted_http import HostedHTTP
 
 ORIGIN = "https://deck-scout.example"
 DATABASE = (
     "postgresql+psycopg://deck_scout_runtime:fixture@ep-fixture-pooler.region.aws.neon.tech/scout"
     "?sslmode=verify-full&sslrootcert=system"
 )
+
+
+def test_hosted_boundary(hosted_environment):
+    with TestClient(create_hosted_app(), base_url=ORIGIN) as client:
+        spoofed = {
+            "forwarded": "host=deck-scout.example;proto=https",
+            "x-forwarded-host": "deck-scout.example",
+            "x-forwarded-proto": "https",
+        }
+        rejected = client.get("/health", headers={**spoofed, "host": "foreign.example"})
+        assert rejected.status_code == 400
+        assert (
+            client.get(
+                "/health", headers={**spoofed, "x-forwarded-host": "foreign.example"}
+            ).status_code
+            == 200
+        )
+        for response in (
+            rejected,
+            client.get("/"),
+            client.get("/static/app.js"),
+            client.get("/api/account/inventory/export"),
+            client.post("/api/account/inventory/preview", json={}),
+        ):
+            headers = response.headers
+            assert headers["cache-control"] == "no-store"
+            assert "frame-ancestors 'none'" in headers["content-security-policy"]
+            assert "unsafe-inline" not in headers["content-security-policy"]
+            assert headers["x-frame-options"] == "DENY"
+            assert headers["x-content-type-options"] == "nosniff"
+            assert headers["referrer-policy"] == "no-referrer"
+        for path in (
+            "/api/guest/csv-preview",
+            "/api/guest/recommendations",
+            "/api/account/inventory/preview",
+        ):
+            assert client.post(path, json={}).status_code == 403
+            assert (
+                client.post(path, headers={"origin": "https://other.example"}, json={}).status_code
+                == 403
+            )
+            assert client.post(path, headers=[("origin", ORIGIN)] * 2, json={}).status_code == 403
+            assert client.post(path, headers={"origin": ORIGIN}, content="{}").status_code == 415
+        for path, size in (
+            ("/api/account/inventory/preview", 4 * 1024**2),
+            ("/api/account/inventory", 4 * 1024**2),
+            ("/api/guest/csv-preview", 640 * 1024),
+        ):
+            response = client.post(
+                path, headers={"origin": ORIGIN, "content-length": str(size + 1)}
+            )
+            assert response.status_code == 413
+            assert response.headers["cache-control"] == "no-store"
+
+
+def test_streamed_upload_limit_and_deadline(monkeypatch):
+    async def check(slow):
+        async def receive():
+            if slow:
+                await asyncio.sleep(1)
+            return {"type": "http.request", "body": b"x" * 9000, "more_body": True}
+
+        messages = []
+
+        async def send(message):
+            messages.append(message)
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/account/session",
+            "headers": [(b"host", b"deck-scout.example"), (b"origin", ORIGIN.encode())],
+        }
+        await HostedHTTP(None, ORIGIN, "fixture")(scope, receive, send)
+        return messages[0]["status"]
+
+    monkeypatch.setattr("app.hosted_http.BODY_TIMEOUT", 0.01)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        assert pool.submit(asyncio.run, check(False)).result() == 413
+        assert pool.submit(asyncio.run, check(True)).result() == 408
 
 
 def test_hosted_pool_is_lazy_bounded_and_disposed(hosted_environment, monkeypatch):
@@ -33,6 +117,9 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         routes.setdefault(route.path, set()).update(route.methods)
     assert routes == {
         "/": {"GET"},
+        "/privacy": {"GET"},
+        "/sources": {"GET"},
+        "/support": {"GET"},
         "/health": {"GET", "HEAD"},
         "/static/style.css": {"GET", "HEAD"},
         "/static/mark.svg": {"GET", "HEAD"},
@@ -50,6 +137,8 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         "/api/account/csrf": {"POST"},
         "/api/account/session": {"GET", "POST"},
         "/api/account/logout": {"POST"},
+        "/api/account": {"DELETE"},
+        "/api/account/export": {"GET"},
         "/api/account/inventory": {"GET", "PUT"},
         "/api/account/inventory/export": {"GET"},
         "/api/account/inventory/preview": {"POST"},
@@ -61,6 +150,14 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         assert home.status_code == 200
         assert "Build from" in home.text
         assert "fixture" not in home.text
+        for page in ("privacy", "support", "sources"):
+            assert f'href="/{page}"' in home.text
+            result = client.get(f"/{page}")
+            assert result.status_code == 200
+            assert result.headers["cache-control"] == "no-store"
+            assert f"<h1>{page.title()}</h1>" in result.text
+            assert "fixture@example.test" not in result.text
+        assert 'href="mailto:support@example.test"' in client.get("/support").text
         monkeypatch.setenv("FIREBASE_WEB_API_KEY", "public-web-key")
         monkeypatch.setenv("FIREBASE_WEB_APP_ID", "public-web-app")
         configured = client.get("/").text
@@ -96,12 +193,17 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
             "/validate",
             "/api/account/recommendations",
         ):
-            assert client.post(path).status_code == 404, path
+            assert client.post(path, headers={"origin": ORIGIN}).status_code == 404, path
         assert client.get("/api/account/inventory").status_code == 401
-        assert client.post("/api/account/inventory/csv-preview").status_code == 405
+        assert (
+            client.post(
+                "/api/account/inventory/csv-preview", headers={"origin": ORIGIN}
+            ).status_code
+            == 405
+        )
         assert client.get("/api/account/session").status_code == 401
         assert client.post("/api/account/session").status_code == 403
-        assert client.post("/api/account/logout").status_code == 401
+        assert client.post("/api/account/logout", headers={"origin": ORIGIN}).status_code == 401
         assert client.get("/health", headers={"Host": "example.invalid"}).status_code == 400
         assert (
             client.get(
@@ -119,8 +221,12 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
     ("name", "value", "message"),
     [
         ("DECK_SCOUT_PUBLIC_ORIGIN", None, "DECK_SCOUT_PUBLIC_ORIGIN"),
+        ("DECK_SCOUT_SUPPORT_EMAIL", None, "DECK_SCOUT_SUPPORT_EMAIL"),
+        ("DECK_SCOUT_SUPPORT_EMAIL", "user@example.test?cc=bad", "DECK_SCOUT_SUPPORT_EMAIL"),
         ("DECK_SCOUT_PUBLIC_ORIGIN", "http://deck-scout.example", "DECK_SCOUT_PUBLIC_ORIGIN"),
         ("DECK_SCOUT_PUBLIC_ORIGIN", ORIGIN + "/x", "DECK_SCOUT_PUBLIC_ORIGIN"),
+        ("DECK_SCOUT_TRUSTED_PROXIES", "0.0.0.0/0", "DECK_SCOUT_TRUSTED_PROXIES"),
+        ("DECK_SCOUT_TRUSTED_PROXIES", "*", "DECK_SCOUT_TRUSTED_PROXIES"),
         ("DATABASE_URL", None, "DATABASE_URL"),
         ("DATABASE_URL", "postgresql+psycopg://test:fixture@localhost/test", "DATABASE_URL"),
         ("DATABASE_URL", DATABASE.replace("-pooler", ""), "DATABASE_URL"),

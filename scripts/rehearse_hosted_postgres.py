@@ -16,6 +16,8 @@ from sqlalchemy.pool import NullPool
 
 from app.db import HostedSession, utcnow
 from app.hosted_identity import resolve_hosted_owner
+from app.hosted_traffic import charge, reserve_optimizer
+from scripts.hosted_session_admin import open_registration
 
 ROOT = Path(__file__).resolve().parents[1]
 ADMIN = "rehearsal_admin"
@@ -26,6 +28,7 @@ ACCOUNT_REVISION = "24c815818fe2"
 IDENTITY_REVISION = "7db28cb4051e"
 SESSION_REVISION = "92be643fa060"
 INVENTORY_REVISION = "b728a70c1d2e"
+HOSTED_HEAD = "2fa70c682ed1"
 IDENTITY = ("hosted_projects", "hosted_owners")
 SHARED = (
     "parts",
@@ -36,7 +39,14 @@ SHARED = (
     "combo_components",
     "observations",
 )
-PRIVATE = ("import_runs", "recommendations", "local_accounts", "local_sessions", "alembic_version")
+PRIVATE = (
+    "import_runs",
+    "recommendations",
+    "local_accounts",
+    "local_sessions",
+    "alembic_version",
+    "hosted_deletions",
+)
 CATALOG_FIXTURE = """
 INSERT INTO parts (kind, name, normalized_name, configuration, duplicate_group, metadata_json)
 VALUES ('blade', 'Fixture Blade', 'fixture blade', 'integrated', '', '{}'),
@@ -152,11 +162,11 @@ def verify_runtime_acl(runtime, owners):
             """,
             (relation,) * 5,
         ).fetchone()
-        sessions = name == "hosted_sessions"
-        readable = name in (*SHARED, *IDENTITY) or sessions
-        can_insert = name == "hosted_owners" or sessions
+        writable = name in ("hosted_sessions", "hosted_traffic")
+        readable = name in (*SHARED, *IDENTITY) or writable
+        can_insert = name == "hosted_owners" or writable
         require(
-            privileges == (readable, readable, can_insert, sessions, False),
+            privileges == (readable, readable, can_insert, writable, False),
             f"Unexpected runtime table or column privileges on {relation}: {privileges}",
         )
 
@@ -180,7 +190,8 @@ def verify_roles(socket, database, operator):
     """).fetchall()
     tables = {name for name, kind, _ in owners if kind == "r"}
     require(
-        tables == {*SHARED, *PRIVATE, *IDENTITY, "hosted_sessions", "future_table"},
+        tables
+        == {*SHARED, *PRIVATE, *IDENTITY, "hosted_sessions", "hosted_traffic", "future_table"},
         "Unexpected set of application tables",
     )
     require(
@@ -196,9 +207,24 @@ def verify_roles(socket, database, operator):
             "Runtime catalog and evidence rows differ from the operator's rows",
         )
         verify_runtime_acl(runtime, owners)
-        operator.execute("UPDATE hosted_projects SET registration_open = true")
+        operator_engine = create_engine(
+            database_url(socket, database, OPERATOR), poolclass=NullPool
+        )
+        with Session(operator_engine) as session, session.begin():
+            open_registration(session, project_id="fixture-project")
+            open_registration(session, project_id="fixture-project")
         engine = create_engine(database_url(socket, database, RUNTIME), poolclass=NullPool)
         with Session(engine) as session:
+            charge(session, "csv", "192.0.2.1")
+            reserve_optimizer(session)
+            session.commit()
+            charge(session, "csv", "192.0.2.1")
+            session.commit()
+            require(
+                runtime.execute("SELECT requests FROM hosted_traffic").fetchone() == (2,),
+                "Runtime could not increment shared traffic counters",
+            )
+            runtime.execute("DELETE FROM hosted_traffic")
             identity = {"configured_project": "fixture-project", "project_id": "fixture-project"}
             owner = resolve_hosted_owner(session, **identity, uid="new-fixture")
             session.commit()
@@ -231,6 +257,32 @@ def verify_roles(socket, database, operator):
             denied(runtime, f"UPDATE public.{table} SET id = id")
             denied(runtime, f"DELETE FROM public.{table}")
             denied(runtime, f"TRUNCATE public.{table} CASCADE")
+        runtime.execute(
+            "INSERT INTO hosted_sessions VALUES "
+            "('delete-device', %s, 'fixture', now() + interval '1 day')",
+            (owner,),
+        )
+        remove = "SELECT delete_hosted_account(%s, %s, 'fixture-project')"
+        require(runtime.execute(remove, (owner, "wrong")).fetchone() == (False,), "Wrong device")
+        require(
+            runtime.execute(remove, (owner, "delete-device")).fetchone() == (True,),
+            "Deletion failed",
+        )
+        require(
+            runtime.execute(remove, (owner, "delete-device")).fetchone() == (False,),
+            "Repeated deletion",
+        )
+        require(
+            operator.execute("SELECT owner_id FROM hosted_deletions").fetchall() == [(owner,)],
+            "Restore marker missing",
+        )
+        require(
+            runtime.execute(
+                "SELECT count(*) FROM hosted_sessions WHERE owner_id = %s", (owner,)
+            ).fetchone()
+            == (0,),
+            "Device survived deletion",
+        )
         for table in (*PRIVATE, "future_table"):
             denied(runtime, f"SELECT * FROM public.{table}")
             denied(runtime, f"INSERT INTO public.{table} DEFAULT VALUES")
@@ -238,6 +290,7 @@ def verify_roles(socket, database, operator):
         for statement in (
             "INSERT INTO hosted_projects VALUES ('fixture-project', true)",
             "UPDATE hosted_projects SET registration_open = true",
+            "UPDATE hosted_projects SET registration_paused = true",
             "UPDATE hosted_owners SET suspended = false",
             "UPDATE hosted_owners SET accepted = true",
             "UPDATE hosted_owners SET uid = 'other'",
@@ -248,6 +301,7 @@ def verify_roles(socket, database, operator):
             "DELETE FROM hosted_projects",
             "UPDATE hosted_sessions SET expires_at = now()",
             "TRUNCATE hosted_sessions",
+            "TRUNCATE hosted_traffic",
             "CREATE TABLE public.rehearsal_ddl (id int)",
             "CREATE TEMP TABLE rehearsal_ddl (id int)",
             "CREATE SCHEMA rehearsal_ddl",
@@ -269,11 +323,11 @@ def rehearse(socket):
     alembic(socket, "clean", "upgrade", "head")
     alembic(socket, "clean", "check")
     with connect(socket, "clean", OPERATOR) as conn:
-        verify_revision(conn, INVENTORY_REVISION)
+        verify_revision(conn, HOSTED_HEAD)
         require(
             conn.execute("SELECT count(*) FROM parts").fetchone() == (0,), "Catalog is not empty"
         )
-    print(f"Clean upgrade reached {INVENTORY_REVISION} with an empty catalog.")
+    print(f"Clean upgrade reached {HOSTED_HEAD} with an empty catalog.")
 
     create_database(socket, "baseline")
     alembic(socket, "baseline", "upgrade", CATALOG_REVISION)
@@ -313,8 +367,7 @@ def rehearse(socket):
             SELECT 'fixture-session', id, 'fixture-csrf', now() FROM hosted_owners
         """)
         sessions = snapshot(conn, ("hosted_sessions",))
-        alembic(socket, "baseline", "upgrade", "head")
-        alembic(socket, "baseline", "check")
+        alembic(socket, "baseline", "upgrade", INVENTORY_REVISION)
         verify_revision(conn, INVENTORY_REVISION)
         require(
             conn.execute(
@@ -329,6 +382,13 @@ def rehearse(socket):
             "Existing owner did not receive an empty inventory",
         )
         conn.execute("UPDATE hosted_owners SET inventory_version = 1, inventory_rows = '[{}]'")
+        alembic(socket, "baseline", "upgrade", "head")
+        alembic(socket, "baseline", "check")
+        verify_revision(conn, HOSTED_HEAD)
+        require(
+            conn.execute("SELECT registration_paused FROM hosted_projects").fetchone() == (False,),
+            "Existing project registration policy changed",
+        )
         identities = snapshot(conn, IDENTITY)
         alembic(socket, "baseline", "upgrade", "head")
         require(snapshot(conn, tuple(sessions)) == sessions, "Sessions changed on replay")

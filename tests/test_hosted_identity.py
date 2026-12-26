@@ -10,6 +10,7 @@ from sqlalchemy import event, select, update
 
 from app.db import HostedOwner, HostedProject, LocalAccount
 from app.hosted_identity import resolve_hosted_owner
+from scripts.hosted_session_admin import open_registration, set_registration_paused
 
 PROJECT = "fixture-project"
 OTHER = "another-project"
@@ -50,9 +51,8 @@ def test_private_acceptance_and_lan_isolation(factory):
 
 def test_open_registration_and_operator_suspension(factory):
     with factory.begin() as session:
-        session.add_all(
-            [HostedProject(project_id=p, registration_open=True) for p in (PROJECT, OTHER)]
-        )
+        open_registration(session, project_id=PROJECT)
+        open_registration(session, project_id=OTHER)
     assert request_owner(factory, "owner", project=OTHER).status_code == 403
     first = request_owner(factory, "owner")
     assert first.status_code == 200
@@ -77,6 +77,22 @@ def test_open_registration_and_operator_suspension(factory):
     assert request_owner(factory, "owner").json() == first.json()
     assert request_owner(factory, "Owner").status_code == 403
     assert request_owner(factory, "new").status_code == 403
+
+
+def test_launch_repeat_respects_pause_and_existing_inventory(factory):
+    with factory.begin() as session:
+        open_registration(session, project_id=PROJECT)
+    first = request_owner(factory, "owner").json()
+    with factory.begin() as session:
+        session.execute(update(HostedOwner).values(inventory_version=3))
+        open_registration(session, project_id=PROJECT)
+        set_registration_paused(session, project_id=PROJECT, paused=True)
+    with pytest.raises(ValueError, match="paused"), factory.begin() as session:
+        open_registration(session, project_id=PROJECT)
+    assert request_owner(factory, "owner").json() == first
+    assert request_owner(factory, "new").status_code == 403
+    with factory() as session:
+        assert session.scalars(select(HostedOwner)).one().inventory_version == 3
 
 
 def test_concurrent_registration_returns_one_owner(factory):
