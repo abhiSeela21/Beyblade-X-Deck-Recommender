@@ -159,7 +159,7 @@ def test_guest_capacity_error_preserves_inventory(guest_page):
     page.locator("#apply-backup").click()
     expect(page.locator("#inventory-count")).to_have_text("192 parts")
     page.locator("#build-button").click()
-    expect(page.locator("#result-message")).to_contain_text("250,000 candidate combos")
+    expect(page.locator("#result-message")).to_contain_text("16,384 candidate combos")
     expect(page.locator(".result-card")).to_have_count(0)
     expect(page.locator("#inventory-count")).to_have_text("192 parts")
     expect(page.locator("#build-button")).to_be_enabled()

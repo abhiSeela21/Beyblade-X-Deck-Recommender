@@ -19,6 +19,8 @@ from app.explorer_api import register_explorer
 from app.hosted_traffic import admit, reserve_optimizer
 from app.repository import application_parts, load_evidence, preview_inventory
 
+HOSTED_CANDIDATES = 16_384
+
 
 class GuestCsv(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -64,7 +66,9 @@ def register_guest_routes(app: FastAPI):
     def build(payload, session, request):
         admit(request, "recommendations")
         reserve_optimizer(session)
-        return build_recommendations(payload, session, include_sync=False)
+        return build_recommendations(
+            payload, session, include_sync=False, max_candidates=HOSTED_CANDIDATES
+        )
 
     @app.post("/api/guest/recommendations")
     def recommendations(payload: AppRecommendationRequest, session: DbSession, request: Request):

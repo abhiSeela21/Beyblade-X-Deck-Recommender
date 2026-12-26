@@ -105,6 +105,23 @@ def test_node_limit_and_ambiguous_name_ties_do_not_return_partial_certificate(ca
     assert recommend_capacity(catalog, quantities, evidence, rules)["status"] == "ok"
 
 
+def test_full_search_cap_still_allows_exact_reported_certificate(catalog):
+    quantities = {p.id: 1 for p in catalog}
+    rules = Ruleset(verified=True)
+    limited = recommend_capacity(catalog, quantities, Evidence(), rules, max_candidates=5000)
+    assert limited["status"] == "search_limit"
+    assert limited["lineups"] == []
+    assert limited["candidate_count"] == 5832
+    certified = recommend_capacity(
+        catalog, quantities, reported_diagonals(4), rules, max_candidates=5000
+    )
+    assert certified["search_space"]["strategy"] == "certified_reported_candidates"
+    assert (
+        certified["lineups"]
+        == recommend_capacity(catalog, quantities, reported_diagonals(4), rules)["lineups"]
+    )
+
+
 def test_inventory_rules_and_unsupported_build_filters_are_preserved(catalog):
     quantities = {p.id: 1 for p in catalog}
     evidence = reported_diagonals(4)
