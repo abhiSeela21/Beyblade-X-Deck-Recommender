@@ -1,12 +1,15 @@
 """Firebase Admin verification for the hosted session exchange."""
 
 import os
+import re
 from contextlib import contextmanager
 from threading import Lock
 from time import time
 from uuid import uuid4
 
 from fastapi import HTTPException
+
+FIREBASE_PROJECT_ID = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
 
 
 @contextmanager

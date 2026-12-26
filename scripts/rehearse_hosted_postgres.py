@@ -17,6 +17,7 @@ from sqlalchemy.pool import NullPool
 from app.db import HostedSession, utcnow
 from app.hosted_identity import resolve_hosted_owner
 from app.hosted_traffic import charge, reserve_optimizer
+from scripts.hosted_session_admin import open_registration
 
 ROOT = Path(__file__).resolve().parents[1]
 ADMIN = "rehearsal_admin"
@@ -206,7 +207,12 @@ def verify_roles(socket, database, operator):
             "Runtime catalog and evidence rows differ from the operator's rows",
         )
         verify_runtime_acl(runtime, owners)
-        operator.execute("UPDATE hosted_projects SET registration_open = true")
+        operator_engine = create_engine(
+            database_url(socket, database, OPERATOR), poolclass=NullPool
+        )
+        with Session(operator_engine) as session, session.begin():
+            open_registration(session, project_id="fixture-project")
+            open_registration(session, project_id="fixture-project")
         engine = create_engine(database_url(socket, database, RUNTIME), poolclass=NullPool)
         with Session(engine) as session:
             charge(session, "csv", "192.0.2.1")

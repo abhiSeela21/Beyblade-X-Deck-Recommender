@@ -16,7 +16,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
 from app.domain.assemblies import ASSEMBLY_DRAFT_RULESET, ASSEMBLY_RULESET
-from app.hosted_firebase import firebase_verifier
+from app.hosted_firebase import FIREBASE_PROJECT_ID, firebase_verifier
 from app.hosted_guest import register_guest_routes
 from app.hosted_http import HostedHTTP
 from app.hosted_inventory import register_inventory_routes
@@ -100,7 +100,7 @@ class HostedSettings:
         pooled_database_url(database_url)
 
         project = required("FIREBASE_PROJECT_ID")
-        if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", project):
+        if not FIREBASE_PROJECT_ID.fullmatch(project):
             raise ValueError("FIREBASE_PROJECT_ID must be a Firebase project ID.")
         credentials = Path(required("FIREBASE_ADMIN_CREDENTIALS_FILE"))
         try:

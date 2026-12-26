@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import expect
 
-from app.db import HostedProject
 from app.hosted_traffic import LIMITS
+from scripts.hosted_session_admin import open_registration
 from tests.browser.test_hosted_guest import preview_csv
 from tests.browser.test_layout import assert_no_overflow
 
@@ -61,7 +61,7 @@ def devices(page, browser, guest_app, factory, hosted_environment, monkeypatch):
     monkeypatch.setenv("FIREBASE_WEB_API_KEY", "fixture-key")
     monkeypatch.setenv("FIREBASE_WEB_APP_ID", "fixture-app")
     with factory.begin() as session:
-        session.add(HostedProject(project_id="deck-scout-fixture", registration_open=True))
+        open_registration(session, project_id="deck-scout-fixture")
     page.set_viewport_size({"width": 375, "height": 900})
     other = browser.new_context(viewport={"width": 1440, "height": 900})
     second = other.new_page()
