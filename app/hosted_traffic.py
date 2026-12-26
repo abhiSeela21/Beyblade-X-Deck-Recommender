@@ -10,13 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.db import HostedTraffic
 
-# Provisional per-minute ceilings (visitor, service). Tune after the load rehearsal.
+# Per-minute ceilings (visitor, service) for one free instance.
 LIMITS = {
-    "exchange": (20, 100),
-    "csv": (10, 60),
-    "recommendations": (6, 30),
-    "backup": (20, 100),
-    "edits": (60, 300),
+    "exchange": (10, 20),
+    "csv": (4, 8),
+    "recommendations": (4, 5),
+    "backup": (15, 30),
+    "edits": (30, 60),
 }
 LOCK_NAMESPACE = 0x44534354
 

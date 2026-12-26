@@ -59,6 +59,8 @@ def exchange(client, token="synthetic"):
 
 
 def test_admin_verifier_integration(client, factory, monkeypatch):
+    # Exercise the full rejection matrix within one synthetic minute.
+    monkeypatch.setitem(LIMITS, "exchange", (20, 20))
     pytest.importorskip("firebase_admin")
     import jwt
     from cryptography.hazmat.primitives import serialization
