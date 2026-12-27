@@ -12,4 +12,5 @@ fi
 
 exec .venv/bin/uvicorn app.hosted:create_hosted_app --factory \
     --host 0.0.0.0 --port "$port" --workers 1 --no-proxy-headers \
-    --timeout-keep-alive 5 --timeout-graceful-shutdown 30 --no-access-log
+    --timeout-keep-alive 5 --timeout-graceful-shutdown 30 --no-access-log \
+    --log-config app/hosted_logging.json
