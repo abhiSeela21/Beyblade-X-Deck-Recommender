@@ -18,7 +18,7 @@ from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 from app.domain.assemblies import ASSEMBLY_DRAFT_RULESET, ASSEMBLY_RULESET
 from app.hosted_firebase import FIREBASE_PROJECT_ID, firebase_verifier
 from app.hosted_guest import register_guest_routes
-from app.hosted_http import HostedHTTP
+from app.hosted_http import HostedHTTP, response_headers
 from app.hosted_inventory import register_inventory_routes
 from app.hosted_sessions import register_session_routes
 from app.hosted_traffic import trusted_proxies
@@ -151,6 +151,15 @@ def create_hosted_app() -> FastAPI:
 
     app.state.trusted_proxies = trusted_proxies(os.getenv("DECK_SCOUT_TRUSTED_PROXIES"))
     app.add_middleware(HostedHTTP, origin=settings.origin, project=settings.firebase_project)
+
+    # FastAPI's outer error middleware sends unhandled 500s outside HostedHTTP.
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, exc: Exception):
+        return JSONResponse(
+            {"detail": "Unexpected server error. Try again."},
+            status_code=500,
+            headers=response_headers(settings.firebase_project),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):

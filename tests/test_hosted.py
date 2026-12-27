@@ -15,7 +15,16 @@ DATABASE = (
 
 
 def test_hosted_boundary(hosted_environment):
-    with TestClient(create_hosted_app(), base_url=ORIGIN) as client:
+    app = create_hosted_app()
+
+    @app.get("/failure")
+    def failure():
+        raise RuntimeError("private diagnostic")
+
+    with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+        failed = client.get("/failure")
+        assert failed.status_code == 500
+        assert "private diagnostic" not in failed.text
         spoofed = {
             "forwarded": "host=deck-scout.example;proto=https",
             "x-forwarded-host": "deck-scout.example",
@@ -30,6 +39,7 @@ def test_hosted_boundary(hosted_environment):
             == 200
         )
         for response in (
+            failed,
             rejected,
             client.get("/"),
             client.get("/static/app.js"),

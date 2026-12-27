@@ -15,19 +15,29 @@ BODY_LIMITS = {
 }
 
 
-class HostedHTTP:
-    def __init__(self, app: ASGIApp, origin: str, project: str):
-        self.app = app
-        self.origin = origin
-        self.authority = origin.removeprefix("https://")
-        self.policy = (
+def response_headers(project: str):
+    return {
+        "Content-Security-Policy": (
             "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
             "form-action 'self'; script-src 'self' https://www.gstatic.com; "
             "style-src 'self'; img-src 'self'; "
             f"frame-src https://{project}.firebaseapp.com; "
             "connect-src 'self' https://identitytoolkit.googleapis.com "
             "https://securetoken.googleapis.com https://www.googleapis.com"
-        )
+        ),
+        "X-Frame-Options": "DENY",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store",
+    }
+
+
+class HostedHTTP:
+    def __init__(self, app: ASGIApp, origin: str, project: str):
+        self.app = app
+        self.origin = origin
+        self.authority = origin.removeprefix("https://")
+        self.response_headers = response_headers(project)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send):
         if scope["type"] != "http":
@@ -36,11 +46,7 @@ class HostedHTTP:
         async def secure_send(message):
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                headers["Content-Security-Policy"] = self.policy
-                headers["X-Frame-Options"] = "DENY"
-                headers["X-Content-Type-Options"] = "nosniff"
-                headers["Referrer-Policy"] = "no-referrer"
-                headers["Cache-Control"] = "no-store"
+                headers.update(self.response_headers)
             await send(message)
 
         headers = Headers(scope=scope)
