@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.db import HostedOwner, HostedProject, HostedSession, utcnow
+from app.hosted_deletions import capture_deletion
 from app.hosted_firebase import verified_identity
 from app.hosted_http import SESSION_LIMIT, is_json, valid_origin
 from app.hosted_identity import resolve_hosted_owner
@@ -162,4 +163,12 @@ def register_session_routes(app: FastAPI, settings):
             )
             if not removed:
                 raise HTTPException(401, "Sign in required.")
+            # PostgreSQL uses the same transaction timestamp for hosted_deletions.
+            timestamp = session.scalar(select(func.now()))
+            try:
+                deliver = getattr(request.app.state, "capture_deletion", capture_deletion)
+                deliver(login.owner_id, timestamp)
+            except Exception:
+                # Any unconfirmed delivery must abort the transaction. Never expose provider data.
+                raise HTTPException(503, "Account deletion unavailable. Try again.") from None
         response.delete_cookie(COOKIE, **COOKIE_OPTIONS)

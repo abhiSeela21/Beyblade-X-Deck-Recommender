@@ -71,6 +71,7 @@ def devices(page, browser, guest_app, factory, hosted_environment, monkeypatch):
     drop = []
     with TestClient(guest_app, base_url=hosted_environment) as client:
         client.app.state.verify_id_token = claims
+        client.app.state.capture_deletion = lambda owner, timestamp: None
 
         def serve(route):
             request = route.request

@@ -11,7 +11,6 @@ from unittest.mock import patch
 import psycopg
 from psycopg import sql
 
-from app.hosted_sessions import COOKIE, token_hash
 from scripts.recovery_monitor import Alert, monitor
 from scripts.recovery_postgres import (
     Recovery,
@@ -60,19 +59,13 @@ def seed(socket):
         conn.execute((ROOT / "scripts/hosted_runtime_grants.sql").read_text())
 
 
-def delete_owner(socket, store, owner):
+def delete_owner(socket, owner, deliver):
     with client(socket, SOURCE) as browser:
         headers = login(browser, "returning")
         require(headers["x-account-id"] == owner, "Wrong account")
-        device = token_hash(browser.cookies[COOKIE])
-    with connect(socket, SOURCE, RUNTIME) as runtime, runtime.transaction():
-        removed = runtime.execute(
-            "SELECT delete_hosted_account(%s,%s,%s)", (owner, device, PROJECT)
-        ).fetchone()[0]
-        require(removed, "Deletion failed")
-        # Simulate synchronous external delivery before acknowledging the transaction.
-        timestamp = runtime.execute("SELECT now()").fetchone()[0]
-        store.capture_deletion(owner, timestamp)
+        browser.app.state.capture_deletion = deliver
+        response = browser.delete("/api/account", headers=headers)
+        require(response.status_code == 204, "Deletion failed")
 
 
 def expect_failure(action, error):
@@ -183,7 +176,9 @@ def drill(socket, pg_bin):
     start = datetime.now(UTC)
     first = backup(recovery, start)
     stale = (store.directory / "deletions").read_bytes()
-    delete_owner(socket, store, old)
+    delete_owner(socket, old, store.capture_deletion)
+    with connect(socket, SOURCE, ADMIN) as admin:
+        store.verify_deletions(markers(admin))
     replacement, _ = register(socket, "returning", 1)
     require(old != replacement, "Owner UUID reused")
     with client(socket, SOURCE) as browser:
