@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.accounts import InventoryUpdate, QuantityUpdate, version_rows
 from app.db import Alias, HostedOwner, HostedSession, PartRecord, utcnow
 from app.domain.models import normalize
-from app.hosted_sessions import COOKIE, require_session
+from app.hosted_sessions import COOKIE, require_account_session
 from app.hosted_traffic import admit
 
 
@@ -74,9 +74,7 @@ def snapshot(owner):
 
 def register_inventory_routes(app, settings):
     def owner_for(request, session):
-        login = require_session(request, session, settings)
-        if request.headers.getlist("x-account-id") != [str(login.owner_id)]:
-            raise HTTPException(409, "The signed-in account changed. Reload before continuing.")
+        login = require_account_session(request, session, settings)
         owner = session.get(HostedOwner, login.owner_id)
         if owner is None:
             raise HTTPException(401, "Sign in required.")

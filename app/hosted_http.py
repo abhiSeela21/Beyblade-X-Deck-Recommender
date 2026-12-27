@@ -7,16 +7,28 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 BODY_TIMEOUT = 10
+SESSION_LIMIT = 16_384
 INVENTORY_LIMIT = 4 * 1024**2
 # A compact backup adds three bytes per unresolved row ("unresolved":true
 # instead of "part_id":null), plus the format header, for up to 10,000 rows.
 BACKUP_LIMIT = INVENTORY_LIMIT + 32 * 1024
 BODY_LIMITS = {
-    "/api/account/session": 16_384,
+    "/api/account/session": SESSION_LIMIT,
     "/api/account/inventory": INVENTORY_LIMIT,
     "/api/account/inventory/preview": BACKUP_LIMIT,
     "/api/guest/csv-preview": 640 * 1024,
 }
+
+
+def valid_origin(headers: Headers, origin: str):
+    return headers.getlist("origin") == [origin]
+
+
+def is_json(headers: Headers):
+    return (
+        len(headers.getlist("content-type")) == 1
+        and headers["content-type"].split(";")[0].strip().lower() == "application/json"
+    )
 
 
 def response_headers(project: str):
@@ -57,7 +69,7 @@ class HostedHTTP:
         if [host.lower() for host in headers.getlist("host")] != [self.authority]:
             return await self.reject(scope, receive, secure_send, 400, "Unrecognized host.")
         if scope["method"] not in ("GET", "HEAD", "OPTIONS"):
-            if scope["path"].startswith("/api/") and headers.getlist("origin") != [self.origin]:
+            if scope["path"].startswith("/api/") and not valid_origin(headers, self.origin):
                 return await self.reject(scope, receive, secure_send, 403, "Origin check failed.")
             limit = BODY_LIMITS.get(scope["path"], 64 * 1024)
             lengths = headers.getlist("content-length")
@@ -92,10 +104,7 @@ class HostedHTTP:
                 return await self.reject(scope, receive, secure_send, 408, "Upload timed out.")
             if lengths and len(body) != int(lengths[0]):
                 return await self.reject(scope, receive, secure_send, 400, "Invalid length.")
-            if body and (
-                len(headers.getlist("content-type")) != 1
-                or headers["content-type"].split(";")[0].strip().lower() != "application/json"
-            ):
+            if body and not is_json(headers):
                 return await self.reject(scope, receive, secure_send, 415, "Expected JSON.")
 
             async def replay():
