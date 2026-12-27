@@ -6,6 +6,7 @@
 !app/
 !app/**/
 !app/**/*.py
+!app/hosted_logging.json
 !app/templates/*.html
 !app/static/*.css
 !app/static/*.js
