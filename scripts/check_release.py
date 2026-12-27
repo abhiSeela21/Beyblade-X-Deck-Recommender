@@ -4,25 +4,25 @@ import argparse
 import json
 import os
 import shlex
-import shutil
-import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.parse import urlencode
 from uuid import uuid4
 
-ROOT = Path(__file__).resolve().parents[1]
+from scripts.rehearsal_commands import ROOT
+from scripts.rehearsal_commands import run as run_command
+
 PROJECT = "demo-deck-scout"
 ORIGIN = "https://deck-scout.example"
 EMULATOR = "127.0.0.1:9099"
 
 
 def run(*args, **kwargs):
-    prefix = ["rtk", "proxy"] if shutil.which("rtk") else []
     if len(args) < 30:
         print("+", shlex.join(map(str, args)), flush=True)
-    return subprocess.run([*prefix, *args], check=True, cwd=ROOT, **kwargs)
+    return run_command(*args, **kwargs)
 
 
 def check_suite(python):
@@ -112,8 +112,17 @@ def auth_probe():
             raise RuntimeError("Unexpected emulator identity.")
     finally:
         firebase_admin.delete_app(admin)
-    settings = SimpleNamespace(firebase_project=PROJECT, firebase_credentials=None)
-    with firebase_verifier(settings) as verify:
+    # A missing certificate also returns 503. Fail if the verifier even tries to load one.
+    settings = SimpleNamespace(firebase_project=PROJECT, firebase_credentials="fixture.json")
+    with (
+        patch(
+            "firebase_admin.credentials.Certificate",
+            side_effect=AssertionError(
+                "Hosted verifier reached credential loading in emulator mode."
+            ),
+        ),
+        firebase_verifier(settings) as verify,
+    ):
         try:
             verify(token)
         except HTTPException as exc:
@@ -220,9 +229,11 @@ def main():
         auth_probe()
         return
     for key in list(os.environ):
-        if key.startswith(("FIREBASE_", "DECK_SCOUT_", "GOOGLE_APPLICATION_CREDENTIALS")):
+        if key.startswith(
+            ("FIREBASE_", "DECK_SCOUT_", "GOOGLE_APPLICATION_CREDENTIALS", "PYTEST_")
+        ):
             del os.environ[key]
-    for key in ("DATABASE_URL", "TEST_DATABASE_URL", "PYTHONPATH", "VIRTUAL_ENV"):
+    for key in ("DATABASE_URL", "TEST_DATABASE_URL", "PYTHONPATH", "PYTHONOPTIMIZE", "VIRTUAL_ENV"):
         os.environ.pop(key, None)
     with TemporaryDirectory(prefix="scout-check-", dir="/tmp") as temp:
         directory = Path(temp)
