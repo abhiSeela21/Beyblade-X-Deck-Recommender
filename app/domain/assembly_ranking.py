@@ -2,10 +2,8 @@
 
 from app.domain.assemblies import Build, build_errors, candidate_builds, deck_errors, part_issue
 from app.domain.capacity import recommend_capacity
-from app.domain.large_search import search_candidates
+from app.domain.large_search import MAX_CANDIDATES, search_candidates
 from app.domain.models import normalize
-
-MAX_CANDIDATES = 250_000
 
 
 def recommend_assemblies(
@@ -22,6 +20,7 @@ def recommend_assemblies(
     if limit < 1:
         raise ValueError("Request at least one lineup.")
     cap = MAX_CANDIDATES if max_candidates is None else min(MAX_CANDIDATES, max_candidates)
+    options = {"preview": preview, "limit": limit, "max_nodes": max_nodes}
     owned = [p for p in parts if quantities.get(p.id, 0) > 0]
     if (not rules.verified and not preview) or all(
         p.configuration == "conventional"
@@ -29,16 +28,7 @@ def recommend_assemblies(
         and not getattr(p, "simple_ratchets_only", False)
         for p in owned
     ):
-        return recommend_capacity(
-            parts,
-            quantities,
-            evidence,
-            rules,
-            preview=preview,
-            limit=limit,
-            max_nodes=max_nodes,
-            max_candidates=cap,
-        )
+        return recommend_capacity(parts, quantities, evidence, rules, max_candidates=cap, **options)
     warnings = [issue for p in owned if (issue := part_issue(p, rules))]
     candidates = []
     for build in candidate_builds(parts, quantities, rules):
@@ -65,11 +55,9 @@ def recommend_assemblies(
                 quantities,
                 evidence,
                 rules,
-                preview=preview,
-                limit=limit,
-                max_nodes=max_nodes,
                 warnings=warnings,
                 validate=deck_errors,
+                **options,
             )
             if len(result["lineups"]) == limit and all(
                 deck["reported_combos"] == 3 for deck in result["lineups"]
@@ -94,9 +82,7 @@ def recommend_assemblies(
         quantities,
         evidence,
         rules,
-        preview=preview,
-        limit=limit,
-        max_nodes=max_nodes,
         warnings=warnings,
         validate=deck_errors,
+        **options,
     )

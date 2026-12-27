@@ -15,6 +15,7 @@ from app.domain.assemblies import (
 )
 from app.domain.assembly_ranking import recommend_assemblies
 from app.domain.capacity import recommend_capacity
+from app.domain.large_search import MAX_CANDIDATES
 from app.domain.models import DRAFT_RULESET, RULESET, Combo, RecommendationRequest
 from app.domain.rules import lineup_errors, unsupported_part
 from app.repository import application_parts, load_evidence
@@ -52,7 +53,7 @@ def build_recommendations(
     session: Session,
     *,
     include_sync: bool = True,
-    max_candidates: int = 250_000,
+    max_candidates: int = MAX_CANDIDATES,
 ):
     all_parts, quantities = inventory_input(payload, session)
     rules = RULESETS.get(payload.ruleset)
