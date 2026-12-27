@@ -90,6 +90,33 @@ def test_seed_rejects_missing_or_duplicate_wbo_ids():
         expected_seed([wbo, ai])
 
 
+def test_seed_replay_rejects_overwriting_later_correction(factory):
+    from app.imports.publish import apply_publish
+    from scripts.rehearse_publish_wbo import make_request
+
+    wbo, _ = fixtures()
+    review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+
+    corrected = wbo.model_copy(deep=True)
+    corrected.events[0].timezone = "America/New_York"
+    corr_req = make_request(corrected, coverage_note="Timezone corrected.")
+    apply_publish(factory, corr_req, confirm_sha256=corr_req.approval.snapshot_sha256)
+
+    with pytest.raises(PublishError, match="Stale replay"):
+        review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+
+    with factory() as session:
+        assert session.scalar(select(Event.timezone).where(Event.local_id == "1")) == (
+            "America/New_York"
+        )
+        latest = session.scalar(
+            select(PublishedRefresh).order_by(
+                PublishedRefresh.published_at.desc(), PublishedRefresh.id.desc()
+            )
+        )
+        assert latest is not None and latest.first_event_date == "2026-12-01"
+
+
 def test_direct_operator_requires_verified_tls_and_owner_login():
     direct = (
         "postgresql+psycopg://deck_scout_owner:fixture@ep-example.us-west-2.aws.neon.tech/deck_scout"

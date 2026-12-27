@@ -17,9 +17,16 @@ from app.domain.assemblies import ASSEMBLY_RULESET, Build, build_errors, deck_er
 from app.domain.assembly_ranking import recommend_assemblies
 from app.domain.models import normalize
 from app.explorer_repository import combo_components_map, load_report_window
-from app.imports.publish import check_not_reserved_date, record_published_refresh
+from app.imports.publish import (
+    acquire_publish_lock,
+    check_not_reserved_date,
+    check_stale_replay,
+    evaluate_in_session,
+    latest_published_refresh,
+    record_published_refresh,
+)
 from app.imports.review import review_snapshot
-from app.imports.snapshot import Snapshot, write_snapshot
+from app.imports.snapshot import Snapshot
 from app.meta_repository import blade_statistics
 from app.repository import application_parts, load_evidence, observation_eligible
 from scripts.verify_neon_connectivity import open_neon_operator, require
@@ -343,12 +350,25 @@ def review_or_apply(factory, source, *, apply, allow_synthetic=False, snapshot_s
         session.flush()
         run_id = run.id
     try:
-        # Commit evidence, published refresh, and success audit in ONE atomic transaction.
+        # Commit evidence, published refresh, and success audit under the publish writer lock.
         with factory.begin() as session:
-            counts = write_snapshot(session, source)
-            refresh, _ = record_published_refresh(
-                session, source=source.source, snapshot_sha256=digest
+            acquire_publish_lock(session)
+            counts, event_diffs, catalog_changes, _ = evaluate_in_session(session, source)
+            _, is_replay = check_stale_replay(session, digest, event_diffs, catalog_changes)
+            require(
+                all(not e["removed_source_row_ids"] for e in event_diffs),
+                "The seed would remove existing rows",
             )
+            if is_replay:
+                latest = latest_published_refresh(session)
+                assert latest is not None
+                refresh_id = latest.id
+                counts = {"parts_created": 0, "events_created": 0, "observations_created": 0}
+            else:
+                refresh, _ = record_published_refresh(
+                    session, source=source.source, snapshot_sha256=digest
+                )
+                refresh_id = refresh.id
             run = session.get(ImportRun, run_id)
             run.status = "success"
             run.completed_at = utcnow()
@@ -361,7 +381,8 @@ def review_or_apply(factory, source, *, apply, allow_synthetic=False, snapshot_s
                 "reuse_basis": source.reuse_basis,
                 "synthetic": source.synthetic,
                 "snapshot_sha256": digest,
-                "refresh_id": refresh.id,
+                "replay": is_replay,
+                "refresh_id": refresh_id,
             }
         return {"run_id": run_id, **counts}
     except Exception as exc:

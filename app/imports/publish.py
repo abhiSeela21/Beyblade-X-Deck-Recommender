@@ -47,6 +47,7 @@ COMPARED_EVENT_FIELDS = (
     "finals_battle_type",
     "configuration_source_url",
     "combo_status",
+    "raw",
 )
 DISALLOWED_LANES = {"evaluation", "extension", "unclassified"}
 HEX64 = r"^[0-9a-f]{64}$"
@@ -594,7 +595,7 @@ def _check_incomplete_assemblies(session: Session, snapshot: Snapshot) -> None:
         raise PublishError(f"Incomplete assemblies detected: {incomplete}.")
 
 
-def _acquire_publish_lock(session: Session) -> None:
+def acquire_publish_lock(session: Session) -> None:
     if session.get_bind().dialect.name == "postgresql":
         session.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:name, 0))"),
@@ -736,8 +737,8 @@ def _verify_snapshot_in_session(session: Session, snapshot: Snapshot) -> dict:
     }
 
 
-def _evaluate_in_session(
-    session: Session, snapshot: Snapshot, approval: ApprovalManifest
+def evaluate_in_session(
+    session: Session, snapshot: Snapshot
 ) -> tuple[dict, list[dict], dict, dict]:
     _check_unique_wbo_identities(session, snapshot)
     local_ids = [event.local_id for event in snapshot.events]
@@ -753,25 +754,33 @@ def _evaluate_in_session(
     return counts, event_diffs, catalog_changes, totals
 
 
+def check_stale_replay(
+    session: Session, snapshot_sha256: str, event_diffs: list[dict], catalog_changes: dict
+) -> tuple[PublishedRefresh | None, bool]:
+    """Reject replays that would overwrite newer evidence or catalog state."""
+    existing = session.scalar(
+        select(PublishedRefresh).where(PublishedRefresh.snapshot_sha256 == snapshot_sha256)
+    )
+    has_changes = bool(
+        any(e["action"] != "unchanged" for e in event_diffs)
+        or catalog_changes["added"]
+        or catalog_changes["modified"]
+    )
+    if existing is not None and has_changes:
+        raise PublishError("Stale replay would overwrite newer evidence or catalog state.")
+    return existing, existing is not None and not has_changes
+
+
 def preview_publish(factory: sessionmaker, request: PublishRequest) -> dict:
     """Validate and simulate an approved publish inside a rolled-back transaction."""
     snapshot, digest = validate_publish_inputs(request)
     approval = request.approval
     with factory() as session:
         before_totals = compute_published_totals(session)
-        would_create, event_diffs, catalog_changes, projected_totals = _evaluate_in_session(
-            session, snapshot, approval
+        would_create, event_diffs, catalog_changes, projected_totals = evaluate_in_session(
+            session, snapshot
         )
-        existing_refresh = session.scalar(
-            select(PublishedRefresh).where(PublishedRefresh.snapshot_sha256 == digest)
-        )
-        has_changes = bool(
-            any(e["action"] != "unchanged" for e in event_diffs)
-            or catalog_changes["added"]
-            or catalog_changes["modified"]
-        )
-        if existing_refresh is not None and has_changes:
-            raise PublishError("Stale replay would overwrite newer evidence or catalog state.")
+        check_stale_replay(session, digest, event_diffs, catalog_changes)
         _check_removals(approval, event_diffs)
         _check_catalog_changes(approval, catalog_changes)
         session.rollback()
@@ -816,25 +825,15 @@ def apply_publish(
         run_id = run.id
     try:
         with factory.begin() as session:
-            _acquire_publish_lock(session)
-            existing_refresh = session.scalar(
-                select(PublishedRefresh).where(PublishedRefresh.snapshot_sha256 == digest)
-            )
-            counts, event_diffs, catalog_changes, _ = _evaluate_in_session(
-                session, snapshot, approval
-            )
+            acquire_publish_lock(session)
+            counts, event_diffs, catalog_changes, _ = evaluate_in_session(session, snapshot)
             changed_events = [e for e in event_diffs if e["action"] != "unchanged"]
-            has_changes = bool(
-                changed_events or catalog_changes["added"] or catalog_changes["modified"]
-            )
-            if existing_refresh is not None and has_changes:
-                raise PublishError("Stale replay would overwrite newer evidence or catalog state.")
+            _, is_replay = check_stale_replay(session, digest, event_diffs, catalog_changes)
             _check_removals(approval, event_diffs)
             _check_catalog_changes(approval, catalog_changes)
             if after_write_hook is not None:
                 after_write_hook(session)
             verification = _verify_snapshot_in_session(session, snapshot)
-            is_replay = existing_refresh is not None and not has_changes
             if is_replay:
                 latest = latest_published_refresh(session)
                 assert latest is not None
