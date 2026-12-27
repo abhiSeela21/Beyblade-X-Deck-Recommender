@@ -1,37 +1,31 @@
-name: Local application checks
+name: Release checks
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: scout
-          POSTGRES_DB: scout
-          # Ephemeral CI database only; never use these credentials in a deployment.
-          POSTGRES_PASSWORD: ci-test-only
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U scout -d scout"
-          --health-interval 3s --health-timeout 3s --health-retries 20
-    env:
-      DATABASE_URL: postgresql+psycopg://scout:ci-test-only@127.0.0.1:5432/scout
-      TEST_DATABASE_URL: postgresql+psycopg://scout:ci-test-only@127.0.0.1:5432/scout
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
+          # Frozen evaluation tests read the original Git objects.
           fetch-depth: 0
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.12.13"
           python-version: "3.13"
-      - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run python scripts/check_secrets.py
-      - run: uv run alembic upgrade head
-      - run: uv run alembic check
-      - run: uv run pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.18.1"
+      - name: Prepare PostgreSQL 17 and Chromium system libraries
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-17
+          uv sync --frozen
+          uv run --no-sync playwright install-deps chromium
+      - name: Run release checks on synthetic data
+        env:
+          PG17_BIN: /usr/lib/postgresql/17/bin
+        run: python -m scripts.check_release

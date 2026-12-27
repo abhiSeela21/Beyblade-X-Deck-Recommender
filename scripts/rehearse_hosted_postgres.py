@@ -18,8 +18,8 @@ from app.db import HostedSession, utcnow
 from app.hosted_identity import resolve_hosted_owner
 from app.hosted_traffic import charge, reserve_optimizer
 from scripts.hosted_session_admin import open_registration
+from scripts.rehearsal_commands import ROOT, run
 
-ROOT = Path(__file__).resolve().parents[1]
 ADMIN = "rehearsal_admin"
 OPERATOR = "deck_scout_operator"
 RUNTIME = "deck_scout_runtime"
@@ -69,10 +69,6 @@ VALUES ('fixture-owner', 'unusable-fixture-hash', 1, '[{"part_id":1,"quantity":2
 INSERT INTO local_sessions (token_hash, account_id, csrf_token, expires_at)
 VALUES ('fixture-token-hash', 1, 'fixture-csrf', '2026-01-02T12:00:00Z');
 """
-
-
-def run(*args, **kwargs):
-    return subprocess.run(["rtk", "proxy", *args], cwd=ROOT, check=True, **kwargs)
 
 
 def connect(socket, database, role):
