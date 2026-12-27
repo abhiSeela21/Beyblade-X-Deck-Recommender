@@ -351,18 +351,11 @@ $("apply-backup").addEventListener("click", () => {
     accountAction(async () => {
       $("apply-backup").disabled = true;
       try {
-        await replaceAccountInventory(rows, version);
-      } catch (error) {
-        if (error.status === 429 && $("backup-review").open) {
-          $("backup-status").textContent = error.message;
-          return;
-        }
-        $("backup-review").close();
-        throw error;
+        const saved = await saveReviewedInventory(rows, version, "backup-review", "backup-status");
+        if (!saved) return;
       } finally {
         $("apply-backup").disabled = false;
       }
-      $("backup-review").close();
       $("owned-only").checked = [...quantities.values()].some((quantity) => quantity > 0);
       $("part-search").value = "";
       renderCatalog();
@@ -610,6 +603,23 @@ async function replaceAccountInventory(rows, version) {
   }
 }
 
+async function saveReviewedInventory(rows, version, dialogId, statusId, closeReview) {
+  const dialog = $(dialogId);
+  const close = closeReview ?? (() => dialog.close());
+  try {
+    await replaceAccountInventory(rows, version);
+  } catch (error) {
+    if (error.status === 429 && dialog.open) {
+      $(statusId).textContent = error.message;
+      return false;
+    }
+    close();
+    throw error;
+  }
+  close();
+  return true;
+}
+
 function showQuantityConflict(rowVersion, quantity) {
   pendingEdit.rowVersion = rowVersion;
   $("account-conflict-summary").textContent =
@@ -786,17 +796,7 @@ function compareGuest() {
   save.onclick = () => accountAction(async () => {
     const rows = [...differences.values()]
       .map((entry) => entry[entry.choice?.value || "account"]).filter(Boolean);
-    try {
-      await replaceAccountInventory(rows, version);
-    } catch (error) {
-      if (error.status === 429 && $("account-compare").open) {
-        $("compare-status").textContent = error.message;
-        return;
-      }
-      closeComparison();
-      throw error;
-    }
-    closeComparison();
+    await saveReviewedInventory(rows, version, "account-compare", "compare-status", closeComparison);
   });
   update();
   $("account-compare").showModal();
