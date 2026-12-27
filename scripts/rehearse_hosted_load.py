@@ -450,7 +450,7 @@ def wait_for_optimizer():
     raise RuntimeError("Optimizer lock was never observed.")
 
 
-def client(started):
+def run_workload(started_at):
     import httpx
 
     options = {
@@ -469,7 +469,7 @@ def client(started):
                 time.sleep(0.1)
         else:
             raise RuntimeError("Hosted server did not start.")
-        print("cold_start_ms", round((time.time() - started) * 1000, 1), flush=True)
+        print("cold_start_ms", round((time.time() - started_at) * 1000, 1), flush=True)
         parts = timed("first catalog", lambda: first.get(GUEST + "parts"))["parts"]
         assert len(parts) == 236
         timed("Explorer", lambda: first.get("/api/meta/blades"), 10)
@@ -543,4 +543,4 @@ if __name__ == "__main__":
     elif sys.argv[1] == "serve":
         serve()
     elif sys.argv[1] == "client":
-        client(float(sys.argv[2]))
+        run_workload(float(sys.argv[2]))
