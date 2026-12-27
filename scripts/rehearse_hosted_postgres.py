@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -72,7 +73,8 @@ VALUES ('fixture-token-hash', 1, 'fixture-csrf', '2026-01-02T12:00:00Z');
 
 
 def run(*args, **kwargs):
-    return subprocess.run(["rtk", "proxy", *args], cwd=ROOT, check=True, **kwargs)
+    prefix = ["rtk", "proxy"] if shutil.which("rtk") else []
+    return subprocess.run([*prefix, *args], cwd=ROOT, check=True, **kwargs)
 
 
 def connect(socket, database, role):
