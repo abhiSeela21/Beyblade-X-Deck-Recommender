@@ -146,3 +146,16 @@ def test_hosted_inventory_versions_and_owner_isolation(
             ).status_code
             == 409
         )
+
+        # The individual writes fit, but expanding the inventory must never
+        # leave an export that exceeds the transfer limit.
+        monkeypatch.setattr("app.hosted_inventory.INVENTORY_LIMIT", 150)
+        inventory = "/api/account/inventory"
+        unresolved = {"kind": "bit", "name": "日" * 10, "quantity": 1}
+        accepted = client.put(inventory, headers=a, json={"version": 2, "rows": [unresolved]})
+        assert accepted.status_code == 200
+        rejected = client.patch(
+            f"{inventory}/{part_id}", headers=a, json={"row_version": 2, "quantity": 1}
+        )
+        assert rejected.status_code == 422
+        assert client.get(inventory, headers=a).json() == accepted.json()

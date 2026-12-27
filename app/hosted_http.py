@@ -8,14 +8,14 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 BODY_TIMEOUT = 10
 SESSION_LIMIT = 16_384
-INVENTORY_LIMIT = 4 * 1024**2
-# A compact backup adds three bytes per unresolved row ("unresolved":true
-# instead of "part_id":null), plus the format header, for up to 10,000 rows.
-BACKUP_LIMIT = INVENTORY_LIMIT + 32 * 1024
+# A 4 MiB inventory can omit part_id on all 10,000 rows. The backup adds
+# 18 bytes per unresolved row and a format header. Allow that expansion
+# on both preview and replacement so the reviewed rows can be saved.
+INVENTORY_LIMIT = 4 * 1024**2 + 192 * 1024
 BODY_LIMITS = {
     "/api/account/session": SESSION_LIMIT,
     "/api/account/inventory": INVENTORY_LIMIT,
-    "/api/account/inventory/preview": BACKUP_LIMIT,
+    "/api/account/inventory/preview": INVENTORY_LIMIT,
     "/api/guest/csv-preview": 640 * 1024,
 }
 

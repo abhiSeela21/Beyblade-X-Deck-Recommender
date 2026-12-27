@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.accounts import InventoryUpdate, QuantityUpdate, version_rows
 from app.db import Alias, HostedOwner, HostedSession, PartRecord, utcnow
 from app.domain.models import normalize
+from app.hosted_http import INVENTORY_LIMIT
 from app.hosted_sessions import COOKIE, require_account_session
 from app.hosted_traffic import admit
 
@@ -64,6 +65,43 @@ def preview_rows(session, rows):
     ]
 
 
+def inventory_backup(rows):
+    return {
+        "format": "deck-scout-account-inventory",
+        "version": 1,
+        "rows": [
+            {
+                "kind": row["kind"],
+                "name": row["name"],
+                "quantity": row["quantity"],
+                "unresolved": row["part_id"] is None,
+            }
+            for row in rows
+            if row["quantity"] or row["part_id"] is None
+        ],
+    }
+
+
+def check_restore_size(rows):
+    # Check the canonical rows after catalog expansion and PATCH. A request
+    # that fits on its own can otherwise leave an inventory too large to restore.
+    backup = inventory_backup(rows)
+    if len(JSONResponse(backup).body) > INVENTORY_LIMIT:
+        raise HTTPException(422, "Inventory backup would exceed the size limit.")
+    # A large numeric part ID can take more space than the unresolved flag.
+    # Reserve room for the longest supported inventory version on a later restore.
+    replacement = {
+        "version": 2**31 - 2,
+        "rows": [
+            {key: value for key, value in row.items() if key != "version"}
+            for row in rows
+            if row["quantity"] or row["part_id"] is None
+        ],
+    }
+    if len(JSONResponse(replacement).body) > INVENTORY_LIMIT:
+        raise HTTPException(422, "Inventory restore would exceed the size limit.")
+
+
 def snapshot(owner):
     return {
         "username": str(owner.id),
@@ -88,6 +126,7 @@ def register_inventory_routes(app, settings):
     def store(session, owner, rows, version):
         if len(rows) > 10_000:
             raise HTTPException(422, "Inventory exceeds the supported row limit.")
+        check_restore_size(rows)
         result = session.execute(
             update(HostedOwner)
             .where(
@@ -134,20 +173,7 @@ def register_inventory_routes(app, settings):
         limit_account_request(request, "backup")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
-            return {
-                "format": "deck-scout-account-inventory",
-                "version": 1,
-                "rows": [
-                    {
-                        "kind": row["kind"],
-                        "name": row["name"],
-                        "quantity": row["quantity"],
-                        "unresolved": row["part_id"] is None,
-                    }
-                    for row in owner.inventory_rows
-                    if row["quantity"] or row["part_id"] is None
-                ],
-            }
+            return inventory_backup(owner.inventory_rows)
 
     @app.post("/api/account/inventory/preview")
     def preview(payload: AccountBackup, request: Request):

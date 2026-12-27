@@ -319,30 +319,49 @@ def test_account_data_and_deletion(devices):
     expect(page.get_by_label("Test blade 1 quantity")).to_have_value("2")
 
 
-def test_large_account_backup_round_trip(devices):
+@pytest.mark.parametrize("case", ["explicit-null", "omitted-id", "after-patch"])
+def test_large_account_backup_round_trip(devices, case):
     page, _, login, click, _, _ = devices
     login(page, "large-backup")
-    # The compact PUT fits 4 MiB. The backup envelope and unresolved flags
-    # push the download over that boundary even without indentation.
-    page.evaluate(
-        """async () => {
-            const rows = Array.from({ length: 10000 }, (_, i) => ({
-                part_id: null, kind: "blade", quantity: 1,
-                name: "日".repeat(57) + String(i).padStart(193, "a"),
-            }));
+    # Each initial PUT fits 4 MiB. Omitted IDs add 18 bytes per exported row.
+    # The PATCH case starts one byte below 4 MiB and adds a matched blade.
+    initial_bytes = page.evaluate(
+        """async (testCase) => {
+            const patched = testCase === "after-patch";
+            const rows = Array.from({ length: patched ? 9999 : 10000 }, (_, i) => {
+                const wide = testCase === "omitted-id" ? 64 : patched && i < 2350 ? 58 : 57;
+                const name = "日".repeat(wide) + String(i).padStart(250 - wide, "a");
+                const row = {kind: "blade", name, quantity: 1};
+                if (testCase !== "omitted-id") row.part_id = null;
+                return row;
+            });
             await replaceAccountInventory(rows, 0);
-        }"""
+            return new Blob([JSON.stringify({version: 0, rows})]).size;
+        }""",
+        case,
     )
+    assert initial_bytes <= 4 * 1024**2
+    if case == "after-patch":
+        assert initial_bytes == 4 * 1024**2 - 1
+        field = page.get_by_label("Test blade 1 quantity")
+        field.fill("1")
+        field.press("Tab")
     expect(page.locator("#account-summary")).to_contain_text("10000 copies")
+    saved = page.evaluate("accountInventory")
     with page.expect_download() as download:
         click(page, "account-export")
     path = download.value.path()
-    assert 4 * 1024**2 < path.stat().st_size <= 4 * 1024**2 + 32 * 1024
+    assert path.stat().st_size > 4 * 1024**2
+    if case == "omitted-id":
+        assert path.stat().st_size > 4 * 1024**2 + 32 * 1024
     page.locator("#account-file").set_input_files(path)
-    expect(page.locator("#backup-summary")).to_contain_text("10000 unresolved rows")
+    unresolved = 9999 if case == "after-patch" else 10000
+    expect(page.locator("#backup-summary")).to_contain_text(f"{unresolved} unresolved rows")
     click(page, "apply-backup")
     expect(page.locator("#account-sync-status")).to_have_text("Account inventory imported.")
-    assert page.evaluate("accountInventory.version") == 2
+    restored = page.evaluate("accountInventory")
+    assert restored["version"] == saved["version"] + 1
+    assert restored["rows"] == saved["rows"]
 
 
 def test_account_backup_round_trip(devices):
