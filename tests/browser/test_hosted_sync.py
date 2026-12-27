@@ -319,6 +319,32 @@ def test_account_data_and_deletion(devices):
     expect(page.get_by_label("Test blade 1 quantity")).to_have_value("2")
 
 
+def test_large_account_backup_round_trip(devices):
+    page, _, login, click, _, _ = devices
+    login(page, "large-backup")
+    # The compact PUT fits 4 MiB. The backup envelope and unresolved flags
+    # push the download over that boundary even without indentation.
+    page.evaluate(
+        """async () => {
+            const rows = Array.from({ length: 10000 }, (_, i) => ({
+                part_id: null, kind: "blade", quantity: 1,
+                name: "日".repeat(57) + String(i).padStart(193, "a"),
+            }));
+            await replaceAccountInventory(rows, 0);
+        }"""
+    )
+    expect(page.locator("#account-summary")).to_contain_text("10000 copies")
+    with page.expect_download() as download:
+        click(page, "account-export")
+    path = download.value.path()
+    assert 4 * 1024**2 < path.stat().st_size <= 4 * 1024**2 + 32 * 1024
+    page.locator("#account-file").set_input_files(path)
+    expect(page.locator("#backup-summary")).to_contain_text("10000 unresolved rows")
+    click(page, "apply-backup")
+    expect(page.locator("#account-sync-status")).to_have_text("Account inventory imported.")
+    assert page.evaluate("accountInventory.version") == 2
+
+
 def test_account_backup_round_trip(devices):
     page, second, login, click, calls, _ = devices
     csv = "Item,Type,Qty\n" + "\n".join(

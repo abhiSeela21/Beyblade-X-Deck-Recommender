@@ -268,8 +268,12 @@ function restoreInventory() {
   catch { toast("The saved inventory could not be read. Import a CSV or enter your parts."); }
 }
 
+// Allow for the format header and unresolved flags on 10,000 inventory rows.
+const accountBackupLimit = 4 * 1024 ** 2 + 32 * 1024;
+
 function downloadBackup(backup, filename) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+  const indent = backup.format === "deck-scout-account-inventory" ? 0 : 2;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, indent)], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
@@ -879,7 +883,7 @@ function bindHostedAccount() {
     event.target.value = "";
     if (!file || !accountInventory || pendingEdit) return;
     accountAction(async () => {
-      if (file.size > 4 * 1024 * 1024) throw new Error("Choose a backup of 4 MiB or less.");
+      if (file.size > accountBackupLimit) throw new Error("Choose a backup of 4 MiB plus 32 KiB or less.");
       let backup;
       try { backup = JSON.parse(await file.text()); }
       catch { throw new Error("Choose a valid Deck Scout account inventory JSON file."); }

@@ -66,7 +66,7 @@ def test_hosted_boundary(hosted_environment):
             assert client.post(path, headers=[("origin", ORIGIN)] * 2, json={}).status_code == 403
             assert client.post(path, headers={"origin": ORIGIN}, content="{}").status_code == 415
         for path, size in (
-            ("/api/account/inventory/preview", 4 * 1024**2),
+            ("/api/account/inventory/preview", 4 * 1024**2 + 32 * 1024),
             ("/api/account/inventory", 4 * 1024**2),
             ("/api/guest/csv-preview", 640 * 1024),
         ):
