@@ -39,7 +39,7 @@
     <h2>Privacy and family requests</h2>
     <p>For access, deletion, a Firebase profile request or a child’s privacy concern, describe the request and a way to reach you. We’ll explain the verification steps before asking for any additional information.</p>
     {% else %}
-    <p>Deck Scout is an independent project. It uses published tournament reports from the <a href="https://community.worldbeyblade.org/t/wbo-leagues-an-updated-leaderboard-experience/20751">World Beyblade Organization</a> (<a href="https://worldbeyblade.org/pages.php?page=terms-of-service">terms</a>) and <a href="https://bblovea.netlify.app/record/">Ai no Athlete Cup</a>.</p>
+    <p>Deck Scout is an independent project. It uses published tournament reports from the <a href="https://community.worldbeyblade.org/t/wbo-leagues-an-updated-leaderboard-experience/20751">World Beyblade Organization</a> (<a href="https://worldbeyblade.org/terms/">terms</a>) and <a href="https://bblovea.netlify.app/record/">Ai no Athlete Cup</a>.</p>
     <h2>Published refresh status</h2>
     {% if refresh and refresh.status == "published" %}
     <p><strong>Last successful published refresh:</strong> {{ refresh.published_at }} ({{ refresh.source }}). Published totals: {{ refresh.eligible_events }} eligible 3on3 events ({{ refresh.eligible_observations }} reported builds){% if refresh.first_event_date and refresh.last_event_date %}, {{ refresh.first_event_date }} to {{ refresh.last_event_date }}{% endif %}. Broader view: {{ refresh.broader_events }} events ({{ refresh.broader_observations }} reported builds).</p>

@@ -105,6 +105,33 @@ def test_stale_replay_rejected_and_sources_stays_accurate(hosted_environment, fa
         app.state.database_engine = factory.kw["bind"]
         body = client.get("/sources").text
         assert "1 eligible 3on3 events (5 reported builds)" in body
+        assert "https://worldbeyblade.org/terms/" in body
+        assert "pages.php?page=terms-of-service" not in body
+
+
+def test_manual_replay_rejects_overwriting_stage_provenance(factory):
+    wbo = synthetic_wbo()
+    initial = make_request(wbo, allow_catalog_changes=True, approved_new_parts=_part_keys(wbo))
+    apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
+
+    updated = wbo.model_copy(deep=True)
+    updated.events[0].raw = {
+        **updated.events[0].raw,
+        "_deck_scout_stage_verification": {"verified_on": "2026-12-10", "method": "Re-verified"},
+    }
+    upd_req = make_request(updated)
+    upd_receipt = apply_publish(factory, upd_req, confirm_sha256=upd_req.approval.snapshot_sha256)
+    assert upd_receipt["events_changed"] == 1
+    assert upd_receipt["events"][0]["field_changes"] == {
+        "raw": {"from": {}, "to": updated.events[0].raw}
+    }
+
+    with pytest.raises(PublishError, match="Stale replay"):
+        apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
+
+    with factory() as session:
+        stored_raw = session.scalar(select(Event.raw).where(Event.local_id == "1"))
+        assert stored_raw == updated.events[0].raw
 
 
 def test_failure_recovery_and_approved_corrections(factory):
@@ -348,6 +375,7 @@ def test_sources_page_reports_refresh_status_and_gaps(hosted_environment, factor
         assert "not yet published" in pending.text
         assert "local discovery only" in pending.text
         assert "December 18–31, 2026" in pending.text
+        assert "https://worldbeyblade.org/terms/" in pending.text
 
         with factory.begin() as session:
             refresh, created = record_published_refresh(
