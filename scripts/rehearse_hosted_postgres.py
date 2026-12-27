@@ -4,6 +4,7 @@ import argparse
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -396,16 +397,12 @@ def rehearse(socket):
         verify_roles(socket, "baseline", conn)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pg-bin", type=Path, required=True, help="PostgreSQL 17 bin directory")
-    parser.add_argument("--regression", action="store_true", help="Also run pytest with Chromium")
-    parser.add_argument("--seed", action="store_true", help="Also rehearse synthetic seeding")
-    args = parser.parse_args()
-    pg_ctl = args.pg_bin.resolve() / "pg_ctl"
+@contextmanager
+def disposable_cluster(pg_bin):
+    pg_ctl = pg_bin.resolve() / "pg_ctl"
     version = run(pg_ctl, "--version", capture_output=True, text=True).stdout.strip()
     if not version.startswith("pg_ctl (PostgreSQL) 17."):
-        parser.error(f"PostgreSQL 17 required; found {version}")
+        raise ValueError(f"PostgreSQL 17 required; found {version}")
     print(version, flush=True)
 
     # Ignore inherited libpq settings. Every connection names the private socket explicitly.
@@ -440,30 +437,40 @@ def main():
                     admin.execute(
                         sql.SQL("CREATE ROLE {} LOGIN NOINHERIT").format(sql.Identifier(role))
                     )
-            rehearse(socket)
-            if args.seed:
-                from scripts.rehearse_hosted_seed import rehearse_seed
-
-                rehearse_seed(socket)
-            if args.regression:
-                create_database(socket, "regression")
-                with connect(socket, "regression", ADMIN) as admin:
-                    # Existing PostgreSQL pytest fixtures create one schema per test.
-                    admin.execute(
-                        sql.SQL("GRANT CREATE ON DATABASE regression TO {}").format(
-                            sql.Identifier(OPERATOR)
-                        )
-                    )
-                run(
-                    sys.executable,
-                    "-m",
-                    "pytest",
-                    "-q",
-                    "--run-browser",
-                    env=database_env(socket, "regression"),
-                )
+            yield socket
         finally:
             run(pg_ctl, "-D", data, "-m", "fast", "stop")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pg-bin", type=Path, required=True, help="PostgreSQL 17 bin directory")
+    parser.add_argument("--regression", action="store_true", help="Also run pytest with Chromium")
+    parser.add_argument("--seed", action="store_true", help="Also rehearse synthetic seeding")
+    args = parser.parse_args()
+    with disposable_cluster(args.pg_bin) as socket:
+        rehearse(socket)
+        if args.seed:
+            from scripts.rehearse_hosted_seed import rehearse_seed
+
+            rehearse_seed(socket)
+        if args.regression:
+            create_database(socket, "regression")
+            with connect(socket, "regression", ADMIN) as admin:
+                # Existing PostgreSQL pytest fixtures create one schema per test.
+                admin.execute(
+                    sql.SQL("GRANT CREATE ON DATABASE regression TO {}").format(
+                        sql.Identifier(OPERATOR)
+                    )
+                )
+            run(
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "--run-browser",
+                env=database_env(socket, "regression"),
+            )
 
 
 if __name__ == "__main__":

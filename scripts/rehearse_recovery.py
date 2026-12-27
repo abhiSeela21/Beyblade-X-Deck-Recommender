@@ -2,10 +2,9 @@
 
 import argparse
 import os
-import subprocess
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
@@ -15,6 +14,7 @@ from psycopg import sql
 from app.hosted_sessions import COOKIE, token_hash
 from scripts.recovery_monitor import Alert, monitor
 from scripts.recovery_postgres import (
+    Recovery,
     backup,
     expire,
     markers,
@@ -24,7 +24,7 @@ from scripts.recovery_postgres import (
 )
 from scripts.recovery_release import PROJECT, client, login, rollback, save
 from scripts.recovery_store import RecoveryError, RecoveryStore
-from scripts.rehearsal_commands import ROOT, run
+from scripts.rehearsal_commands import ROOT
 from scripts.rehearse_hosted_postgres import (
     ADMIN,
     CATALOG_FIXTURE,
@@ -33,6 +33,7 @@ from scripts.rehearse_hosted_postgres import (
     alembic,
     connect,
     create_database,
+    disposable_cluster,
     require,
 )
 
@@ -95,14 +96,42 @@ def verify_scratch(socket, unrelated, rows):
         )
 
 
-def exercise_cutover(socket, pg_bin, store, name, now, unrelated, rows, replacement, stale):
+def verify_failures(store, name, stale, recover, admin):
+    journal = store.directory / "deletions"
+    sealed = journal.read_bytes()
+    journal.write_bytes(stale)
+    expect_failure(recover, RecoveryError)
+    expect_failure(lambda: resume_writes(admin, store), RecoveryError)
+    journal.unlink()
+    expect_failure(recover, FileNotFoundError)
+    expect_failure(lambda: resume_writes(admin, store), FileNotFoundError)
+    journal.write_bytes(sealed)
+    copy = store.directory / name
+    original = copy.read_bytes()
+    copy.write_bytes(original[:-1])
+    expect_failure(recover, RecoveryError)
+    copy.write_bytes(original)
+
+
+@dataclass(frozen=True)
+class ExpectedOwners:
+    unrelated: str
+    rows: list
+    replacement: str
+
+
+def exercise_cutover(recovery, name, now, owners, stale):
+    socket, store = recovery.socket, recovery.store
+    unrelated, rows, replacement = owners.unrelated, owners.rows, owners.replacement
     with client(socket, SOURCE) as browser, connect(socket, SOURCE, ADMIN) as admin:
         require(browser.get("/health").status_code == 200, "Initial health failure")
         with patch.dict(os.environ, DECK_SCOUT_MAINTENANCE="1"):
+            start = monotonic()
             with connect(socket, SOURCE, RUNTIME) as writer:
                 stop_writes(admin)
                 expect_failure(lambda: writer.execute("SELECT 1"), psycopg.OperationalError)
             expect_failure(lambda: connect(socket, SOURCE, RUNTIME), psycopg.OperationalError)
+            store.set_cutover(markers(admin), closed=True)
             status = browser.get("/health").status_code
             require(status == 503, "Maintenance failed")
             alerts = []
@@ -110,30 +139,17 @@ def exercise_cutover(socket, pg_bin, store, name, now, unrelated, rows, replacem
             require(alerts == list(Alert), "Alerts failed")
 
             def recover():
-                restore(store, pg_bin, socket, SOURCE, "scratch", name, now)
+                restore(recovery, "scratch", name, now)
 
-            journal = store.directory / "deletions"
-            sealed = journal.read_bytes()
-            journal.write_bytes(stale)
-            expect_failure(recover, RecoveryError)
-            expect_failure(lambda: resume_writes(admin, store), RecoveryError)
-            journal.unlink()
-            expect_failure(recover, FileNotFoundError)
-            expect_failure(lambda: resume_writes(admin, store), FileNotFoundError)
-            journal.write_bytes(sealed)
-            copy = store.directory / name
-            original = copy.read_bytes()
-            copy.write_bytes(original[:-1])
-            expect_failure(recover, RecoveryError)
-            copy.write_bytes(original)
+            verify_failures(store, name, stale, recover, admin)
             require(browser.get("/health").status_code == 503, "Access reopened")
-            start = monotonic()
             recover()
             verify_scratch(socket, unrelated, rows)
             elapsed = monotonic() - start
             require(elapsed < 4 * 3600, "Restore target missed")
             print(f"Fenced restore and validation: {elapsed:.3f}s", flush=True)
 
+            admin.execute("DROP DATABASE scratch")
             # Code rollback keeps the current database. Never replace it with the old dump.
             resume_writes(admin, store)
         require(browser.get("/health").status_code == 200, "Health failed after resume")
@@ -160,11 +176,12 @@ def exercise_cutover(socket, pg_bin, store, name, now, unrelated, rows, replacem
 
 def drill(socket, pg_bin):
     seed(socket)
-    store = RecoveryStore(Path(socket) / "owner-storage")
+    store = RecoveryStore.create(Path(socket) / "owner-storage", Path(socket) / "escrow")
+    recovery = Recovery(store, pg_bin, socket, SOURCE)
     old, _ = register(socket, "returning", 9)
     unrelated, rows = register(socket, "other", 3)
     start = datetime.now(UTC)
-    first = backup(store, pg_bin, socket, SOURCE, start)
+    first = backup(recovery, start)
     stale = (store.directory / "deletions").read_bytes()
     delete_owner(socket, store, old)
     replacement, _ = register(socket, "returning", 1)
@@ -172,18 +189,21 @@ def drill(socket, pg_bin):
     with client(socket, SOURCE) as browser:
         save(browser, login(browser, "other"), 1, 7)
     expect_failure(
-        lambda: restore(store, pg_bin, socket, SOURCE, "scratch", first, start + DAY),
+        lambda: restore(recovery, "scratch", first, start + DAY),
         RuntimeError,
     )
-    exercise_cutover(socket, pg_bin, store, first, start + DAY, unrelated, rows, replacement, stale)
+    owners = ExpectedOwners(unrelated, rows, replacement)
+    exercise_cutover(recovery, first, start + DAY, owners, stale)
     times = [start]
     with connect(socket, SOURCE, ADMIN) as admin:
         stop_writes(admin)
         for day in range(1, 9):
             now = start + DAY * day
-            name = backup(store, pg_bin, socket, SOURCE, now)
+            name = backup(recovery, now)
             scratch = f"daily_{day}"
-            restore(store, pg_bin, socket, SOURCE, scratch, name, now)
+            store.set_cutover(markers(admin), closed=True)
+            restore(recovery, scratch, name, now)
+            store.set_cutover(markers(admin), closed=False)
             with connect(socket, scratch, ADMIN) as target:
                 require(
                     target.execute("SELECT count(*) FROM hosted_owners").fetchone() == (2,),
@@ -193,10 +213,21 @@ def drill(socket, pg_bin):
             times.append(now)
             expire(store, admin, now)
             require((str(old) in markers(admin)) == (day < 7), "Incorrect marker lifetime")
-            require(len(store.record()["copies"]) == min(day + 1, 7), "Retention failed")
+            require(store.counts()[0] == min(day + 1, 7), "Retention failed")
         require(not (store.directory / first).exists(), "Expired backup retained")
-        require(not store.record()["deletions"], "External marker retained")
-        resume_writes(admin, store)
+        require(store.counts()[1] == 0, "External marker retained")
+        store.set_cutover(markers(admin), closed=True)
+    with connect(socket, "postgres", ADMIN) as admin:
+        admin.execute("DROP DATABASE recovery_source")
+        reopened = RecoveryStore(store.directory, store.trust)
+        restore(Recovery(reopened, pg_bin, socket, SOURCE), "lost_source", name, now)
+        with connect(socket, "lost_source", ADMIN) as restored:
+            require(
+                restored.execute("SELECT count(*) FROM hosted_owners").fetchone() == (2,),
+                "Source-loss recovery failed",
+            )
+        admin.execute("DROP DATABASE lost_source")
+        print("Verified recovery after source loss using the independent cutover checkpoint")
     gap = max(b - a for a, b in zip(times[:-1], times[1:], strict=True))
     print(f"Verified copies: {len(times)}, maximum simulated gap: {gap}, retained: 7")
     require(gap <= DAY, "Backup gap exceeded 24 hours")
@@ -211,47 +242,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pg-bin", type=Path, required=True)
     pg_bin = parser.parse_args().pg_bin.resolve()
-    pg_ctl = pg_bin / "pg_ctl"
-    version = run(pg_ctl, "--version", capture_output=True, text=True).stdout.strip()
-    require(version.startswith("pg_ctl (PostgreSQL) 17."), "PostgreSQL 17 required")
-    for key in tuple(os.environ):
-        if key.startswith("PG"):
-            del os.environ[key]
-    with TemporaryDirectory(prefix="scout-recovery-", dir="/tmp") as socket:
-        data = Path(socket) / "data"
-        run(
-            pg_bin / "initdb",
-            "-D",
-            data,
-            "-U",
-            ADMIN,
-            "--no-instructions",
-            "--auth-local=trust",
-            "--auth-host=reject",
-            "--locale=C",
-            "--encoding=UTF8",
-            stdout=subprocess.DEVNULL,
-        )
-        run(
-            pg_ctl,
-            "-D",
-            data,
-            "-l",
-            Path(socket) / "postgres.log",
-            "-o",
-            f"-k {socket} -p 5432 -h ''",
-            "start",
-        )
-        try:
-            with connect(socket, "postgres", ADMIN) as admin:
-                require(admin.execute("SHOW listen_addresses").fetchone() == ("",), "TCP enabled")
-                for role in (OPERATOR, RUNTIME):
-                    admin.execute(
-                        sql.SQL("CREATE ROLE {} LOGIN NOINHERIT").format(sql.Identifier(role))
-                    )
-            drill(socket, pg_bin)
-        finally:
-            run(pg_ctl, "-D", data, "-m", "fast", "stop")
+    with disposable_cluster(pg_bin) as socket:
+        drill(socket, pg_bin)
 
 
 if __name__ == "__main__":

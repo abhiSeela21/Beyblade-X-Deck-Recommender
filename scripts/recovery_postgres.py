@@ -3,9 +3,12 @@
 import hashlib
 import json
 import subprocess
+from dataclasses import dataclass
+from pathlib import Path
 
 from psycopg import sql
 
+from scripts.recovery_store import RecoveryStore
 from scripts.rehearsal_commands import ROOT, run
 from scripts.rehearse_hosted_postgres import (
     ADMIN,
@@ -45,7 +48,21 @@ def markers(conn):
     }
 
 
-def backup(store, pg_bin, socket, database, now):
+@dataclass(frozen=True)
+class Recovery:
+    store: RecoveryStore
+    pg_bin: Path
+    socket: str
+    database: str
+
+
+def backup(recovery, now):
+    store, pg_bin, socket, database = (
+        recovery.store,
+        recovery.pg_bin,
+        recovery.socket,
+        recovery.database,
+    )
     with connect(socket, database, ADMIN) as conn, conn.transaction():
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         verify_revision(conn, HOSTED_HEAD)
@@ -101,10 +118,16 @@ def require_closed(admin):
     )
 
 
-def restore(store, pg_bin, socket, source, scratch, name, now):
-    with connect(socket, source, ADMIN) as admin:
+def restore(recovery, scratch, name, now):
+    store, pg_bin, socket = recovery.store, recovery.pg_bin, recovery.socket
+    with connect(socket, "postgres", ADMIN) as admin:
         require_closed(admin)
-        record = store.verify_deletions(markers(admin))
+        record = store.frozen_record()
+        if admin.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s", (recovery.database,)
+        ).fetchone():
+            with connect(socket, recovery.database, ADMIN) as source:
+                store.verify_deletions(markers(source))
         dump, expected = store.read(name, now)
         create_database(socket, scratch)
         with connect(socket, scratch, ADMIN) as target:
@@ -141,7 +164,7 @@ def restore(store, pg_bin, socket, source, scratch, name, now):
                 )
                 target.execute("DELETE FROM hosted_owners WHERE id = %s", (owner,))
             target.execute("DELETE FROM hosted_sessions")
-            require(markers(target) == markers(admin), "Deletion record mismatch")
+            require(markers(target) == record["deletions"], "Deletion record mismatch")
             require(
                 not target.execute(
                     "SELECT 1 FROM hosted_owners JOIN hosted_deletions ON id = owner_id"
@@ -159,6 +182,7 @@ def restore(store, pg_bin, socket, source, scratch, name, now):
 def resume_writes(admin, store):
     """Resume only the original database after checking cutover and invalidating sessions."""
     require_closed(admin)
+    store.frozen_record()
     store.verify_deletions(markers(admin))
     verify_revision(admin, HOSTED_HEAD)
     require(
@@ -169,6 +193,7 @@ def resume_writes(admin, store):
     )
     with admin.transaction():
         admin.execute("DELETE FROM hosted_sessions")
+        store.set_cutover(markers(admin), closed=False)
         for role in (OPERATOR, RUNTIME):
             admin.execute(sql.SQL("ALTER ROLE {} LOGIN").format(sql.Identifier(role)))
 

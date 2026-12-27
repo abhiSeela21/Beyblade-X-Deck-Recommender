@@ -11,7 +11,7 @@ OWNER = "synthetic-owner"
 
 
 def test_authenticated_storage_and_expiry(tmp_path):
-    store = RecoveryStore(tmp_path / "store")
+    store = RecoveryStore.create(tmp_path / "store", tmp_path / "trust")
     first = store.backup(START, b"private-data", {}, [OWNER], {})
     store.capture_deletion(OWNER, START)
     markers = {OWNER: START.isoformat()}
@@ -32,7 +32,7 @@ def test_authenticated_storage_and_expiry(tmp_path):
 
 
 def test_fail_closed_on_missing_history_and_corrupt_copy(tmp_path):
-    store = RecoveryStore(tmp_path / "store")
+    store = RecoveryStore.create(tmp_path / "store", tmp_path / "trust")
     name = store.backup(START, b"fixture", {}, [OWNER], {})
     with pytest.raises(RecoveryError, match="Incomplete"):
         store.verify_deletions({OWNER: START.isoformat()})
@@ -43,3 +43,22 @@ def test_fail_closed_on_missing_history_and_corrupt_copy(tmp_path):
     copy.unlink()
     with pytest.raises(RecoveryError, match="missing"):
         store.expire(START + RETENTION, {})
+
+
+def test_reopen_requires_current_checkpoint_and_fenced_deletions(tmp_path):
+    store = RecoveryStore.create(tmp_path / "store", tmp_path / "trust")
+    store.capture_deletion(OWNER, START)
+    markers = {OWNER: START.isoformat()}
+    with pytest.raises(RecoveryError, match="cutover"):
+        store.frozen_record()
+    store.set_cutover(markers, closed=True)
+    reopened = RecoveryStore(store.directory, store.trust)
+    assert reopened.frozen_record()["deletions"] == markers
+    with pytest.raises(RecoveryError, match="frozen"):
+        reopened.capture_deletion(OWNER, START)
+    reopened.set_cutover(markers, closed=False)
+    with pytest.raises(RecoveryError, match="cutover"):
+        store.frozen_record()
+    (store.trust / "checkpoint").unlink()
+    with pytest.raises(FileNotFoundError):
+        RecoveryStore(store.directory, store.trust)

@@ -54,8 +54,9 @@ def login(browser, uid):
     headers["x-csrf-token"] = challenge.json()["csrf_token"]
     response = browser.post("/api/account/session", headers=headers, json={"id_token": uid})
     require(response.status_code == 200, "Sign-in failed")
-    headers["x-account-id"] = response.json()["username"]
-    headers["x-csrf-token"] = response.json()["csrf_token"]
+    data = response.json()
+    headers["x-account-id"] = data["username"]
+    headers["x-csrf-token"] = data["csrf_token"]
     return headers
 
 
@@ -63,8 +64,9 @@ def save(browser, headers, version, quantity):
     row = {"part_id": 1, "kind": "blade", "name": "Fixture Blade", "quantity": quantity}
     response = browser.put(INVENTORY, headers=headers, json={"version": version, "rows": [row]})
     require(response.status_code == 200, "Inventory write failed")
-    require(response.json()["version"] == version + 1, "Version mismatch")
-    return response.json()["rows"]
+    data = response.json()
+    require(data["version"] == version + 1, "Version mismatch")
+    return data["rows"]
 
 
 def check_previous(socket, database):

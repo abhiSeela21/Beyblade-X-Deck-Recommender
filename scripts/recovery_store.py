@@ -19,12 +19,24 @@ class RecoveryError(RuntimeError):
 class RecoveryStore:
     """Single writer. An absent, altered or rolled-back record blocks recovery."""
 
-    def __init__(self, directory: Path):
-        directory.mkdir(mode=0o700)
+    def __init__(self, directory: Path, trust: Path):
         self.directory = directory
-        self._cipher = AESGCM(AESGCM.generate_key(bit_length=256))
-        self._checkpoint = None
-        self._save({"copies": {}, "deletions": {}})
+        self.trust = trust
+        self._cipher = AESGCM((trust / "key").read_bytes())
+        self.record()
+
+    @classmethod
+    def create(cls, directory: Path, trust: Path):
+        directory.mkdir(mode=0o700)
+        trust.mkdir(mode=0o700)
+        key = AESGCM.generate_key(bit_length=256)
+        cls._write(trust / "key", key)
+        store = cls.__new__(cls)
+        store.directory = directory
+        store.trust = trust
+        store._cipher = AESGCM(key)
+        store._save({"copies": {}, "deletions": {}, "cutover": False})
+        return store
 
     def _seal(self, name, data):
         nonce = os.urandom(12)
@@ -33,23 +45,29 @@ class RecoveryStore:
     def _open(self, name, data):
         return self._cipher.decrypt(data[:12], data[12:], name.encode())
 
-    def _save(self, record):
-        sealed = self._seal("deletions", json.dumps(record).encode())
-        with NamedTemporaryFile(dir=self.directory, delete=False) as pending:
-            pending.write(sealed)
+    @staticmethod
+    def _write(path, data):
+        with NamedTemporaryFile(dir=path.parent, delete=False) as pending:
+            pending.write(data)
             pending.flush()
             os.fsync(pending.fileno())
-        Path(pending.name).replace(self.directory / "deletions")
-        self._checkpoint = hashlib.sha256(sealed).digest()
+        Path(pending.name).replace(path)
+
+    def _save(self, record):
+        sealed = self._seal("deletions", json.dumps(record).encode())
+        self._write(self.directory / "deletions", sealed)
+        self._write(self.trust / "checkpoint", hashlib.sha256(sealed).digest())
 
     def record(self):
         sealed = (self.directory / "deletions").read_bytes()
-        if hashlib.sha256(sealed).digest() != self._checkpoint:
+        if hashlib.sha256(sealed).digest() != (self.trust / "checkpoint").read_bytes():
             raise RecoveryError("Deletion checkpoint mismatch")
         return json.loads(self._open("deletions", sealed))
 
     def capture_deletion(self, owner, timestamp):
         record = self.record()
+        if record["cutover"]:
+            raise RecoveryError("Deletion record frozen")
         record["deletions"][str(owner)] = timestamp.isoformat()
         self._save(record)
 
@@ -59,10 +77,27 @@ class RecoveryStore:
             raise RecoveryError("Incomplete deletion history")
         return record
 
+    def set_cutover(self, expected, *, closed):
+        record = self.verify_deletions(expected)
+        record["cutover"] = closed
+        self._save(record)
+
+    def frozen_record(self):
+        record = self.record()
+        if not record["cutover"]:
+            raise RecoveryError("No verified cutover")
+        return record
+
+    def counts(self):
+        record = self.record()
+        return len(record["copies"]), len(record["deletions"])
+
     def backup(self, now, dump, fingerprint, owners, deletions):
         if now.utcoffset() != timedelta():
             raise RecoveryError("UTC backup time required")
         record = self.verify_deletions(deletions)
+        if record["cutover"]:
+            raise RecoveryError("Backup during cutover")
         name = now.strftime("%Y%m%dT%H%M%S%fZ")
         sealed = self._seal(name, dump)
         with (self.directory / name).open("xb") as output:
@@ -93,6 +128,8 @@ class RecoveryStore:
 
     def expire(self, now, expected):
         record = self.verify_deletions(expected)
+        if record["cutover"]:
+            raise RecoveryError("Expiry during cutover")
         copies = record["copies"]
         if set(path.name for path in self.directory.iterdir()) != {"deletions", *copies}:
             raise RecoveryError("Untracked or missing recovery copy")
