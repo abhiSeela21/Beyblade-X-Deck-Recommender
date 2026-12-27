@@ -11,7 +11,8 @@ ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES REVOKE USAGE ON TYPES FROM PUBLIC;
 
 GRANT SELECT ON TABLE public.parts, public.aliases, public.source_parts,
-    public.events, public.combos, public.combo_components, public.observations
+    public.events, public.combos, public.combo_components, public.observations,
+    public.published_refreshes
     TO deck_scout_runtime;
 
 GRANT SELECT ON public.hosted_projects, public.hosted_owners TO deck_scout_runtime;
