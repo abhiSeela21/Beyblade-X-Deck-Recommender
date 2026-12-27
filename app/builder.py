@@ -15,6 +15,7 @@ from app.domain.assemblies import (
 )
 from app.domain.assembly_ranking import recommend_assemblies
 from app.domain.capacity import recommend_capacity
+from app.domain.large_search import MAX_CANDIDATES
 from app.domain.models import DRAFT_RULESET, RULESET, Combo, RecommendationRequest
 from app.domain.rules import lineup_errors, unsupported_part
 from app.repository import application_parts, load_evidence
@@ -48,7 +49,11 @@ def inventory_input(payload: RecommendationRequest, session: Session):
 
 
 def build_recommendations(
-    payload: AppRecommendationRequest, session: Session, *, include_sync: bool = True
+    payload: AppRecommendationRequest,
+    session: Session,
+    *,
+    include_sync: bool = True,
+    max_candidates: int = MAX_CANDIDATES,
 ):
     all_parts, quantities = inventory_input(payload, session)
     rules = RULESETS.get(payload.ruleset)
@@ -62,7 +67,14 @@ def build_recommendations(
     extended = rules.id in {ASSEMBLY_RULESET.id, ASSEMBLY_DRAFT_RULESET.id}
     evidence = load_evidence(session, include_assemblies=extended, include_sync=include_sync)
     method = recommend_assemblies if extended else recommend_capacity
-    result = method(all_parts, quantities, evidence, rules, preview=payload.allow_provisional)
+    result = method(
+        all_parts,
+        quantities,
+        evidence,
+        rules,
+        preview=payload.allow_provisional,
+        max_candidates=max_candidates,
+    )
     result["rules_profile"] = asdict(rules)
     result["evidence"] = {
         "eligible_events": evidence.eligible_events,

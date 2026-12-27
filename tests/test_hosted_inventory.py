@@ -5,9 +5,18 @@ from time import time
 from fastapi.testclient import TestClient
 
 from app.db import Alias, HostedProject, PartRecord
+from app.hosted_traffic import LIMITS
 
 
-def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hosted_environment):
+def test_hosted_inventory_versions_and_owner_isolation(
+    guest_app, factory, hosted_environment, monkeypatch
+):
+    postgres = factory.kw["bind"].dialect.name == "postgresql"
+    if postgres:
+        monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    else:
+        # SQLite exercises the inventory contract without PostgreSQL advisory locks.
+        monkeypatch.setattr("app.hosted_traffic.charge", lambda *args: None)
     with factory.begin() as session:
         session.add(HostedProject(project_id="deck-scout-fixture", registration_open=True))
     with factory() as session:
@@ -51,7 +60,7 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
         preview = "/api/account/inventory/preview"
         assert client.get(export).status_code == 401
         backup = {"format": "deck-scout-account-inventory", "version": 1, "rows": []}
-        assert client.post(preview, json=backup).status_code == 401
+        assert client.post(preview, headers=origin, json=backup).status_code == 401
         a = sign_in("synthetic-a")
         for key in ("origin", "x-csrf-token"):
             assert (
@@ -120,6 +129,15 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
             == 200
         )
         assert client.get(export, headers=a).json()["rows"] == []
+        if postgres:
+            monkeypatch.setitem(LIMITS, "backup", (1, 1))
+            for response in (
+                client.get(export, headers=a),
+                client.post(preview, headers=a, json=backup),
+            ):
+                assert response.status_code == 429
+                assert response.headers["cache-control"] == "no-store"
+            assert client.get("/api/account/inventory", headers=a).status_code == 200
         assert (
             client.patch(
                 f"/api/account/inventory/{part_id}",
@@ -128,3 +146,16 @@ def test_hosted_inventory_versions_and_owner_isolation(guest_app, factory, hoste
             ).status_code
             == 409
         )
+
+        # The individual writes fit, but expanding the inventory must never
+        # leave an export that exceeds the transfer limit.
+        monkeypatch.setattr("app.hosted_inventory.INVENTORY_LIMIT", 150)
+        inventory = "/api/account/inventory"
+        unresolved = {"kind": "bit", "name": "日" * 10, "quantity": 1}
+        accepted = client.put(inventory, headers=a, json={"version": 2, "rows": [unresolved]})
+        assert accepted.status_code == 200
+        rejected = client.patch(
+            f"{inventory}/{part_id}", headers=a, json={"row_version": 2, "quantity": 1}
+        )
+        assert rejected.status_code == 422
+        assert client.get(inventory, headers=a).json() == accepted.json()

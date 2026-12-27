@@ -71,3 +71,6 @@ contents are kept outside Git.
 
 The local app is available today. A hosted release with guest access and
 private inventory sync is planned.
+
+The hosted guest Builder keeps inventory in the browser. CSV previews and
+recommendation requests update shared rate-limit counters in PostgreSQL.

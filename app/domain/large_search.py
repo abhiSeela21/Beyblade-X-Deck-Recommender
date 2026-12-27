@@ -6,6 +6,8 @@ from itertools import product
 from app.domain.models import Combo, Evidence, Part, Ruleset
 from app.domain.rules import lineup_errors, supported_inventory
 
+MAX_CANDIDATES = 250_000
+
 
 def search_large(
     parts: list[Part],
@@ -16,6 +18,7 @@ def search_large(
     preview: bool,
     limit: int,
     max_nodes: int,
+    max_candidates: int = MAX_CANDIDATES,
 ) -> dict:
     usable, warnings = supported_inventory(parts, quantities, rules)
     groups = [[p for p in usable if p.kind == kind] for kind in ("blade", "ratchet", "bit")]
@@ -27,11 +30,13 @@ def search_large(
         "warnings": warnings,
         "candidate_count": count,
     }
-    if count > 250_000:
+    if count > max_candidates:
         return {
             **base,
             "status": "search_limit",
-            "message": "Search supports up to 250,000 candidate combos. Reduce the inventory.",
+            "message": (
+                f"Search supports up to {max_candidates:,} candidate combos. Reduce the inventory."
+            ),
         }
     candidates = [Combo(*items) for items in product(*groups)]
     return search_candidates(

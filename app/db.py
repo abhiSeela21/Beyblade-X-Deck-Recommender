@@ -15,6 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
     false,
+    func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -128,10 +129,19 @@ class RecommendationRecord(Base):
     output: Mapped[dict] = mapped_column(JSON)
 
 
+class HostedTraffic(Base):
+    __tablename__ = "hosted_traffic"
+    category: Mapped[str] = mapped_column(String(24), primary_key=True)
+    visitor: Mapped[str] = mapped_column(String(64), primary_key=True)
+    minute: Mapped[int]
+    requests: Mapped[int]
+
+
 class HostedProject(Base):
     __tablename__ = "hosted_projects"
     project_id: Mapped[str] = mapped_column(String(30), primary_key=True)
     registration_open: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    registration_paused: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
 class HostedOwner(Base):
@@ -147,6 +157,14 @@ class HostedOwner(Base):
     suspended: Mapped[bool] = mapped_column(Boolean, server_default=false())
     inventory_version: Mapped[int] = mapped_column(server_default="0")
     inventory_rows: Mapped[list] = mapped_column(JSON, server_default="[]")
+
+
+class HostedDeletion(Base):
+    """Restore marker independent of the removed account and Firebase identity."""
+
+    __tablename__ = "hosted_deletions"
+    owner_id: Mapped[UUID] = mapped_column(primary_key=True)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class HostedSession(Base):

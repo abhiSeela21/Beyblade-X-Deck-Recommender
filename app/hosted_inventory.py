@@ -10,9 +10,11 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.accounts import InventoryUpdate, QuantityUpdate, version_rows
-from app.db import Alias, HostedOwner, PartRecord
+from app.db import Alias, HostedOwner, HostedSession, PartRecord, utcnow
 from app.domain.models import normalize
-from app.hosted_sessions import require_session
+from app.hosted_http import INVENTORY_LIMIT
+from app.hosted_sessions import COOKIE, require_account_session
+from app.hosted_traffic import admit
 
 
 class BackupRow(BaseModel):
@@ -63,6 +65,43 @@ def preview_rows(session, rows):
     ]
 
 
+def inventory_backup(rows):
+    return {
+        "format": "deck-scout-account-inventory",
+        "version": 1,
+        "rows": [
+            {
+                "kind": row["kind"],
+                "name": row["name"],
+                "quantity": row["quantity"],
+                "unresolved": row["part_id"] is None,
+            }
+            for row in rows
+            if row["quantity"] or row["part_id"] is None
+        ],
+    }
+
+
+def check_restore_size(rows):
+    # Check the canonical rows after catalog expansion and PATCH. A request
+    # that fits on its own can otherwise leave an inventory too large to restore.
+    backup = inventory_backup(rows)
+    if len(JSONResponse(backup).body) > INVENTORY_LIMIT:
+        raise HTTPException(422, "Inventory backup would exceed the size limit.")
+    # A large numeric part ID can take more space than the unresolved flag.
+    # Reserve room for the longest supported inventory version on a later restore.
+    replacement = {
+        "version": 2**31 - 2,
+        "rows": [
+            {key: value for key, value in row.items() if key != "version"}
+            for row in rows
+            if row["quantity"] or row["part_id"] is None
+        ],
+    }
+    if len(JSONResponse(replacement).body) > INVENTORY_LIMIT:
+        raise HTTPException(422, "Inventory restore would exceed the size limit.")
+
+
 def snapshot(owner):
     return {
         "username": str(owner.id),
@@ -73,15 +112,21 @@ def snapshot(owner):
 
 def register_inventory_routes(app, settings):
     def owner_for(request, session):
-        login = require_session(request, session, settings)
+        login = require_account_session(request, session, settings)
         owner = session.get(HostedOwner, login.owner_id)
-        if request.headers.get("x-account-id") != str(owner.id):
-            raise HTTPException(409, "The signed-in account changed. Reload before continuing.")
+        if owner is None:
+            raise HTTPException(401, "Sign in required.")
         return owner
+
+    def limit_account_request(request, category):
+        if not request.cookies.get(COOKIE):
+            raise HTTPException(401, "Sign in required.")
+        admit(request, category)
 
     def store(session, owner, rows, version):
         if len(rows) > 10_000:
             raise HTTPException(422, "Inventory exceeds the supported row limit.")
+        check_restore_size(rows)
         result = session.execute(
             update(HostedOwner)
             .where(
@@ -101,27 +146,38 @@ def register_inventory_routes(app, settings):
         with Session(request.app.state.database_engine) as session:
             return snapshot(owner_for(request, session))
 
-    @app.get("/api/account/inventory/export")
-    def export(request: Request):
+    @app.get("/api/account/export")
+    def export_account(request: Request):
+        limit_account_request(request, "backup")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
+            expirations = session.scalars(
+                select(HostedSession.expires_at)
+                .where(HostedSession.owner_id == owner.id, HostedSession.expires_at > utcnow())
+                .order_by(HostedSession.expires_at)
+            ).all()
             return {
-                "format": "deck-scout-account-inventory",
+                "format": "deck-scout-account-data",
                 "version": 1,
-                "rows": [
-                    {
-                        "kind": row["kind"],
-                        "name": row["name"],
-                        "quantity": row["quantity"],
-                        "unresolved": row["part_id"] is None,
-                    }
-                    for row in owner.inventory_rows
-                    if row["quantity"] or row["part_id"] is None
-                ],
+                "account_id": str(owner.id),
+                "firebase_project": owner.project_id,
+                "firebase_uid": owner.uid,
+                "accepted": owner.accepted,
+                "suspended": owner.suspended,
+                "inventory": {"version": owner.inventory_version, "rows": owner.inventory_rows},
+                "session_expirations": expirations,
             }
+
+    @app.get("/api/account/inventory/export")
+    def export(request: Request):
+        limit_account_request(request, "backup")
+        with Session(request.app.state.database_engine) as session:
+            owner = owner_for(request, session)
+            return inventory_backup(owner.inventory_rows)
 
     @app.post("/api/account/inventory/preview")
     def preview(payload: AccountBackup, request: Request):
+        limit_account_request(request, "backup")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             return {
@@ -131,6 +187,7 @@ def register_inventory_routes(app, settings):
 
     @app.put("/api/account/inventory")
     def replace(payload: InventoryUpdate, request: Request):
+        limit_account_request(request, "edits")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             if payload.version != owner.inventory_version:
@@ -168,6 +225,7 @@ def register_inventory_routes(app, settings):
 
     @app.patch("/api/account/inventory/{part_id}")
     def quantity(part_id: int, payload: QuantityUpdate, request: Request):
+        limit_account_request(request, "edits")
         with Session(request.app.state.database_engine) as session:
             owner = owner_for(request, session)
             part = session.get(PartRecord, part_id) if 0 < part_id < 2**31 else None

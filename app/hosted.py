@@ -11,15 +11,17 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
 from app.domain.assemblies import ASSEMBLY_DRAFT_RULESET, ASSEMBLY_RULESET
-from app.hosted_firebase import firebase_verifier
+from app.hosted_firebase import FIREBASE_PROJECT_ID, firebase_verifier
 from app.hosted_guest import register_guest_routes
+from app.hosted_http import HostedHTTP, response_headers
 from app.hosted_inventory import register_inventory_routes
 from app.hosted_sessions import register_session_routes
+from app.hosted_traffic import trusted_proxies
 
 ROOT = Path(__file__).resolve().parent
 HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -50,7 +52,7 @@ def pooled_database_url(database_url):
 
 def create_hosted_engine(database_url):
     """Create a lazy, bounded pool for the hosted runtime login."""
-    return create_engine(
+    engine = create_engine(
         pooled_database_url(database_url),
         pool_size=2,
         max_overflow=0,
@@ -63,6 +65,14 @@ def create_hosted_engine(database_url):
             "prepare_threshold": None,
         },
     )
+
+    @event.listens_for(engine, "begin")
+    def bound_queries(connection):
+        # Transaction pooling requires local settings on each transaction.
+        connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
+        connection.exec_driver_sql("SET LOCAL lock_timeout = '3s'")
+
+    return engine
 
 
 def required(name):
@@ -78,6 +88,7 @@ class HostedSettings:
     database_url: str = field(repr=False)
     firebase_project: str
     firebase_credentials: Path = field(repr=False)
+    support_email: str
 
     @classmethod
     def from_environment(cls):
@@ -89,7 +100,7 @@ class HostedSettings:
         pooled_database_url(database_url)
 
         project = required("FIREBASE_PROJECT_ID")
-        if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", project):
+        if not FIREBASE_PROJECT_ID.fullmatch(project):
             raise ValueError("FIREBASE_PROJECT_ID must be a Firebase project ID.")
         credentials = Path(required("FIREBASE_ADMIN_CREDENTIALS_FILE"))
         try:
@@ -106,12 +117,16 @@ class HostedSettings:
             )
         ):
             raise ValueError("Firebase service account credentials must match FIREBASE_PROJECT_ID.")
-        return cls(origin, database_url, project, credentials)
+        email = required("DECK_SCOUT_SUPPORT_EMAIL")
+        if len(email) > 254 or not re.fullmatch(
+            rf"[a-zA-Z0-9_+-]+(?:\.[a-zA-Z0-9_+-]+)*@{HOSTNAME}", email
+        ):
+            raise ValueError("DECK_SCOUT_SUPPORT_EMAIL must be a public email address.")
+        return cls(origin, database_url, project, credentials, email)
 
 
 def create_hosted_app() -> FastAPI:
     settings = HostedSettings.from_environment()
-    authority = settings.origin.removeprefix("https://")
 
     @asynccontextmanager
     async def lifespan(app):
@@ -134,14 +149,17 @@ def create_hosted_app() -> FastAPI:
     )
     templates = Jinja2Templates(directory=ROOT / "templates")
 
-    @app.middleware("http")
-    async def canonical_host(request: Request, call_next):
-        if [host.lower() for host in request.headers.getlist("host")] != [authority]:
-            return JSONResponse({"detail": "Unrecognized host."}, status_code=400)
-        response = await call_next(request)
-        if request.url.path.startswith(("/api/account/", "/api/guest/")):
-            response.headers["Cache-Control"] = "no-store"
-        return response
+    app.state.trusted_proxies = trusted_proxies(os.getenv("DECK_SCOUT_TRUSTED_PROXIES"))
+    app.add_middleware(HostedHTTP, origin=settings.origin, project=settings.firebase_project)
+
+    # FastAPI's outer error middleware sends unhandled 500s outside HostedHTTP.
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, exc: Exception):
+        return JSONResponse(
+            {"detail": "Unexpected server error. Try again."},
+            status_code=500,
+            headers=response_headers(settings.firebase_project),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
@@ -178,6 +196,16 @@ def create_hosted_app() -> FastAPI:
                 "rules": asdict(ASSEMBLY_RULESET),
                 "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
             },
+        )
+
+    @app.get("/privacy")
+    @app.get("/support")
+    @app.get("/sources")
+    def information(request: Request):
+        return templates.TemplateResponse(
+            request=request,
+            name="information.html",
+            context={"page": request.url.path, "support_email": settings.support_email},
         )
 
     @app.api_route("/static/app.js", methods=["GET", "HEAD"], include_in_schema=False)

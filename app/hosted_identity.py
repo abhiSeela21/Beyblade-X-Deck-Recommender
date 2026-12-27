@@ -39,7 +39,9 @@ def resolve_hosted_owner(
     if owner is None:
         # A competing insert may win. Read its status in a fresh statement at READ COMMITTED.
         eligible = select(literal(uuid4()), HostedProject.project_id, literal(uid)).where(
-            HostedProject.project_id == project_id, HostedProject.registration_open
+            HostedProject.project_id == project_id,
+            HostedProject.registration_open,
+            ~HostedProject.registration_paused,
         )
         session.execute(
             insert(HostedOwner)

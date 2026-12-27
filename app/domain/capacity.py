@@ -1,6 +1,6 @@
 """Application exact-combo capacity path; the frozen optimizer remains unchanged."""
 
-from app.domain.large_search import search_large
+from app.domain.large_search import MAX_CANDIDATES, search_large
 from app.domain.models import Evidence, Part, Ruleset, normalize
 from app.domain.ranking import recommend
 from app.domain.rules import supported_inventory
@@ -15,6 +15,7 @@ def recommend_capacity(
     preview: bool = False,
     limit: int = 3,
     max_nodes: int = 200_000,
+    max_candidates: int = MAX_CANDIDATES,
 ) -> dict:
     """Use a reported-candidate certificate, then full exact search if necessary.
 
@@ -57,4 +58,6 @@ def recommend_capacity(
                 "fully_reported_lineups": limit,
             },
         }
-    return search_large(parts, quantities, evidence, rules, **options)
+    return search_large(
+        parts, quantities, evidence, rules, max_candidates=max_candidates, **options
+    )

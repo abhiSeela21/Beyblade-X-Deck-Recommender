@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import expect
 
-from app.db import HostedProject
+from app.hosted_traffic import LIMITS
+from scripts.hosted_session_admin import open_registration
 from tests.browser.test_hosted_guest import preview_csv
 from tests.browser.test_layout import assert_no_overflow
 
@@ -60,7 +61,7 @@ def devices(page, browser, guest_app, factory, hosted_environment, monkeypatch):
     monkeypatch.setenv("FIREBASE_WEB_API_KEY", "fixture-key")
     monkeypatch.setenv("FIREBASE_WEB_APP_ID", "fixture-app")
     with factory.begin() as session:
-        session.add(HostedProject(project_id="deck-scout-fixture", registration_open=True))
+        open_registration(session, project_id="deck-scout-fixture")
     page.set_viewport_size({"width": 375, "height": 900})
     other = browser.new_context(viewport={"width": 1440, "height": 900})
     second = other.new_page()
@@ -91,7 +92,7 @@ def devices(page, browser, guest_app, factory, hosted_environment, monkeypatch):
                 headers=request.all_headers(),
                 content=request.post_data_buffer,
             )
-            if path.startswith("/api/account/inventory"):
+            if path.startswith("/api/account/inventory") or path == "/api/account":
                 calls.append(request.method)
                 if drop and request.method == drop[0]:
                     assert response.status_code == 200
@@ -109,10 +110,8 @@ def devices(page, browser, guest_app, factory, hosted_environment, monkeypatch):
         def login(device, uid):
             device.evaluate("uid => window.syntheticUid = uid", uid)
             click(device, "google-login")
-            device.wait_for_function("!document.querySelector('#account-controls').disabled")
-            assert device.locator("#account-name").is_visible(), device.locator(
-                "#account-feedback"
-            ).inner_text()
+            expect(device.locator("#account-name")).to_be_visible()
+            expect(device.locator("#account-controls")).not_to_have_attribute("disabled", "")
             assert device.evaluate("window.active === false && window.deleted")
 
         for device in (page, second):
@@ -211,6 +210,158 @@ def test_sync(devices):
     login(second, "owner-a")
     check(second, 1, 2)
     assert second.evaluate("localStorage.length") == 0
+
+
+def test_retry_preserves_pending_quantity(devices, monkeypatch):
+    page, second, login, click, calls, _ = devices
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    monkeypatch.setitem(LIMITS, "edits", (1, 2))
+    login(page, "retry-owner")
+    login(second, "retry-owner")
+    field = page.get_by_label("Test blade 1 quantity")
+    field.fill("2")
+    field.press("Tab")
+    expect(field).to_have_value("2")
+    field.fill("7")
+    field.press("Tab")
+    expect(page.locator("#account-sync-status")).to_contain_text("× 7 pending")
+    expect(page.locator("#account-sync-status")).to_contain_text("55 seconds")
+    expect(page.locator("#account-retry")).to_be_visible()
+    expect(page.locator("#build-button")).to_be_disabled()
+    click(second, "account-reload")
+    expect(second.get_by_label("Test blade 1 quantity")).to_have_value("2")
+    calls.clear()
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1260)
+    click(page, "account-retry")
+    expect(field).to_have_value("7")
+    expect(page.locator("#account-retry")).to_be_hidden()
+    assert calls == ["GET", "PATCH"]
+    click(second, "account-reload")
+    expect(second.get_by_label("Test blade 1 quantity")).to_have_value("7")
+
+
+def test_retry_keeps_reviewed_backup(devices, monkeypatch):
+    page, _, login, click, _, _ = devices
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1205)
+    monkeypatch.setitem(LIMITS, "edits", (1, 2))
+    login(page, "backup-retry")
+    field = page.get_by_label("Test blade 1 quantity")
+    field.fill("2")
+    field.press("Tab")
+    expect(field).to_have_value("2")
+    backup = {
+        "format": "deck-scout-account-inventory",
+        "version": 1,
+        "rows": [{"kind": "blade", "name": "Test blade 1", "quantity": 5}],
+    }
+    page.locator("#account-file").set_input_files(
+        {
+            "name": "account.json",
+            "mimeType": "application/json",
+            "buffer": json.dumps(backup).encode(),
+        }
+    )
+    click(page, "apply-backup")
+    expect(page.locator("#backup-status")).to_contain_text("55 seconds")
+    expect(page.locator("#backup-review")).to_be_visible()
+    monkeypatch.setattr("app.hosted_traffic.database_seconds", lambda session: 1260)
+    click(page, "apply-backup")
+    expect(page.locator("#backup-review")).to_be_hidden()
+    expect(field).to_have_value("5")
+
+
+def test_information_pages(devices):
+    page, second, *_ = devices
+    for device in (page, second):
+        for title in ("Privacy", "Support", "Sources"):
+            device.get_by_role("link", name=title, exact=True).first.click()
+            expect(device.get_by_role("heading", name=title, exact=True)).to_be_visible()
+            assert_no_overflow(device)
+        device.get_by_role("link", name="Return to Deck Scout").click()
+        expect(device.locator("#google-login")).to_be_enabled()
+
+
+def test_account_data_and_deletion(devices):
+    page, second, login, click, calls, _ = devices
+    preview_csv(page, "Item,Type,Qty\nTest blade 1,Blade,2")
+    click(page, "apply-backup")
+    guest = page.evaluate("JSON.stringify(localStorage)")
+    login(page, "delete-owner")
+    click(page, "compare-replace")
+    click(page, "compare-save")
+    expect(page.locator("#account-summary")).to_contain_text("2 copies")
+    login(second, "delete-owner")
+    page.locator("#account-data summary").click()
+    with page.expect_download() as download:
+        click(page, "account-data-export")
+    data = json.loads(download.value.path().read_text())
+    assert data["firebase_uid"] == "delete-owner"
+    assert data["inventory"]["rows"][0]["quantity"] == 2
+    assert len(data["session_expirations"]) == 2
+    click(page, "account-delete")
+    expect(page.locator("#delete-review")).to_be_visible()
+    assert_no_overflow(page)
+    click(page, "delete-cancel")
+    assert "DELETE" not in calls
+    click(page, "account-delete")
+    click(page, "delete-confirm")
+    expect(page.locator("#account-feedback")).to_contain_text("Account deleted")
+    expect(page.locator("#account-name")).to_be_empty()
+    assert calls.count("DELETE") == 1
+    assert page.evaluate("JSON.stringify(localStorage)") == guest
+    expect(page.get_by_label("Test blade 1 quantity")).to_have_value("2")
+    click(second, "account-reload")
+    expect(second.locator("#google-login")).to_be_visible()
+    expect(second.locator("#account-rows")).to_be_empty()
+    expect(second.get_by_label("Test blade 1 quantity")).to_have_value("0")
+    page.reload()
+    expect(page.locator("#google-login")).to_be_visible()
+    expect(page.get_by_label("Test blade 1 quantity")).to_have_value("2")
+
+
+@pytest.mark.parametrize("case", ["explicit-null", "omitted-id", "after-patch"])
+def test_large_account_backup_round_trip(devices, case):
+    page, _, login, click, _, _ = devices
+    login(page, "large-backup")
+    # Each initial PUT fits 4 MiB. Omitted IDs add 18 bytes per exported row.
+    # The PATCH case starts one byte below 4 MiB and adds a matched blade.
+    initial_bytes = page.evaluate(
+        """async (testCase) => {
+            const patched = testCase === "after-patch";
+            const rows = Array.from({ length: patched ? 9999 : 10000 }, (_, i) => {
+                const wide = testCase === "omitted-id" ? 64 : patched && i < 2350 ? 58 : 57;
+                const name = "日".repeat(wide) + String(i).padStart(250 - wide, "a");
+                const row = {kind: "blade", name, quantity: 1};
+                if (testCase !== "omitted-id") row.part_id = null;
+                return row;
+            });
+            await replaceAccountInventory(rows, 0);
+            return new Blob([JSON.stringify({version: 0, rows})]).size;
+        }""",
+        case,
+    )
+    assert initial_bytes <= 4 * 1024**2
+    if case == "after-patch":
+        assert initial_bytes == 4 * 1024**2 - 1
+        field = page.get_by_label("Test blade 1 quantity")
+        field.fill("1")
+        field.press("Tab")
+    expect(page.locator("#account-summary")).to_contain_text("10000 copies")
+    saved = page.evaluate("accountInventory")
+    with page.expect_download() as download:
+        click(page, "account-export")
+    path = download.value.path()
+    assert path.stat().st_size > 4 * 1024**2
+    if case == "omitted-id":
+        assert path.stat().st_size > 4 * 1024**2 + 32 * 1024
+    page.locator("#account-file").set_input_files(path)
+    unresolved = 9999 if case == "after-patch" else 10000
+    expect(page.locator("#backup-summary")).to_contain_text(f"{unresolved} unresolved rows")
+    click(page, "apply-backup")
+    expect(page.locator("#account-sync-status")).to_have_text("Account inventory imported.")
+    restored = page.evaluate("accountInventory")
+    assert restored["version"] == saved["version"] + 1
+    assert restored["rows"] == saved["rows"]
 
 
 def test_account_backup_round_trip(devices):
