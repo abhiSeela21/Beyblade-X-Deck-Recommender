@@ -3,7 +3,7 @@
 import hashlib
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -68,7 +68,7 @@ class RecoveryStore:
         record = self.record()
         if record["cutover"]:
             raise RecoveryError("Deletion record frozen")
-        record["deletions"][str(owner)] = timestamp.isoformat()
+        record["deletions"][str(owner)] = timestamp.astimezone(UTC).isoformat()
         self._save(record)
 
     def verify_deletions(self, expected):

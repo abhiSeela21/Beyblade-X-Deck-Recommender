@@ -4,6 +4,7 @@ import hashlib
 import json
 import subprocess
 from dataclasses import dataclass
+from datetime import UTC
 from pathlib import Path
 
 from psycopg import sql
@@ -43,7 +44,7 @@ def fingerprint(conn):
 
 def markers(conn):
     return {
-        str(owner): timestamp.isoformat()
+        str(owner): timestamp.astimezone(UTC).isoformat()
         for owner, timestamp in conn.execute("SELECT owner_id, deleted_at FROM hosted_deletions")
     }
 
