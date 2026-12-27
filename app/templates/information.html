@@ -39,12 +39,22 @@
     <h2>Privacy and family requests</h2>
     <p>For access, deletion, a Firebase profile request or a child’s privacy concern, describe the request and a way to reach you. We’ll explain the verification steps before asking for any additional information.</p>
     {% else %}
-    <p>Deck Scout is an independent project. It uses published tournament reports from the <a href="https://community.worldbeyblade.org/t/new-org-tools-waitlists-multi-schedule-judge-recruit-more/21771">World Beyblade Organization</a> and <a href="https://bblovea.netlify.app/record/">Ai no Athlete Cup</a>.</p>
+    <p>Deck Scout is an independent project. It uses published tournament reports from the <a href="https://community.worldbeyblade.org/t/wbo-leagues-an-updated-leaderboard-experience/20751">World Beyblade Organization</a> (<a href="https://worldbeyblade.org/pages.php?page=terms-of-service">terms</a>) and <a href="https://bblovea.netlify.app/record/">Ai no Athlete Cup</a>.</p>
+    <h2>Published refresh status</h2>
+    {% if refresh and refresh.status == "published" %}
+    <p><strong>Last successful published refresh:</strong> {{ refresh.published_at }} ({{ refresh.source }}). Published totals: {{ refresh.eligible_events }} eligible 3on3 events ({{ refresh.eligible_observations }} reported builds){% if refresh.first_event_date and refresh.last_event_date %}, {{ refresh.first_event_date }} to {{ refresh.last_event_date }}{% endif %}. Broader view: {{ refresh.broader_events }} events ({{ refresh.broader_observations }} reported builds).</p>
+    {% if refresh.coverage_note %}<p>{{ refresh.coverage_note }}</p>{% endif %}
+    {% elif refresh and refresh.status == "unavailable" %}
+    <p><strong>Last successful published refresh:</strong> temporarily unavailable. Check back shortly.</p>
+    {% else %}
+    <p><strong>Last successful published refresh:</strong> not yet published.</p>
+    {% endif %}
+    <p>The separate weekly Friday collector timestamp records local discovery only. Tournament data appears here only after manual review and explicit publication.</p>
     <h2>What the reports show</h2>
     <p>Explorer links to the original event and stage evidence when available. A reported build shows what a finisher used. Counts measure reported appearances and distinct events. They cannot tell you how often a build won a battle.</p>
     <h2>Coverage gaps</h2>
-    <p>Reports vary by organizer and stage. Missing reports, uncertain dates, ambiguous builds and incomplete stage information can leave gaps. The eligible view uses confirmed 3on3 evidence. The broader view includes additional imported reports.</p>
-    <p>Events from December 18–31, 2026 are reserved for independent evaluation. Later events may also be held out while that evaluation window is completed. Check the Builder for the latest eligible event date.</p>
+    <p>Reports vary by organizer, region and stage. Missing reports, uncertain dates or timezones, ambiguous builds, missing part mappings, incomplete stage evidence and unresolved source-reuse questions remain held out of publication. The eligible view uses confirmed 3on3 evidence. The broader view includes additional imported reports.</p>
+    <p>Events from December 18–31, 2026 are reserved for independent evaluation and excluded from published data. Later events remain held while complete evaluation windows are reviewed. Non-WBO Ai no Athlete Cup entries reflect winner-only Japanese series reports with noon JST date-only placeholders. Check the Builder for the latest eligible event date.</p>
     <h2>Corrections</h2>
     <p>Send the original report and supporting evidence to <a href="/support">Support</a>. We review corrections against the source before changing the dataset.</p>
     {% endif %}

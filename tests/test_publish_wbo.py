@@ -1,0 +1,378 @@
+"""Tests for manual WBO publishing workflow and the hosted Sources page."""
+
+import json
+from datetime import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
+
+from app.db import Event, ImportRun, PublishedRefresh
+from app.hosted import create_hosted_app
+from app.imports.publish import (
+    HoldResolution,
+    PublishError,
+    apply_publish,
+    preview_publish,
+    record_published_refresh,
+    verify_publish,
+)
+from scripts.publish_wbo import _reserve_receipt_path
+from scripts.rehearse_publish_wbo import (
+    encode_json,
+    make_request,
+    synthetic_receipt,
+    synthetic_stages,
+    synthetic_wbo,
+    table_map,
+)
+
+
+def _part_keys(wbo):
+    return [f"{p.kind}:{p.external_id}" for p in wbo.parts]
+
+
+def test_preview_apply_verify_and_replay(factory):
+    wbo = synthetic_wbo()
+    req = make_request(
+        wbo,
+        allow_catalog_changes=True,
+        approved_new_parts=_part_keys(wbo),
+        coverage_note="Synthetic baseline.",
+    )
+
+    preview = preview_publish(factory, req)
+    assert preview["mode"] == "preview"
+    assert preview["projected_totals"]["eligible_events"] == 1
+    assert preview["projected_totals"]["broader_events"] == 2
+    assert len(preview["catalog_changes"]["added"]) == len(wbo.parts)
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(Event)) == 0
+        assert session.scalar(select(func.count()).select_from(ImportRun)) == 0
+        assert session.scalar(select(func.count()).select_from(PublishedRefresh)) == 0
+
+    with pytest.raises(PublishError, match="--confirm-sha256"):
+        apply_publish(factory, req, confirm_sha256="0" * 64)
+
+    receipt = apply_publish(factory, req, confirm_sha256=req.approval.snapshot_sha256)
+    assert receipt["status"] == "verified"
+    assert receipt["replay"] is False
+    assert receipt["events_changed"] == 2
+    assert receipt["citations_verified"] > 0
+
+    verified = verify_publish(factory, req)
+    assert verified["status"] == "verified"
+    assert verified["totals"] == receipt["totals"]
+    assert verified["refresh_id"] == receipt["refresh_id"]
+
+    replay = apply_publish(factory, req, confirm_sha256=req.approval.snapshot_sha256)
+    assert replay["replay"] is True
+    assert replay["published_at"] == receipt["published_at"]
+    assert not any(replay["applied_counts"].values())
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(PublishedRefresh)) == 1
+
+
+def test_stale_replay_rejected_and_sources_stays_accurate(hosted_environment, factory):
+    wbo = synthetic_wbo()
+    initial = make_request(wbo, allow_catalog_changes=True, approved_new_parts=_part_keys(wbo))
+    apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
+
+    corrected = wbo.model_copy(deep=True)
+    corrected.events[0].observations.pop()
+    corr_req = make_request(
+        corrected,
+        allow_removals=True,
+        approved_removed_rows={"1": ["6"]},
+        coverage_note="Removed row 6.",
+    )
+    corr_receipt = apply_publish(
+        factory, corr_req, confirm_sha256=corr_req.approval.snapshot_sha256
+    )
+    assert corr_receipt["totals"]["eligible_observations"] == 5
+
+    before_stale = table_map(factory)
+    with pytest.raises(PublishError, match="Stale replay"):
+        apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
+    after_stale = table_map(factory)
+    for name in before_stale:
+        if name != "import_runs":
+            assert after_stale[name] == before_stale[name]
+
+    app = create_hosted_app()
+    with TestClient(app, base_url=hosted_environment) as client:
+        app.state.database_engine = factory.kw["bind"]
+        body = client.get("/sources").text
+        assert "1 eligible 3on3 events (5 reported builds)" in body
+
+
+def test_failure_recovery_and_approved_corrections(factory):
+    wbo = synthetic_wbo()
+    initial = make_request(wbo, allow_catalog_changes=True, approved_new_parts=_part_keys(wbo))
+    apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
+
+    corrected = wbo.model_copy(deep=True)
+    corrected.events[0].timezone = "America/New_York"
+    corrected.events[0].observations.pop()
+
+    with pytest.raises(PublishError, match="allow_removals"):
+        preview_publish(factory, make_request(corrected))
+
+    before_fail = table_map(factory)
+
+    def boom(_session):
+        raise RuntimeError("injected failure")
+
+    corr_req = make_request(corrected, allow_removals=True, approved_removed_rows={"1": ["6"]})
+    with pytest.raises(RuntimeError, match="injected failure"):
+        apply_publish(
+            factory,
+            corr_req,
+            confirm_sha256=corr_req.approval.snapshot_sha256,
+            after_write_hook=boom,
+        )
+    after_fail = table_map(factory)
+    for name in before_fail:
+        if name == "import_runs":
+            assert len(after_fail[name]) == len(before_fail[name]) + 1
+        else:
+            assert after_fail[name] == before_fail[name]
+    with factory() as session:
+        assert (
+            session.scalar(
+                select(func.count()).select_from(ImportRun).where(ImportRun.status == "failed")
+            )
+            == 1
+        )
+
+    receipt = apply_publish(factory, corr_req, confirm_sha256=corr_req.approval.snapshot_sha256)
+    assert receipt["events_changed"] == 1
+    assert receipt["totals"]["eligible_observations"] == 5
+    assert receipt["totals"]["first_event_date"] == "2026-12-01"
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(PublishedRefresh)) == 2
+
+
+def test_catalog_changes_require_explicit_approval(factory):
+    wbo = synthetic_wbo()
+    with pytest.raises(PublishError, match="Unapproved catalog changes"):
+        preview_publish(factory, make_request(wbo))
+
+    initial = make_request(wbo, allow_catalog_changes=True, approved_new_parts=_part_keys(wbo))
+    apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
+
+    modified = wbo.model_copy(deep=True)
+    modified.parts[0].raw = {**modified.parts[0].raw, "Lifecycle": "banned"}
+    with pytest.raises(PublishError, match="Unapproved catalog changes"):
+        preview_publish(factory, make_request(modified))
+
+    approved_mod = make_request(
+        modified,
+        allow_catalog_changes=True,
+        approved_modified_parts=[f"{modified.parts[0].kind}:{modified.parts[0].external_id}"],
+    )
+    preview = preview_publish(factory, approved_mod)
+    assert preview["catalog_changes"]["modified"] == [
+        {
+            "part": f"{modified.parts[0].kind}:{modified.parts[0].external_id}",
+            "fields": ["metadata_json"],
+        }
+    ]
+
+
+def test_pinned_receipt_revisions_holds_stages_and_unique_wbo_id(factory):
+    wbo = synthetic_wbo()
+    base_req = make_request(wbo, allow_catalog_changes=True, approved_new_parts=_part_keys(wbo))
+
+    # Omitted receipt and omitted stages rejected.
+    with pytest.raises(PublishError, match="requires a pinned --collector-receipt"):
+        preview_publish(
+            factory,
+            type(base_req)(
+                **{**base_req.__dict__, "collector_receipt_bytes": None},
+            ),
+        )
+    with pytest.raises(PublishError, match="requires a pinned --stages"):
+        preview_publish(
+            factory,
+            type(base_req)(
+                **{**base_req.__dict__, "stage_registry_bytes": None},
+            ),
+        )
+
+    # Empty receipt missing event entry rejected.
+    with pytest.raises(PublishError, match="no entry"):
+        preview_publish(
+            factory,
+            make_request(
+                wbo,
+                receipt_bytes=encode_json({"status": "complete", "reports": {}}),
+                allow_catalog_changes=True,
+                approved_new_parts=_part_keys(wbo),
+            ),
+        )
+
+    # Wrong approved revision rejected.
+    with pytest.raises(PublishError, match="revision mismatch"):
+        preview_publish(
+            factory,
+            make_request(
+                wbo,
+                approved_revisions={"1": "0" * 64, "2": "0" * 64},
+                allow_catalog_changes=True,
+                approved_new_parts=_part_keys(wbo),
+            ),
+        )
+
+    # Unresolved hold and wrong-revision hold resolution rejected.
+    held = synthetic_receipt(wbo, overrides={"1": {"holds": ["unverified_stage"]}})
+    held_rev = json.loads(held)["reports"]["1"]["revision"]
+    with pytest.raises(PublishError, match="Unresolved collector hold"):
+        preview_publish(
+            factory,
+            make_request(
+                wbo,
+                receipt_bytes=held,
+                allow_catalog_changes=True,
+                approved_new_parts=_part_keys(wbo),
+            ),
+        )
+    with pytest.raises(PublishError, match="Unresolved collector hold"):
+        preview_publish(
+            factory,
+            make_request(
+                wbo,
+                receipt_bytes=held,
+                approved_hold_resolutions={
+                    "1": {
+                        "unverified_stage": HoldResolution(
+                            revision="f" * 64,
+                            justification="Verified both 3on3 stage controls on official page.",
+                        )
+                    }
+                },
+                allow_catalog_changes=True,
+                approved_new_parts=_part_keys(wbo),
+            ),
+        )
+
+    # Matching revision hold resolution passes.
+    ok = preview_publish(
+        factory,
+        make_request(
+            wbo,
+            receipt_bytes=held,
+            approved_hold_resolutions={
+                "1": {
+                    "unverified_stage": HoldResolution(
+                        revision=held_rev,
+                        justification="Verified both 3on3 stage controls on official page.",
+                    )
+                }
+            },
+            allow_catalog_changes=True,
+            approved_new_parts=_part_keys(wbo),
+        ),
+    )
+    assert ok["exclusions_verified"] is True
+
+    # Stage title, URL, and battle-type mismatch rejected.
+    for field, value, message in (
+        ("event_title", "Different Title", "title does not match"),
+        ("event_url", "https://worldbeyblade.org/fixture/other", "URL does not match"),
+        ("finals_battle_type", 2, "battle types do not match"),
+    ):
+        stages = json.loads(synthetic_stages(wbo))
+        stages["1"][field] = value
+        if field == "finals_battle_type":
+            stages["1"]["finals_stage_label"] = "Counter · synthetic finals"
+        with pytest.raises(PublishError, match=message):
+            preview_publish(
+                factory,
+                make_request(
+                    wbo,
+                    stages_bytes=encode_json(stages),
+                    allow_catalog_changes=True,
+                    approved_new_parts=_part_keys(wbo),
+                ),
+            )
+
+    # Duplicate WBO event ID under different local_id rejected.
+    apply_publish(factory, base_req, confirm_sha256=base_req.approval.snapshot_sha256)
+    dup = wbo.model_copy(deep=True)
+    dup.events = [dup.events[0].model_copy(deep=True)]
+    dup.events[0].local_id = "999"
+    with pytest.raises(PublishError, match="WBO event ID conflict"):
+        preview_publish(factory, make_request(dup))
+
+
+@pytest.mark.parametrize(
+    ("occurred_at", "timezone"),
+    [
+        ("2026-12-18T12:00:00Z", "UTC"),
+        ("2026-12-18T02:00:00Z", "America/Chicago"),
+        ("2026-12-17T23:00:00Z", "Asia/Tokyo"),
+        ("2027-01-01T12:00:00Z", "UTC"),
+    ],
+)
+def test_excludes_reserved_and_extension_dates(factory, occurred_at, timezone):
+    wbo = synthetic_wbo()
+    wbo.events[0].occurred_at = datetime.fromisoformat(occurred_at)
+    wbo.events[0].timezone = timezone
+    with pytest.raises(PublishError, match="Reserved"):
+        preview_publish(factory, make_request(wbo))
+
+
+def test_receipt_path_reserved_exclusively(tmp_path):
+    existing = tmp_path / "existing.json"
+    existing.write_text("{}")
+    with pytest.raises(FileExistsError):
+        _reserve_receipt_path(existing, [])
+    with pytest.raises(SystemExit):
+        _reserve_receipt_path(existing, [existing])
+    fresh = tmp_path / "receipt.json"
+    handle = _reserve_receipt_path(fresh, [existing])
+    handle.close()
+    assert fresh.exists()
+
+
+def test_sources_page_reports_refresh_status_and_gaps(hosted_environment, factory, monkeypatch):
+    app = create_hosted_app()
+    engine = factory.kw["bind"]
+
+    with TestClient(app, base_url=hosted_environment) as client:
+        app.state.database_engine = engine
+        pending = client.get("/sources")
+        assert pending.status_code == 200
+        assert "not yet published" in pending.text
+        assert "local discovery only" in pending.text
+        assert "December 18–31, 2026" in pending.text
+
+        with factory.begin() as session:
+            refresh, created = record_published_refresh(
+                session,
+                source="wbo",
+                snapshot_sha256="a" * 64,
+                coverage_note="Synthetic published status check.",
+            )
+            assert created is True
+            same, created_again = record_published_refresh(
+                session, source="wbo", snapshot_sha256="a" * 64
+            )
+            assert created_again is False and same.id == refresh.id
+
+        published = client.get("/sources")
+        assert published.status_code == 200
+        assert "UTC" in published.text
+        assert "(wbo)" in published.text
+        assert "Synthetic published status check." in published.text
+        assert "local discovery only" in published.text
+
+        def fail_scalar(*args, **kwargs):
+            raise OperationalError("SELECT 1", {}, Exception("db down"))
+
+        monkeypatch.setattr("app.hosted.Session.scalar", fail_scalar)
+        unavailable = client.get("/sources")
+        assert unavailable.status_code == 200
+        assert "temporarily unavailable" in unavailable.text
