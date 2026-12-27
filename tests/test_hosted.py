@@ -49,6 +49,13 @@ def test_hosted_boundary(hosted_environment):
             headers = response.headers
             assert headers["cache-control"] == "no-store"
             assert "frame-ancestors 'none'" in headers["content-security-policy"]
+            assert (
+                "https://apis.google.com"
+                in headers["content-security-policy"]
+                .split("script-src ", 1)[1]
+                .split(";", 1)[0]
+                .split()
+            )
             assert "unsafe-inline" not in headers["content-security-policy"]
             assert headers["x-frame-options"] == "DENY"
             assert headers["x-content-type-options"] == "nosniff"
