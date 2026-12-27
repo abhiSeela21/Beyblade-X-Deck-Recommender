@@ -14,7 +14,7 @@ def upgrade():
         "published_refreshes",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("source", sa.String(40), nullable=False),
-        sa.Column("manifest_sha256", sa.String(64), nullable=False),
+        sa.Column("snapshot_sha256", sa.String(64), nullable=False),
         sa.Column("published_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("eligible_events", sa.Integer(), nullable=False),
         sa.Column("eligible_observations", sa.Integer(), nullable=False),
@@ -23,7 +23,7 @@ def upgrade():
         sa.Column("first_event_date", sa.String(10), nullable=True),
         sa.Column("last_event_date", sa.String(10), nullable=True),
         sa.Column("coverage_note", sa.String(500), nullable=True),
-        sa.UniqueConstraint("manifest_sha256"),
+        sa.UniqueConstraint("snapshot_sha256"),
     )
 
 

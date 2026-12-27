@@ -127,7 +127,7 @@ class PublishedRefresh(Base):
     __tablename__ = "published_refreshes"
     id: Mapped[int] = mapped_column(primary_key=True)
     source: Mapped[str] = mapped_column(String(40))
-    manifest_sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    snapshot_sha256: Mapped[str] = mapped_column(String(64), unique=True)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     eligible_events: Mapped[int] = mapped_column(Integer)
     eligible_observations: Mapped[int] = mapped_column(Integer)

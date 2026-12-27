@@ -1,14 +1,18 @@
 """Verify the Task 03.2 Neon database using reversible, synthetic probes."""
 
 import os
+import re
 from uuid import uuid4
 
 import psycopg
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from psycopg import sql
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, DBAPIError, TimeoutError
 
+from app.db import make_session_factory
 from app.hosted import create_hosted_engine, pooled_database_url
 
 SHARED = (
@@ -19,6 +23,7 @@ SHARED = (
     "combos",
     "combo_components",
     "observations",
+    "published_refreshes",
 )
 PRIVATE = ("import_runs", "recommendations", "local_accounts", "local_sessions")
 
@@ -38,6 +43,32 @@ def verify_direct(operator, *, revision="24c815818fe2"):
         FROM pg_namespace WHERE nspname = 'public'
     """).fetchone()
     require(owner == (True,), "Direct operator does not own the public schema")
+
+
+def open_neon_operator(env_var: str = "NEON_DIRECT_DATABASE_URL", *, empty: bool = False):
+    """Open and verify a direct Oregon operator session factory at Alembic head."""
+    direct = direct_operator_url(os.environ[env_var])
+    require(
+        direct.database == "deck_scout"
+        and re.fullmatch(
+            r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.us-west-2\.aws\.neon\.tech", direct.host or ""
+        )
+        and not direct.host.split(".")[0].endswith("-pooler"),
+        "Expected the direct Oregon operator connection with verified TLS",
+    )
+    factory = make_session_factory(direct)
+    try:
+        revision = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+        with factory() as session:
+            session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            raw = session.connection().connection.driver_connection
+            verify_direct(raw, revision=revision)
+            if empty:
+                verify_empty(raw)
+        return factory
+    except Exception:
+        factory.kw["bind"].dispose()
+        raise
 
 
 def verify_empty(operator):
