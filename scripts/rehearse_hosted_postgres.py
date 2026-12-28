@@ -324,11 +324,12 @@ def rehearse(socket):
     with connect(socket, "baseline", OPERATOR) as conn:
         verify_revision(conn, CATALOG_REVISION)
         conn.execute(CATALOG_FIXTURE)
-        catalog = snapshot(conn, SHARED[:-1])
+        baseline_tables = tuple(table for table in SHARED if table != "published_refreshes")
+        catalog = snapshot(conn, baseline_tables)
         alembic(socket, "baseline", "upgrade", ACCOUNT_REVISION)
         verify_revision(conn, ACCOUNT_REVISION)
         require(
-            snapshot(conn, SHARED[:-1]) == catalog, "Catalog or evidence changed during upgrade"
+            snapshot(conn, baseline_tables) == catalog, "Catalog or evidence changed during upgrade"
         )
         conn.execute(ACCOUNT_FIXTURE)
         accounts = snapshot(conn, ("local_accounts", "local_sessions"))

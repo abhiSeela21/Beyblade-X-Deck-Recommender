@@ -40,6 +40,7 @@ def check_suite(python):
     pg_bin = os.getenv("PG17_BIN")
     if not pg_bin:
         pg_bin = run("pg_config", "--bindir", capture_output=True, text=True).stdout.strip()
+    os.environ["PG17_BIN"] = pg_bin
     run(
         python,
         "-m",

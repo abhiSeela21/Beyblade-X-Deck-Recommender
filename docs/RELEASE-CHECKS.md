@@ -67,6 +67,8 @@ data or creating the service. [Render images](https://render.com/docs/deploying-
 | `DATABASE_URL` | Pooled Neon `deck_scout_runtime` URL with verified TLS and required channel binding. |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID` | The registered Firebase web app's matching project ID, browser key and app ID. |
 | `FIREBASE_ADMIN_CREDENTIALS_FILE` | `/etc/secrets/firebase-admin.json`, mounted from the service's secret file. |
+| `DECK_SCOUT_DELETION_CONFIG_FILE` | `/etc/secrets/deletion.json`. A separate secret file with the Drive folder, file-scoped OAuth client and refresh token, and base64-encoded 32-byte encryption key. |
+| `DECK_SCOUT_MAINTENANCE` | Leave unset during normal service. A nonzero value blocks all requests including `/health`. |
 | `DECK_SCOUT_SUPPORT_EMAIL` | Owner-approved public support mailbox. Check delivery before opening registration. |
 
 Use the operator's private credential store for the database URL and a
@@ -75,6 +77,14 @@ Verify the project, permissions and JSON readability as UID 10001. Keep
 the direct operator URL, test credentials and private data off Render.
 Use runtime settings only. [Render defaults](https://render.com/docs/environment-variables)
 · [Secret files](https://render.com/docs/configure-environment-variables)
+
+Before opening registration, verify the dedicated deletion configuration
+with a synthetic account. The JSON fields are `folder`, `client_id`,
+`client_secret`, `refresh_token` and `key`. Verify the encrypted marker
+can be read back and reconciled during recovery. An absent configuration or
+failed delivery rolls back deletion and returns 503. The one-time Drive
+rehearsal used temporary credentials. Establish durable storage and
+independent key custody before launch.
 
 Before any approved transfer, check the target branch, current Alembic
 revision, backup and reviewed migration path. Use the direct operator
@@ -100,6 +110,10 @@ later rollback, fence writes, preserve acknowledged edits and deletion
 records, and verify the previous image supports the current schema. Use the
 previous verified registry digest and recheck runtime settings, health,
 database access and inventory before reopening. Keep access closed if
-compatibility or recovery is uncertain. A database restore requires a
+compatibility or recovery is uncertain. Verify the rollback image still
+delivers encrypted deletion records. The inventory rehearsal at `b114ecb`
+predates that delivery path. Suspend Render for a full outage because
+maintenance returns 503 on the health endpoint and can prevent a new
+instance from becoming ready. A database restore requires a
 separate recovery decision and reconciliation of later writes and deletions.
 [Render rollbacks](https://render.com/docs/rollbacks)
