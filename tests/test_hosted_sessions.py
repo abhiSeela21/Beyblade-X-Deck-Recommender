@@ -231,6 +231,8 @@ def test_pause_only_new_registrations(client, factory):
 
 def test_account_export_and_deletion(client, factory):
     client.app.state.verify_id_token = claims
+    captured = []
+    client.app.state.capture_deletion = lambda owner, timestamp: captured.append((owner, timestamp))
     export = "/api/account/export"
     assert client.get(export).status_code == 401
     assert client.delete("/api/account", headers=HEADERS).status_code == 401
@@ -263,6 +265,7 @@ def test_account_export_and_deletion(client, factory):
         assert device_headers["x-csrf-token"] not in response.text
     for key, status in (("x-account-id", 409), ("origin", 403), ("x-csrf-token", 403)):
         assert client.delete("/api/account", headers={**headers, key: "bad"}).status_code == status
+    assert not captured
     response = client.delete("/api/account", headers=headers)
     assert response.status_code == 204
     assert COOKIE not in client.cookies
@@ -281,9 +284,29 @@ def test_account_export_and_deletion(client, factory):
         assert [str(id_) for id_ in session.scalars(select(HostedDeletion.owner_id))] == [
             data["account_id"]
         ]
+        marker = session.scalar(select(HostedDeletion))
+        assert captured == [(marker.owner_id, marker.deleted_at)]
     client.cookies.clear()
     assert exchange(client, "owner").json()["username"] != data["account_id"]
     assert client.get(SESSION).status_code == 200
+
+
+def test_deletion_delivery_failure_rolls_back(client, factory, monkeypatch):
+    client.app.state.verify_id_token = claims
+    login = exchange(client).json()
+    headers = {
+        **HEADERS,
+        "x-account-id": login["username"],
+        "x-csrf-token": login["csrf_token"],
+    }
+    monkeypatch.delenv("DECK_SCOUT_DELETION_CONFIG_FILE", raising=False)
+    response = client.delete("/api/account", headers=headers)
+    assert response.status_code == 503
+    assert client.get(SESSION).status_code == 200
+    with factory() as session:
+        assert session.scalar(select(HostedOwner))
+        assert session.scalar(select(HostedSession))
+        assert not session.scalar(select(HostedDeletion))
 
 
 def test_suspension_membership_and_operator_revoke_all(client, factory, monkeypatch):

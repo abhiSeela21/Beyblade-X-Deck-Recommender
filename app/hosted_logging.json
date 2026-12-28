@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "filters": {"redact": {"()": "app.hosted_http.RedactDiagnostics"}},
+  "formatters": {"safe": {"format": "%(levelname)s %(message)s"}},
+  "handlers": {
+    "safe": {
+      "class": "logging.StreamHandler",
+      "formatter": "safe",
+      "filters": ["redact"]
+    }
+  },
+  "root": {"handlers": ["safe"], "level": "WARNING"},
+  "loggers": {
+    "uvicorn": {"handlers": ["safe"], "level": "WARNING", "propagate": false},
+    "deck_scout.operations": {"level": "INFO"}
+  }
+}

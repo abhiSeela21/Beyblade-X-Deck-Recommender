@@ -1,0 +1,46 @@
+name: One-time synthetic recovery
+on:
+  push:
+    branches: [codex/recovery-offline-once]
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    if: >-
+      github.event.created && github.run_attempt == 1 &&
+      github.repository == 'abhiSeela21/Beyblade-X-Deck-Recommender' &&
+      github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: recovery-offline-once
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff
+        with:
+          version: "0.12.13"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Prepare isolated PostgreSQL and pinned dependencies
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-17
+          uv sync --frozen
+          uv pip install --require-hashes -r hosted-requirements.txt
+      - name: Allow time for the Mac to shut down
+        run: sleep 300
+      - name: Verify Drive, deletion, restore, cleanup and monitoring
+        env:
+          RECOVERY_DRIVE_TOKEN: ${{ secrets.RECOVERY_DRIVE_TOKEN }}
+          RECOVERY_PING: ${{ secrets.RECOVERY_PING }}
+        run: |
+          set +x
+          if ! .venv/bin/python -m scripts.recovery_cloud /usr/lib/postgresql/17/bin \
+              > "$RUNNER_TEMP/recovery-result" 2>&1; then
+            echo "Verification failed. Check cleanup and token revocation."
+            exit 1
+          fi
+          grep -Ex 'Verified restore in [0-9]+\.[0-9]+s\. Test folder removed, token revoked, ping accepted\.' "$RUNNER_TEMP/recovery-result"
