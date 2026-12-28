@@ -2,36 +2,34 @@
 
 import argparse
 import json
-import os
-import re
 from collections import Counter, defaultdict
-from datetime import date
 from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from alembic.config import Config
-from alembic.script import ScriptDirectory
 from sqlalchemy import select, text
 
 from app.combo_repository import combo_statistics, complete_combo_descriptors, explorer_catalog
-from app.db import Alias, Base, ComboRecord, Event, Observation, SourcePart, make_session_factory
+from app.db import Alias, Base, ComboRecord, Event, ImportRun, Observation, SourcePart, utcnow
 from app.domain.assemblies import ASSEMBLY_RULESET, Build, build_errors, deck_errors
 from app.domain.assembly_ranking import recommend_assemblies
 from app.domain.models import normalize
 from app.explorer_repository import combo_components_map, load_report_window
+from app.imports.publish import (
+    acquire_publish_lock,
+    check_not_reserved_date,
+    check_stale_replay,
+    evaluate_in_session,
+    latest_published_refresh,
+    record_published_refresh,
+)
 from app.imports.review import review_snapshot
-from app.imports.snapshot import Snapshot, import_snapshot
+from app.imports.snapshot import Snapshot
 from app.meta_repository import blade_statistics
 from app.repository import application_parts, load_evidence, observation_eligible
-from scripts.verify_neon_connectivity import (
-    direct_operator_url,
-    require,
-    verify_direct,
-    verify_empty,
-)
+from scripts.verify_neon_connectivity import open_neon_operator, require
 
 SOURCES = ("wbo", "ai-athlete-cup")
 
@@ -84,6 +82,7 @@ def expected_seed(snapshots):
             mappings[source, part.kind, str(part.external_id)] = identity
             for alias in {part.name, part.abbreviation, *part.aliases} - {None, ""}:
                 aliases.add((identity, normalize(alias)))
+        seen_wbo_ids = set()
         for event in snapshot.events:
             key = (source, event.local_id)
             require(
@@ -92,10 +91,14 @@ def expected_seed(snapshots):
                 and event.configuration_source_url,
                 f"Unreviewed or unavailable report: {key}",
             )
-            require(
-                event.occurred_at.astimezone(ZoneInfo(event.timezone)).date() < date(2026, 12, 18),
-                f"Event outside the approved historical seed: {key}",
-            )
+            if source == "wbo":
+                require(event.wbo_event_id is not None, f"Missing WBO event ID: {key}")
+                require(
+                    event.wbo_event_id not in seen_wbo_ids,
+                    f"Duplicate WBO event ID: {event.wbo_event_id}",
+                )
+                seen_wbo_ids.add(event.wbo_event_id)
+            check_not_reserved_date(event.occurred_at, event.timezone, f"{source}:{event.local_id}")
             events[key] = event
             for row in event.observations:
                 components = tuple(
@@ -312,7 +315,11 @@ def verify_seed(session, snapshots):
     }
 
 
-def review_or_apply(factory, source, *, apply, allow_synthetic=False):
+def review_or_apply(factory, source, *, apply, allow_synthetic=False, snapshot_sha256=None):
+    for event in source.events:
+        check_not_reserved_date(
+            event.occurred_at, event.timezone, f"{source.source}:{event.local_id}"
+        )
     preview = review_snapshot(factory, source, allow_synthetic=allow_synthetic)
     if not apply:
         return preview
@@ -328,7 +335,63 @@ def review_or_apply(factory, source, *, apply, allow_synthetic=False):
         ),
         "The seed contains incomplete assemblies",
     )
-    return import_snapshot(factory, source.model_dump(mode="json"), allow_synthetic=allow_synthetic)
+    digest = (
+        snapshot_sha256
+        or sha256(
+            json.dumps(source.model_dump(mode="json"), sort_keys=True).encode("utf-8")
+        ).hexdigest()
+    )
+    with factory.begin() as session:
+        run = ImportRun(
+            endpoint="hosted-seed",
+            parameters={"source": source.source, "snapshot_sha256": digest},
+        )
+        session.add(run)
+        session.flush()
+        run_id = run.id
+    try:
+        # Commit evidence, published refresh, and success audit under the publish writer lock.
+        with factory.begin() as session:
+            acquire_publish_lock(session)
+            counts, event_diffs, catalog_changes, _ = evaluate_in_session(session, source)
+            _, is_replay = check_stale_replay(session, digest, event_diffs, catalog_changes)
+            require(
+                all(not e["removed_source_row_ids"] for e in event_diffs),
+                "The seed would remove existing rows",
+            )
+            if is_replay:
+                latest = latest_published_refresh(session)
+                assert latest is not None
+                refresh_id = latest.id
+                counts = {"parts_created": 0, "events_created": 0, "observations_created": 0}
+            else:
+                refresh, _ = record_published_refresh(
+                    session, source=source.source, snapshot_sha256=digest
+                )
+                refresh_id = refresh.id
+            run = session.get(ImportRun, run_id)
+            run.status = "success"
+            run.completed_at = utcnow()
+            run.counts = counts
+            run.parameters = {
+                "schema_version": source.schema_version,
+                "source": source.source,
+                "captured_at": source.captured_at.isoformat(),
+                "verification_note": source.verification_note,
+                "reuse_basis": source.reuse_basis,
+                "synthetic": source.synthetic,
+                "snapshot_sha256": digest,
+                "replay": is_replay,
+                "refresh_id": refresh_id,
+            }
+        return {"run_id": run_id, **counts}
+    except Exception as exc:
+        with factory.begin() as session:
+            run = session.get(ImportRun, run_id)
+            run.status = "failed"
+            run.completed_at = utcnow()
+            run.error = str(exc)[:2000]
+        raise
 
 
 def main():
@@ -345,30 +408,23 @@ def main():
     if not (args.preflight or args.verify or args.review or args.apply):
         print(json.dumps(manifest, indent=2))
         return
-    direct = direct_operator_url(os.environ["NEON_DIRECT_DATABASE_URL"])
-    require(
-        direct.database == "deck_scout"
-        and re.fullmatch(
-            r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.us-west-2\.aws\.neon\.tech", direct.host or ""
-        )
-        and not direct.host.split(".")[0].endswith("-pooler"),
-        "Expected the direct Oregon operator connection with verified TLS",
-    )
-    factory = make_session_factory(direct)
+    factory = open_neon_operator("NEON_DIRECT_DATABASE_URL", empty=bool(args.preflight))
     try:
-        revision = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-        with factory() as session:
-            session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-            raw = session.connection().connection.driver_connection
-            verify_direct(raw, revision=revision)
-            if args.preflight:
-                verify_empty(raw)
-                print("Direct operator, current schema and empty target verified.")
-            elif args.verify:
+        if args.preflight:
+            print("Direct operator, current schema and empty target verified.")
+        elif args.verify:
+            with factory() as session:
+                session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
                 print(json.dumps(verify_seed(session, snapshots), indent=2))
-        if args.review or args.apply:
-            source = snapshots[SOURCES.index(args.review or args.apply)]
-            result = review_or_apply(factory, source, apply=bool(args.apply))
+        elif args.review or args.apply:
+            index = SOURCES.index(args.review or args.apply)
+            source = snapshots[index]
+            result = review_or_apply(
+                factory,
+                source,
+                apply=bool(args.apply),
+                snapshot_sha256=manifest[index]["sha256"],
+            )
             print(json.dumps(result, indent=2))
     finally:
         factory.kw["bind"].dispose()

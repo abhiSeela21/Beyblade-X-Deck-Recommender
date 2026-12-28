@@ -121,6 +121,23 @@ class ImportRun(Base):
     error: Mapped[str | None] = mapped_column(String(2000))
 
 
+class PublishedRefresh(Base):
+    """Public metadata for the latest manually published evidence refresh."""
+
+    __tablename__ = "published_refreshes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(40))
+    snapshot_sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    eligible_events: Mapped[int] = mapped_column(Integer)
+    eligible_observations: Mapped[int] = mapped_column(Integer)
+    broader_events: Mapped[int] = mapped_column(Integer)
+    broader_observations: Mapped[int] = mapped_column(Integer)
+    first_event_date: Mapped[str | None] = mapped_column(String(10))
+    last_event_date: Mapped[str | None] = mapped_column(String(10))
+    coverage_note: Mapped[str | None] = mapped_column(String(500))
+
+
 class RecommendationRecord(Base):
     __tablename__ = "recommendations"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)

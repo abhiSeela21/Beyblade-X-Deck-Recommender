@@ -67,6 +67,7 @@ def fixtures():
         host = "worldbeyblade.org" if source == "wbo" else "bblovea.netlify.app"
         return {
             "local_id": local_id,
+            "wbo_event_id": int(local_id) if source == "wbo" else None,
             "title": f"Synthetic {source} {local_id}",
             "occurred_at": "2026-12-01T23:30:00Z",
             "timezone": "Asia/Tokyo",
@@ -149,6 +150,7 @@ def rehearse_seed(socket):
                 with factory() as session:
                     result = verify_seed(session, sources)
                 rows = snapshot(operator, SHARED)
+                require(len(rows["published_refreshes"]) == len(sources), "Refresh rows differ")
                 if attempt == "initial":
                     initial, initial_rows = result, rows
                 else:

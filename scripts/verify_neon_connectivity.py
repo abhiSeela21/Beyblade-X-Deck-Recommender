@@ -1,14 +1,18 @@
 """Verify the Task 03.2 Neon database using reversible, synthetic probes."""
 
 import os
+import re
 from uuid import uuid4
 
 import psycopg
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from psycopg import sql
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, DBAPIError, TimeoutError
 
+from app.db import make_session_factory
 from app.hosted import create_hosted_engine, pooled_database_url
 
 SHARED = (
@@ -19,6 +23,7 @@ SHARED = (
     "combos",
     "combo_components",
     "observations",
+    "published_refreshes",
 )
 PRIVATE = ("import_runs", "recommendations", "local_accounts", "local_sessions")
 
@@ -28,7 +33,8 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def verify_direct(operator, *, revision="24c815818fe2"):
+def verify_direct(operator):
+    revision = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
     require(operator.pgconn.ssl_in_use, "Direct operator connection is not using TLS")
     require(170000 <= operator.info.server_version < 180000, "Expected PostgreSQL 17")
     installed = operator.execute("SELECT version_num FROM public.alembic_version").fetchall()
@@ -40,8 +46,41 @@ def verify_direct(operator, *, revision="24c815818fe2"):
     require(owner == (True,), "Direct operator does not own the public schema")
 
 
+def open_neon_operator(env_var: str = "NEON_DIRECT_DATABASE_URL", *, empty: bool = False):
+    """Open and verify a direct Oregon operator session factory at Alembic head."""
+    direct = direct_operator_url(os.environ[env_var])
+    require(
+        direct.database == "deck_scout"
+        and re.fullmatch(
+            r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.us-west-2\.aws\.neon\.tech", direct.host or ""
+        )
+        and not direct.host.split(".")[0].endswith("-pooler"),
+        "Expected the direct Oregon operator connection with verified TLS",
+    )
+    factory = make_session_factory(direct)
+    try:
+        with factory() as session:
+            session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            raw = session.connection().connection.driver_connection
+            verify_direct(raw)
+            if empty:
+                verify_empty(raw)
+        return factory
+    except Exception:
+        factory.kw["bind"].dispose()
+        raise
+
+
 def verify_empty(operator):
-    for table in (*SHARED, *PRIVATE):
+    for table in (
+        *SHARED,
+        *PRIVATE,
+        "hosted_projects",
+        "hosted_owners",
+        "hosted_sessions",
+        "hosted_deletions",
+        "hosted_traffic",
+    ):
         statement = sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(table))
         require(operator.execute(statement).fetchone() == (0,), f"Expected empty table: {table}")
 

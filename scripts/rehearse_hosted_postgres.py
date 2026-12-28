@@ -20,6 +20,7 @@ from app.hosted_identity import resolve_hosted_owner
 from app.hosted_traffic import charge, reserve_optimizer
 from scripts.hosted_session_admin import open_registration
 from scripts.rehearsal_commands import ROOT, run
+from scripts.verify_neon_connectivity import SHARED
 
 ADMIN = "rehearsal_admin"
 OPERATOR = "deck_scout_operator"
@@ -29,17 +30,9 @@ ACCOUNT_REVISION = "24c815818fe2"
 IDENTITY_REVISION = "7db28cb4051e"
 SESSION_REVISION = "92be643fa060"
 INVENTORY_REVISION = "b728a70c1d2e"
-HOSTED_HEAD = "2fa70c682ed1"
+DELETION_REVISION = "2fa70c682ed1"
+HOSTED_HEAD = "c8d4e9a1f2b3"
 IDENTITY = ("hosted_projects", "hosted_owners")
-SHARED = (
-    "parts",
-    "aliases",
-    "source_parts",
-    "events",
-    "combos",
-    "combo_components",
-    "observations",
-)
 PRIVATE = (
     "import_runs",
     "recommendations",
@@ -331,10 +324,12 @@ def rehearse(socket):
     with connect(socket, "baseline", OPERATOR) as conn:
         verify_revision(conn, CATALOG_REVISION)
         conn.execute(CATALOG_FIXTURE)
-        catalog = snapshot(conn, SHARED)
+        catalog = snapshot(conn, SHARED[:-1])
         alembic(socket, "baseline", "upgrade", ACCOUNT_REVISION)
         verify_revision(conn, ACCOUNT_REVISION)
-        require(snapshot(conn, SHARED) == catalog, "Catalog or evidence changed during upgrade")
+        require(
+            snapshot(conn, SHARED[:-1]) == catalog, "Catalog or evidence changed during upgrade"
+        )
         conn.execute(ACCOUNT_FIXTURE)
         accounts = snapshot(conn, ("local_accounts", "local_sessions"))
         alembic(socket, "baseline", "upgrade", IDENTITY_REVISION)
@@ -382,15 +377,25 @@ def rehearse(socket):
         alembic(socket, "baseline", "upgrade", "head")
         alembic(socket, "baseline", "check")
         verify_revision(conn, HOSTED_HEAD)
+        conn.execute("""
+            INSERT INTO published_refreshes (
+                source, snapshot_sha256, published_at, eligible_events, eligible_observations,
+                broader_events, broader_observations, first_event_date, last_event_date
+            ) VALUES (
+                'fixture', repeat('a', 64), '2026-01-01T12:00:00Z',
+                1, 1, 1, 1, '2026-01-01', '2026-01-01'
+            )
+        """)
         require(
             conn.execute("SELECT registration_paused FROM hosted_projects").fetchone() == (False,),
             "Existing project registration policy changed",
         )
         identities = snapshot(conn, IDENTITY)
+        shared = snapshot(conn, SHARED)
         alembic(socket, "baseline", "upgrade", "head")
         require(snapshot(conn, tuple(sessions)) == sessions, "Sessions changed on replay")
         require(snapshot(conn, IDENTITY) == identities, "Hosted identities changed on replay")
-        require(snapshot(conn, SHARED) == catalog, "Catalog or evidence changed on repeat upgrade")
+        require(snapshot(conn, SHARED) == shared, "Shared data changed on repeat upgrade")
         require(snapshot(conn, tuple(accounts)) == accounts, "Accounts changed on repeat upgrade")
         print("Preserved catalog, evidence, LAN accounts, sessions and hosted mappings.")
         print("Rejected duplicate Firebase project and UID.")
@@ -447,6 +452,9 @@ def main():
     parser.add_argument("--pg-bin", type=Path, required=True, help="PostgreSQL 17 bin directory")
     parser.add_argument("--regression", action="store_true", help="Also run pytest with Chromium")
     parser.add_argument("--seed", action="store_true", help="Also rehearse synthetic seeding")
+    parser.add_argument(
+        "--publish", action="store_true", help="Also rehearse manual WBO publishing"
+    )
     args = parser.parse_args()
     with disposable_cluster(args.pg_bin) as socket:
         rehearse(socket)
@@ -454,6 +462,10 @@ def main():
             from scripts.rehearse_hosted_seed import rehearse_seed
 
             rehearse_seed(socket)
+        if args.publish:
+            from scripts.rehearse_publish_wbo import rehearse_publish
+
+            rehearse_publish(socket)
         if args.regression:
             create_database(socket, "regression")
             with connect(socket, "regression", ADMIN) as admin:

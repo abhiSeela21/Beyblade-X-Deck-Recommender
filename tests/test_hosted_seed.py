@@ -1,7 +1,12 @@
-import pytest
+from datetime import datetime
 
+import pytest
+from sqlalchemy import func, select
+
+from app.db import Event, ImportRun, Observation, PublishedRefresh
 from app.domain.assemblies import Build
 from app.domain.models import Part
+from app.imports.publish import PublishError
 from scripts.hosted_seed import expected_seed, review_or_apply, source_support, verify_scores
 from scripts.rehearse_hosted_seed import fixtures
 from scripts.verify_neon_connectivity import direct_operator_url
@@ -31,6 +36,85 @@ def test_seed_apply_rejects_incomplete_layouts_and_removals(factory):
     wbo.events[0].observations.pop()
     with pytest.raises(RuntimeError, match="remove existing rows"):
         review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+
+
+def test_seed_rejects_reserved_utc_boundary_before_writing(factory):
+    wbo, ai = fixtures()
+    wbo.events[0].wbo_event_id = 1
+    wbo.events[1].wbo_event_id = 2
+    wbo.events[0].occurred_at = datetime.fromisoformat("2026-12-18T01:00:00+00:00")
+    wbo.events[0].timezone = "America/Chicago"
+    with pytest.raises(PublishError, match="Reserved"):
+        expected_seed([wbo, ai])
+    with pytest.raises(PublishError, match="Reserved"):
+        review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(Event)) == 0
+        assert session.scalar(select(func.count()).select_from(Observation)) == 0
+        assert session.scalar(select(func.count()).select_from(PublishedRefresh)) == 0
+        assert session.scalar(select(func.count()).select_from(ImportRun)) == 0
+
+
+def test_seed_apply_rolls_back_atomically_on_refresh_failure(factory, monkeypatch):
+    wbo, _ = fixtures()
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("refresh write failed")
+
+    monkeypatch.setattr("scripts.hosted_seed.record_published_refresh", boom)
+    with pytest.raises(RuntimeError, match="refresh write failed"):
+        review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(Event)) == 0
+        assert session.scalar(select(func.count()).select_from(Observation)) == 0
+        assert session.scalar(select(func.count()).select_from(PublishedRefresh)) == 0
+        assert (
+            session.scalar(
+                select(func.count()).select_from(ImportRun).where(ImportRun.status == "success")
+            )
+            == 0
+        )
+        assert (
+            session.scalar(
+                select(func.count()).select_from(ImportRun).where(ImportRun.status == "failed")
+            )
+            == 1
+        )
+
+
+def test_seed_rejects_missing_or_duplicate_wbo_ids():
+    wbo, ai = fixtures()
+    wbo.events[0].wbo_event_id = 1
+    wbo.events[1].wbo_event_id = 1
+    with pytest.raises(RuntimeError, match="Duplicate WBO event ID"):
+        expected_seed([wbo, ai])
+
+
+def test_seed_replay_rejects_overwriting_later_correction(factory):
+    from app.imports.publish import apply_publish
+    from scripts.rehearse_publish_wbo import make_request
+
+    wbo, _ = fixtures()
+    review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+
+    corrected = wbo.model_copy(deep=True)
+    corrected.events[0].timezone = "America/New_York"
+    corr_req = make_request(corrected, coverage_note="Timezone corrected.")
+    apply_publish(factory, corr_req, confirm_sha256=corr_req.approval.snapshot_sha256)
+
+    with pytest.raises(PublishError, match="Stale replay"):
+        review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+
+    with factory() as session:
+        assert session.scalar(select(Event.timezone).where(Event.local_id == "1")) == (
+            "America/New_York"
+        )
+        latest = session.scalar(
+            select(PublishedRefresh).order_by(
+                PublishedRefresh.published_at.desc(), PublishedRefresh.id.desc()
+            )
+        )
+        assert latest is not None and latest.first_event_date == "2026-12-01"
 
 
 def test_direct_operator_requires_verified_tls_and_owner_login():

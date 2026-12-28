@@ -47,6 +47,7 @@ def check_suite(python):
         "--pg-bin",
         pg_bin,
         "--seed",
+        "--publish",
         "--regression",
     )
 

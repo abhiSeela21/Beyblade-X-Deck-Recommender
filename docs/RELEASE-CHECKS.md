@@ -29,7 +29,7 @@ rtk proxy .venv/bin/python -m scripts.check_release docker
   and hash-verified hosted requirements, and checks compatibility. It runs
   Ruff, Node syntax checks and the tracked-file secret scan. The PostgreSQL
   rehearsal uses a private socket for clean and seeded Alembic upgrades,
-  runtime grants, synthetic import and replay. Pytest runs the hosted API,
+  runtime grants, synthetic import, replay and manual WBO publishing. Pytest runs the hosted API,
   Firebase Admin integration and Chromium flows alongside the local suite.
   Check the summary for skips. Before committing, also run
   `rtk proxy .venv/bin/python scripts/check_secrets.py --staged`.

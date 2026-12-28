@@ -5,16 +5,19 @@ import os
 import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field
+from datetime import UTC
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
+from sqlalchemy.orm import Session
 
+from app.db import PublishedRefresh
 from app.domain.assemblies import ASSEMBLY_DRAFT_RULESET, ASSEMBLY_RULESET
 from app.hosted_firebase import FIREBASE_PROJECT_ID, firebase_verifier
 from app.hosted_guest import register_guest_routes
@@ -140,6 +143,33 @@ class HostedSettings:
         return cls(origin, database_url, project, credentials, email)
 
 
+def load_sources_status(engine) -> dict:
+    """Read public metadata for the last successful manually published refresh."""
+    try:
+        with Session(engine) as session:
+            latest = session.scalar(
+                select(PublishedRefresh)
+                .order_by(PublishedRefresh.published_at.desc(), PublishedRefresh.id.desc())
+                .limit(1)
+            )
+    except SQLAlchemyError:
+        return {"status": "unavailable"}
+    if latest is None:
+        return {"status": "pending"}
+    return {
+        "status": "published",
+        "source": latest.source,
+        "published_at": latest.published_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC"),
+        "eligible_events": latest.eligible_events,
+        "eligible_observations": latest.eligible_observations,
+        "broader_events": latest.broader_events,
+        "broader_observations": latest.broader_observations,
+        "first_event_date": latest.first_event_date,
+        "last_event_date": latest.last_event_date,
+        "coverage_note": latest.coverage_note,
+    }
+
+
 def create_hosted_app() -> FastAPI:
     settings = HostedSettings.from_environment()
 
@@ -217,10 +247,13 @@ def create_hosted_app() -> FastAPI:
     @app.get("/support")
     @app.get("/sources")
     def information(request: Request):
+        context = {"page": request.url.path, "support_email": settings.support_email}
+        if request.url.path == "/sources":
+            context["refresh"] = load_sources_status(request.app.state.database_engine)
         return templates.TemplateResponse(
             request=request,
             name="information.html",
-            context={"page": request.url.path, "support_email": settings.support_email},
+            context=context,
         )
 
     @app.api_route("/static/app.js", methods=["GET", "HEAD"], include_in_schema=False)
