@@ -53,6 +53,30 @@ DISALLOWED_LANES = {"evaluation", "extension", "unclassified"}
 HEX64 = r"^[0-9a-f]{64}$"
 
 
+def hosted_snapshot(snapshot: Snapshot) -> Snapshot:
+    """Keep the original capture private and project only catalog and stage evidence."""
+    projected = snapshot.model_copy(deep=True)
+    for part in projected.parts:
+        metadata = {"Name": part.name, "Aliases": part.aliases}
+        for key in ("System", "Lifecycle", "LockChipClass"):
+            if isinstance(part.raw.get(key), str):
+                metadata[key] = part.raw[key]
+        for key in ("RatchetIntegrated", "SimpleRatchetsOnly", "Simple", "Combined"):
+            if isinstance(part.raw.get(key), bool):
+                metadata[key] = part.raw[key]
+        part.raw = metadata
+    for event in projected.events:
+        stage = event.raw.get("_deck_scout_stage_verification")
+        event.raw = {}
+        if isinstance(stage, dict):
+            event.raw["_deck_scout_stage_verification"] = {
+                key: stage[key]
+                for key in ("verified_on", "method", "first_stage_label", "finals_stage_label")
+                if isinstance(stage.get(key), str)
+            }
+    return projected
+
+
 class PublishError(ValueError):
     """Raised when an approval manifest, snapshot, or verification check fails."""
 
@@ -311,7 +335,7 @@ def validate_publish_inputs(request: PublishRequest) -> tuple[Snapshot, str]:
         _validate_wbo_receipt_and_stages(
             snapshot, approval, request.collector_receipt_bytes, request.stage_registry_bytes
         )
-    return snapshot, digest
+    return hosted_snapshot(snapshot), digest
 
 
 def compute_published_totals(session: Session) -> dict:

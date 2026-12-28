@@ -3,7 +3,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy import func, select
 
-from app.db import Event, ImportRun, Observation, PublishedRefresh
+from app.db import Event, ImportRun, Observation, PartRecord, PublishedRefresh
 from app.domain.assemblies import Build
 from app.domain.models import Part
 from app.imports.publish import PublishError
@@ -36,6 +36,23 @@ def test_seed_apply_rejects_incomplete_layouts_and_removals(factory):
     wbo.events[0].observations.pop()
     with pytest.raises(RuntimeError, match="remove existing rows"):
         review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+
+
+def test_seed_keeps_private_capture_fields_out_of_storage(factory):
+    wbo, _ = fixtures()
+    wbo.parts[0].raw["PlayerID"] = "private"
+    wbo.events[0].raw = {
+        "PlayerID": "private",
+        "_deck_scout_stage_verification": {"verified_on": "2026-12-01", "PlayerID": "private"},
+    }
+    review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+    with factory() as session:
+        metadata = session.scalars(select(PartRecord.metadata_json))
+        assert all("PlayerID" not in raw for raw in metadata)
+        assert session.scalar(select(Event.raw).where(Event.local_id == "1")) == {
+            "_deck_scout_stage_verification": {"verified_on": "2026-12-01"}
+        }
+    assert wbo.events[0].raw["PlayerID"] == "private"
 
 
 def test_seed_rejects_reserved_utc_boundary_before_writing(factory):

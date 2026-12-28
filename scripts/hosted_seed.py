@@ -23,6 +23,7 @@ from app.imports.publish import (
     check_not_reserved_date,
     check_stale_replay,
     evaluate_in_session,
+    hosted_snapshot,
     latest_published_refresh,
     record_published_refresh,
 )
@@ -67,7 +68,7 @@ def read_sources(paths):
 
 def expected_seed(snapshots):
     require(tuple(s.source for s in snapshots) == SOURCES, "Expected WBO then Ai no Athlete Cup")
-    catalog = {(p.kind, normalize(p.name)): p for p in snapshots[0].parts}
+    catalog = {(p.kind, normalize(p.name)): p for p in hosted_snapshot(snapshots[0]).parts}
     require(len(catalog) == len(snapshots[0].parts), "Duplicate physical catalog identities")
     mappings, aliases, events, observations = {}, set(), {}, {}
     for snapshot in snapshots:
@@ -321,6 +322,7 @@ def review_or_apply(factory, source, *, apply, allow_synthetic=False, snapshot_s
         check_not_reserved_date(
             event.occurred_at, event.timezone, f"{source.source}:{event.local_id}"
         )
+    source = hosted_snapshot(source)
     preview = review_snapshot(factory, source, allow_synthetic=allow_synthetic)
     if not apply:
         return preview
