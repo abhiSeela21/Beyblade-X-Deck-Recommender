@@ -45,5 +45,61 @@ rtk proxy .venv/bin/python -m scripts.check_release docker
 
 The Python lock and hosted requirements fix package versions and hashes.
 The CLI version is pinned, while npm resolves its transitive dependencies.
-Docker resolves base image tags at build time. Record the image digest when
-preparing a deployment.
+The Dockerfile pins both base image indexes by digest. Record the Git
+revision, platform, local image ID and platform manifest. After approved
+publication, verify the registry digest separately.
+
+## Render launch preparation
+
+Use one **Free** web service in Oregon on the Hobby workspace. Select
+Existing Image, specify the verified registry digest, keep the image's
+default command, set `PORT=10000` and set the HTTP health path to `/health`.
+Use manual releases. Creating the service starts deployment. Obtain owner
+approval before publishing an image, changing the live schema, transferring
+data or creating the service. [Render images](https://render.com/docs/deploying-an-image)
+· [Health checks](https://render.com/docs/health-checks)
+
+| Runtime setting | Value or source |
+| --- | --- |
+| `RENDER_EXTERNAL_HOSTNAME`, `RENDER_EXTERNAL_URL` | Supplied by Render. Use its assigned subdomain without a custom domain. |
+| `DECK_SCOUT_PUBLIC_ORIGIN` | Leave unset. Startup checks the assigned hostname against the HTTPS URL and rejects a conflicting override. |
+| `DECK_SCOUT_TRUSTED_PROXIES` | Leave unset until the ingress and spoofed-header checks pass. Shared peers share a visitor quota. |
+| `DATABASE_URL` | Pooled Neon `deck_scout_runtime` URL with verified TLS and required channel binding. |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID` | The registered Firebase web app's matching project ID, browser key and app ID. |
+| `FIREBASE_ADMIN_CREDENTIALS_FILE` | `/etc/secrets/firebase-admin.json`, mounted from the service's secret file. |
+| `DECK_SCOUT_SUPPORT_EMAIL` | Owner-approved public support mailbox. Check delivery before opening registration. |
+
+Use the operator's private credential store for the database URL and a
+dedicated, unexpired Admin credential with Firebase user lookup access.
+Verify the project, permissions and JSON readability as UID 10001. Keep
+the direct operator URL, test credentials and private data off Render.
+Use runtime settings only. [Render defaults](https://render.com/docs/environment-variables)
+· [Secret files](https://render.com/docs/configure-environment-variables)
+
+Before any approved transfer, check the target branch, current Alembic
+revision, backup and reviewed migration path. Use the direct operator
+connection from the Mac. Confirm the revision against the final checkout,
+upgrade to the reviewed head, apply `scripts/hosted_runtime_grants.sql`
+and run `alembic check`. Confirm runtime access to the required tables
+and denial of DDL, catalog writes and private operator tables. Keep
+registration closed. Process health needs a separate database readiness
+check. The web image never runs migrations.
+
+At approved launch, compare the HTTPS address shown in the owner's Render
+dashboard with the assigned hostname. Check `/health` and the guest page.
+Add only that hostname, without scheme, path or port, in Firebase
+Authentication → Settings → Authorized domains. Check the exact entry
+before enabling sign-up and opening app registration. Verify a real Google
+session and inventory reload. [Firebase Google sign-in](https://firebase.google.com/docs/auth/web/google-signin)
+
+### Rollback
+
+For a failed first launch, suspend the service, close Firebase sign-up and
+pause app registration if initialized. Confirm traffic has stopped. For a
+later rollback, fence writes, preserve acknowledged edits and deletion
+records, and verify the previous image supports the current schema. Use the
+previous verified registry digest and recheck runtime settings, health,
+database access and inventory before reopening. Keep access closed if
+compatibility or recovery is uncertain. A database restore requires a
+separate recovery decision and reconciliation of later writes and deletions.
+[Render rollbacks](https://render.com/docs/rollbacks)

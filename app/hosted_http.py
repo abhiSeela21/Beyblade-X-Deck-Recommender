@@ -38,7 +38,8 @@ def response_headers(project: str):
     return {
         "Content-Security-Policy": (
             "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
-            "form-action 'self'; script-src 'self' https://www.gstatic.com; "
+            "form-action 'self'; script-src 'self' https://www.gstatic.com "
+            "https://apis.google.com; "
             "style-src 'self'; img-src 'self'; "
             f"frame-src https://{project}.firebaseapp.com; "
             "connect-src 'self' https://identitytoolkit.googleapis.com "

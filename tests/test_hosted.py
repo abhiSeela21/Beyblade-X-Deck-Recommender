@@ -14,6 +14,42 @@ DATABASE = (
 )
 
 
+def test_render_uses_assigned_hostname(hosted_environment, monkeypatch):
+    host = "deck-scout-abc1.onrender.com"
+    origin = f"https://{host}"
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", host)
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", origin)
+    monkeypatch.delenv("DECK_SCOUT_PUBLIC_ORIGIN")
+    with TestClient(create_hosted_app(), base_url=origin) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/health", headers={"host": "deck-scout.onrender.com"}).status_code == 400
+        assert client.post("/api/account/csrf", headers={"origin": origin}).status_code == 200
+        assert client.post("/api/account/csrf", headers={"origin": ORIGIN}).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("hostname", "url", "explicit"),
+    [
+        ("app.onrender.com", "https://other.onrender.com", None),
+        ("app.onrender.com", "http://app.onrender.com", None),
+        ("app.onrender.com", "https://app.onrender.com/", None),
+        ("app.onrender.com", "https://app.onrender.com", ORIGIN),
+        ("app.example", "https://app.example", None),
+        ("app.onrender.com", "", None),
+    ],
+)
+def test_render_rejects_invalid_origin(hosted_environment, monkeypatch, hostname, url, explicit):
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", hostname)
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", url)
+    monkeypatch.delenv("DECK_SCOUT_PUBLIC_ORIGIN")
+    if explicit:
+        monkeypatch.setenv("DECK_SCOUT_PUBLIC_ORIGIN", explicit)
+    with pytest.raises(ValueError, match="RENDER_EXTERNAL_URL|onrender.com"):
+        create_hosted_app()
+
+
 def test_hosted_boundary(hosted_environment):
     app = create_hosted_app()
 
@@ -49,6 +85,13 @@ def test_hosted_boundary(hosted_environment):
             headers = response.headers
             assert headers["cache-control"] == "no-store"
             assert "frame-ancestors 'none'" in headers["content-security-policy"]
+            assert (
+                "https://apis.google.com"
+                in headers["content-security-policy"]
+                .split("script-src ", 1)[1]
+                .split(";", 1)[0]
+                .split()
+            )
             assert "unsafe-inline" not in headers["content-security-policy"]
             assert headers["x-frame-options"] == "DENY"
             assert headers["x-content-type-options"] == "nosniff"
