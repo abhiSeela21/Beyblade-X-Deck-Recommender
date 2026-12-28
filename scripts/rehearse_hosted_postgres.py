@@ -482,7 +482,9 @@ def main():
                 "pytest",
                 "-q",
                 "--run-browser",
-                env=database_env(socket, "regression"),
+                # The cluster clears inherited PG* settings. The recovery test needs
+                # the verified binary directory to start its own disposable cluster.
+                env={**database_env(socket, "regression"), "PG17_BIN": str(args.pg_bin.resolve())},
             )
 
 
