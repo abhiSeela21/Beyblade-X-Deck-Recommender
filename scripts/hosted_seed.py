@@ -357,14 +357,15 @@ def review_or_apply(factory, source, *, apply, allow_synthetic=False, snapshot_s
         # Commit evidence, published refresh, and success audit under the publish writer lock.
         with factory.begin() as session:
             acquire_publish_lock(session)
+            seeded = session.scalar(select(Event.id).where(Event.source == source.source).limit(1))
             counts, event_diffs, catalog_changes, _ = evaluate_in_session(session, source)
             _, is_replay = check_stale_replay(session, digest, event_diffs, catalog_changes)
             require(
                 all(not e["removed_source_row_ids"] for e in event_diffs),
                 "The seed would remove existing rows",
             )
-            # A different serialization must not turn an old seed into a correction.
-            if any(event["action"] != "create" for event in event_diffs) and (
+            # A new batch of event IDs must not bypass review of shared catalog changes.
+            if seeded is not None and (
                 any(event["action"] != "unchanged" for event in event_diffs)
                 or catalog_changes["added"]
                 or catalog_changes["modified"]

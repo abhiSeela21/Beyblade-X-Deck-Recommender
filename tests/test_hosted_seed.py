@@ -135,6 +135,25 @@ def test_seed_replay_rejects_overwriting_later_correction(factory, digest):
         assert latest is not None and latest.first_event_date == "2026-12-01"
 
 
+def test_seed_rejects_new_batch_after_initial_import(factory):
+    wbo, _ = fixtures()
+    review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+    later = wbo.model_copy(deep=True)
+    for event in later.events:
+        event.wbo_event_id += 10
+        event.local_id = str(event.wbo_event_id)
+    later.parts[0].raw["Lifecycle"] = "banned"
+    with pytest.raises(PublishError, match="Stale replay"):
+        review_or_apply(factory, later, apply=True, allow_synthetic=True)
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(Event)) == len(wbo.events)
+        assert session.scalar(select(func.count()).select_from(PublishedRefresh)) == 1
+        assert all(
+            raw["Lifecycle"] == "available"
+            for raw in session.scalars(select(PartRecord.metadata_json))
+        )
+
+
 def test_direct_operator_requires_verified_tls_and_owner_login():
     direct = (
         "postgresql+psycopg://deck_scout_owner:fixture@ep-example.us-west-2.aws.neon.tech/deck_scout"
