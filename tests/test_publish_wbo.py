@@ -2,6 +2,7 @@
 
 import json
 import sys
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
@@ -365,6 +366,15 @@ def test_approved_revision_cannot_cover_changed_placement(factory):
     changed = make_request(wbo, receipt_bytes=reviewed.collector_receipt_bytes)
     with pytest.raises(PublishError, match="candidate revision mismatch"):
         preview_publish(factory, changed)
+
+
+def test_approved_revision_cannot_substitute_a_different_blade(factory):
+    wbo = synthetic_wbo()
+    reviewed = make_request(wbo)
+    wbo.parts[0].name = "Different synthetic blade"
+    changed = make_request(wbo, receipt_bytes=reviewed.collector_receipt_bytes)
+    with pytest.raises(PublishError, match="Snapshot parts differ"):
+        preview_publish(factory, replace(changed, reviewed_candidates=reviewed.reviewed_candidates))
 
 
 def test_receipt_path_reserved_exclusively(tmp_path):

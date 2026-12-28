@@ -34,6 +34,10 @@ def catalog_index(catalog: Catalog):
     return index
 
 
+def reviewed_part(part):
+    return {"name": part.name, "configuration": part.configuration, "system": part.system}
+
+
 def occurrence(event, now, holds):
     try:
         when = datetime.fromisoformat(event.event_time)
@@ -113,11 +117,7 @@ def review(event: Tournament, report: WinningCombos, index, stages, previous, no
             if not part or normalize(part.name) != normalize(item["Name"]):
                 holds.add("missing_mapping")
                 continue
-            parts[f"{role}:{part.id}"] = {
-                "name": part.name,
-                "configuration": part.configuration,
-                "system": part.system,
-            }
+            parts[f"{role}:{part.id}"] = reviewed_part(part)
             build.append(part)
         if build_errors(Build(tuple(build)), ASSEMBLY_RULESET):
             holds.add("ambiguous_build")

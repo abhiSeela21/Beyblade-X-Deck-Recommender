@@ -25,14 +25,14 @@ from app.db import (
     utcnow,
 )
 from app.domain.assemblies import ASSEMBLY_RULESET
-from app.domain.models import normalize
+from app.domain.models import Part, normalize
 from app.explorer_repository import combo_components_map, event_local_date
 from app.imports.snapshot import Snapshot, SnapshotEvent, write_snapshot
 from app.meta_repository import blade_statistics
-from app.repository import observation_eligible, resolve_part, stage_citation
+from app.repository import assembly_part, observation_eligible, resolve_part, stage_citation
 from app.wbo.client import Tournament
 from app.wbo.friday import digest as collector_digest
-from app.wbo.review import RESERVED_START
+from app.wbo.review import RESERVED_START, reviewed_part
 from app.wbo.stages import parse_verifications
 
 MAX_SNAPSHOT_BYTES = 20_000_000
@@ -165,14 +165,12 @@ def _collector_revision(report: dict, key: str) -> str:
     revision = report.get("revision")
     if isinstance(revision, str) and len(revision) == 64:
         return revision
-    if report.get("status") == "reviewed_baseline":
-        raw = report.get("raw")
-        if isinstance(raw, str) and len(raw) == 64:
-            return raw
     raise PublishError(f"Collector receipt entry for WBO {key} lacks a pinned revision digest.")
 
 
-def _match_reviewed_candidate(event: SnapshotEvent, report: dict, candidate: dict | None):
+def _match_reviewed_candidate(
+    event: SnapshotEvent, report: dict, candidate: dict | None, catalog: dict
+):
     key = str(event.wbo_event_id)
     if not isinstance(candidate, dict):
         raise PublishError(f"Missing reviewed candidate for WBO {key}.")
@@ -201,6 +199,10 @@ def _match_reviewed_candidate(event: SnapshotEvent, report: dict, candidate: dic
         or review.get("holds") != report.get("holds")
     ):
         raise PublishError(f"Snapshot differs from the reviewed candidate for WBO {key}.")
+    # Observation IDs alone cannot establish the physical identity of a part.
+    used = {f"{role}:{number}" for row in event.observations for role, number in row.parts.items()}
+    if not used <= catalog.keys() or review.get("parts") != {k: catalog[k] for k in used}:
+        raise PublishError(f"Snapshot parts differ from the reviewed candidate for WBO {key}.")
 
 
 def _validate_wbo_receipt_and_stages(
@@ -239,6 +241,10 @@ def _validate_wbo_receipt_and_stages(
     if not isinstance(receipt_reports, dict):
         raise PublishError("Collector receipt is missing its reports mapping.")
 
+    catalog = {}
+    for entry in snapshot.parts:
+        part = Part(entry.external_id, entry.kind, entry.name, entry.configuration)
+        catalog[f"{entry.kind}:{entry.external_id}"] = reviewed_part(assembly_part(part, entry.raw))
     for event in snapshot.events:
         if event.wbo_event_id is None:
             raise PublishError(f"WBO event missing wbo_event_id: wbo:{event.local_id}.")
@@ -278,7 +284,7 @@ def _validate_wbo_receipt_and_stages(
                         f"at revision {actual_rev}."
                     )
 
-        _match_reviewed_candidate(event, report, (reviewed_candidates or {}).get(key))
+        _match_reviewed_candidate(event, report, (reviewed_candidates or {}).get(key), catalog)
         stage = verifications.get(event.wbo_event_id)
         if stage is None:
             raise PublishError(f"Stage registry has no verification for WBO {key}.")

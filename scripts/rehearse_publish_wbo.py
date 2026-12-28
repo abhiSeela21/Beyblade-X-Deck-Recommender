@@ -77,7 +77,8 @@ def synthetic_stages(snapshot_obj) -> bytes:
     return encode_json(stages)
 
 
-def synthetic_candidate(event, holds):
+def synthetic_candidate(snapshot_obj, event, holds):
+    used = {(role, number) for row in event.observations for role, number in row.parts.items()}
     return {
         "wbo_event_id": event.wbo_event_id,
         "local_id": event.local_id,
@@ -88,6 +89,15 @@ def synthetic_candidate(event, holds):
         "source_url": event.source_url,
         "lane": "historical",
         "holds": holds,
+        "parts": {
+            f"{part.kind}:{part.external_id}": {
+                "name": part.name,
+                "configuration": part.configuration,
+                "system": part.raw.get("System", ""),
+            }
+            for part in snapshot_obj.parts
+            if (part.kind, part.external_id) in used
+        },
         "observations": sorted(
             (row.model_dump() for row in event.observations), key=lambda row: row["source_row_id"]
         ),
@@ -106,7 +116,9 @@ def synthetic_receipt(snapshot_obj, *, overrides=None) -> bytes:
         }
         if overrides and key in overrides:
             entry.update(overrides[key])
-        entry["revision"] = collector_digest(synthetic_candidate(event, entry["holds"]))
+        entry["revision"] = collector_digest(
+            synthetic_candidate(snapshot_obj, event, entry["holds"])
+        )
         reports[key] = entry
     return encode_json({"status": "complete", "reports": reports})
 
@@ -152,7 +164,9 @@ def make_request(
         expected_source="wbo",
         reviewed_candidates={
             str(event.wbo_event_id): synthetic_candidate(
-                event, parsed_receipt["reports"][str(event.wbo_event_id)].get("holds", [])
+                snapshot_obj,
+                event,
+                parsed_receipt["reports"][str(event.wbo_event_id)].get("holds", []),
             )
             for event in snapshot_obj.events
             if str(event.wbo_event_id) in parsed_receipt.get("reports", {})
