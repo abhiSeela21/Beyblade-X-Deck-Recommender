@@ -29,7 +29,7 @@ from app.domain.models import normalize
 from app.explorer_repository import combo_components_map, event_local_date
 from app.imports.snapshot import Snapshot, SnapshotEvent, write_snapshot
 from app.meta_repository import blade_statistics
-from app.repository import observation_eligible, resolve_part
+from app.repository import observation_eligible, resolve_part, stage_citation
 from app.wbo.client import Tournament
 from app.wbo.friday import digest as collector_digest
 from app.wbo.review import RESERVED_START
@@ -304,6 +304,17 @@ def _validate_wbo_receipt_and_stages(
             raise PublishError(
                 f"Stage verification URL or battle types do not match snapshot for WBO {key}."
             )
+        # Public citations must come from the pinned registry, even for snapshots
+        # that lack the optional stage metadata in their original capture.
+        verified = stage.model_dump(mode="json")
+        supplied = event.raw.get("_deck_scout_stage_verification")
+        if isinstance(supplied, dict) and any(
+            value != verified.get(field) for field, value in supplied.items() if field in verified
+        ):
+            raise PublishError(f"Stage verification metadata differs for WBO {key}.")
+        event.raw["_deck_scout_stage_verification"] = {
+            field: value for field, value in verified.items() if value is not None
+        }
 
 
 def validate_publish_inputs(request: PublishRequest) -> tuple[Snapshot, str]:
@@ -772,6 +783,7 @@ def _verify_snapshot_in_session(session: Session, snapshot: Snapshot) -> dict:
                             if (
                                 citation["url"] != ev.source_url
                                 or citation["stage_source_url"] != ev.configuration_source_url
+                                or citation["stage_verification"] != stage_citation(ev.raw)
                                 or citation["event_date"] != expected_date
                             ):
                                 raise PublishError(

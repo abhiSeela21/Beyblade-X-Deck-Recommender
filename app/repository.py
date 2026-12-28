@@ -152,14 +152,18 @@ def parts_list(session: Session) -> list[Part]:
     ]
 
 
-def event_dict(event: Event) -> dict:
-    stage = (event.raw or {}).get("_deck_scout_stage_verification")
+def stage_citation(raw: dict | None) -> dict | None:
+    stage = (raw or {}).get("_deck_scout_stage_verification")
     if isinstance(stage, dict):
         stage = {
             key: stage[key]
             for key in ("verified_on", "first_stage_label", "finals_stage_label")
             if key in stage
         }
+    return stage
+
+
+def event_dict(event: Event) -> dict:
     return {
         "event_id": event.id,
         "title": event.title,
@@ -167,7 +171,7 @@ def event_dict(event: Event) -> dict:
         "date": event.occurred_at.isoformat(),
         "wbo_event_id": event.wbo_event_id,
         "stage_source_url": event.configuration_source_url,
-        "stage_verification": stage,
+        "stage_verification": stage_citation(event.raw),
     }
 
 

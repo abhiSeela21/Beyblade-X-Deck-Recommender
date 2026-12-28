@@ -117,23 +117,28 @@ def test_manual_replay_rejects_overwriting_stage_provenance(factory):
     apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
 
     updated = wbo.model_copy(deep=True)
+    stages = json.loads(synthetic_stages(wbo))
+    stages["1"].update(verified_on="2026-12-10", method="Re-verified from synthetic evidence")
     updated.events[0].raw = {
         **updated.events[0].raw,
-        "_deck_scout_stage_verification": {"verified_on": "2026-12-10", "method": "Re-verified"},
+        "_deck_scout_stage_verification": stages["1"],
     }
-    upd_req = make_request(updated)
+    with pytest.raises(PublishError, match="Stage verification metadata differs"):
+        preview_publish(factory, make_request(updated))
+    upd_req = make_request(updated, stages_bytes=encode_json(stages))
     upd_receipt = apply_publish(factory, upd_req, confirm_sha256=upd_req.approval.snapshot_sha256)
     assert upd_receipt["events_changed"] == 1
-    assert upd_receipt["events"][0]["field_changes"] == {
-        "raw": {"from": {}, "to": updated.events[0].raw}
-    }
+    change = upd_receipt["events"][0]["field_changes"]["raw"]
+    assert change["from"]["_deck_scout_stage_verification"]["verified_on"] == "2026-12-02"
 
     with pytest.raises(PublishError, match="Stale replay"):
         apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
 
     with factory() as session:
         stored_raw = session.scalar(select(Event.raw).where(Event.local_id == "1"))
-        assert stored_raw == updated.events[0].raw
+        assert stored_raw["_deck_scout_stage_verification"] == {
+            key: stages["1"][key] for key in ("verified_on", "method", "finals_stage_label")
+        }
 
 
 def test_failure_recovery_and_approved_corrections(factory):
