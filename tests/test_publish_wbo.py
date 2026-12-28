@@ -353,6 +353,15 @@ def test_excludes_reserved_and_extension_dates(factory, occurred_at, timezone):
         preview_publish(factory, make_request(wbo))
 
 
+def test_approved_revision_cannot_cover_changed_placement(factory):
+    wbo = synthetic_wbo()
+    reviewed = make_request(wbo)
+    wbo.events[0].observations[0].placement = 999
+    changed = make_request(wbo, receipt_bytes=reviewed.collector_receipt_bytes)
+    with pytest.raises(PublishError, match="candidate revision mismatch"):
+        preview_publish(factory, changed)
+
+
 def test_receipt_path_reserved_exclusively(tmp_path):
     existing = tmp_path / "existing.json"
     existing.write_text("{}")
@@ -378,6 +387,11 @@ def test_committed_receipt_survives_broken_stdout(tmp_path, monkeypatch, factory
     for path, data in zip(paths, inputs, strict=True):
         path.write_bytes(data)
     receipt = tmp_path / "receipt.json"
+    for key, candidate in request.reviewed_candidates.items():
+        revision = request.approval.approved_revisions[key]
+        path = tmp_path / "historical" / key / f"{revision}.json"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(encode_json(candidate))
     monkeypatch.setattr(
         sys,
         "argv",
@@ -388,6 +402,8 @@ def test_committed_receipt_survives_broken_stdout(tmp_path, monkeypatch, factory
             str(paths[1]),
             "--collector-receipt",
             str(paths[2]),
+            "--review-dir",
+            str(tmp_path),
             "--stages",
             str(paths[3]),
             "--apply",

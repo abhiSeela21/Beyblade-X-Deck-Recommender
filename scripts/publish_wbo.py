@@ -46,6 +46,12 @@ def main():
         help="Pinned Friday WBO collector receipt enforcing lane, revision, and hold checks",
     )
     parser.add_argument(
+        "--review-dir",
+        type=Path,
+        required=True,
+        help="Private collector review directory containing historical/<event>/<revision>.json",
+    )
+    parser.add_argument(
         "--stages",
         type=Path,
         required=True,
@@ -73,16 +79,24 @@ def main():
     approval = ApprovalManifest.model_validate_json(args.approval.read_bytes())
     collector_receipt_bytes = args.collector_receipt.read_bytes()
     stage_registry_bytes = args.stages.read_bytes()
+    candidates = {
+        key: args.review_dir / "historical" / key / f"{revision}.json"
+        for key, revision in approval.approved_revisions.items()
+    }
     request = PublishRequest(
         snapshot_bytes=snapshot_bytes,
         approval=approval,
         collector_receipt_bytes=collector_receipt_bytes,
         stage_registry_bytes=stage_registry_bytes,
         expected_source="wbo",
+        reviewed_candidates={
+            key: json.loads(path.read_bytes()) for key, path in candidates.items()
+        },
     )
 
     handle = _reserve_receipt_path(
-        args.receipt, [args.snapshot, args.approval, args.collector_receipt, args.stages]
+        args.receipt,
+        [args.snapshot, args.approval, args.collector_receipt, args.stages, *candidates.values()],
     )
     factory = None
     succeeded = False

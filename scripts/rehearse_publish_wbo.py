@@ -3,6 +3,7 @@
 import json
 from datetime import UTC, datetime
 from hashlib import sha256
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
@@ -16,6 +17,7 @@ from app.imports.publish import (
     preview_publish,
     verify_publish,
 )
+from app.wbo.friday import digest as collector_digest
 from scripts.rehearse_hosted_postgres import (
     OPERATOR,
     ROOT,
@@ -75,20 +77,36 @@ def synthetic_stages(snapshot_obj) -> bytes:
     return encode_json(stages)
 
 
-def synthetic_receipt(snapshot_obj, *, revisions=None, overrides=None) -> bytes:
+def synthetic_candidate(event, holds):
+    return {
+        "wbo_event_id": event.wbo_event_id,
+        "local_id": event.local_id,
+        "title": event.title,
+        "event_time": event.occurred_at.isoformat(),
+        "timezone": event.timezone,
+        "event_date": event.occurred_at.astimezone(ZoneInfo(event.timezone)).date().isoformat(),
+        "source_url": event.source_url,
+        "lane": "historical",
+        "holds": holds,
+        "observations": sorted(
+            (row.model_dump() for row in event.observations), key=lambda row: row["source_row_id"]
+        ),
+    }
+
+
+def synthetic_receipt(snapshot_obj, *, overrides=None) -> bytes:
     reports = {}
-    for idx, event in enumerate(snapshot_obj.events, 1):
+    for event in snapshot_obj.events:
         key = str(event.wbo_event_id)
-        rev = (revisions or {}).get(key) or sha256(f"rev-{key}-{idx}".encode()).hexdigest()
         entry = {
             "status": "correction",
             "lane": "historical",
             "holds": [],
             "local_id": event.local_id,
-            "revision": rev,
         }
         if overrides and key in overrides:
             entry.update(overrides[key])
+        entry["revision"] = collector_digest(synthetic_candidate(event, entry["holds"]))
         reports[key] = entry
     return encode_json({"status": "complete", "reports": reports})
 
@@ -132,6 +150,13 @@ def make_request(
         stage_registry_bytes=stages_raw,
         allow_synthetic=allow_synthetic,
         expected_source="wbo",
+        reviewed_candidates={
+            str(event.wbo_event_id): synthetic_candidate(
+                event, parsed_receipt["reports"][str(event.wbo_event_id)].get("holds", [])
+            )
+            for event in snapshot_obj.events
+            if str(event.wbo_event_id) in parsed_receipt.get("reports", {})
+        },
     )
 
 
@@ -243,7 +268,6 @@ def rehearse_publish(socket):
             lambda: preview_publish(factory, make_request(wbo, receipt_bytes=held_receipt)),
             "Unresolved collector hold",
         )
-        held_rev = json.loads(held_receipt)["reports"]["1"]["revision"]
         # Hold resolution with wrong revision is rejected.
         _expect_error(
             lambda: preview_publish(
@@ -390,6 +414,10 @@ def rehearse_publish(socket):
                 )
 
         # 12. Validated hold resolution matching exact revision succeeds in preview.
+        held_receipt = synthetic_receipt(
+            corrected, overrides={"1": {"holds": ["unverified_stage"]}}
+        )
+        held_rev = json.loads(held_receipt)["reports"]["1"]["revision"]
         ok = preview_publish(
             factory,
             make_request(

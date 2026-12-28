@@ -49,6 +49,15 @@ The Dockerfile pins both base image indexes by digest. Record the Git
 revision, platform, local image ID and platform manifest. After approved
 publication, verify the registry digest separately.
 
+## Manual WBO publishing
+
+Use `scripts.publish_wbo` with the approved snapshot, manifest, complete
+collector receipt, stage registry and `--review-dir data/local/friday-wbo/review`.
+The operator checks each private historical candidate against its pinned
+revision and compares event identity, dates, holds and observations.
+Keep candidate files private. Use the seed operator for the initial
+baseline and manual publishing for later corrections.
+
 ## Render launch preparation
 
 Use one **Free** web service in Oregon on the Hobby workspace. Select

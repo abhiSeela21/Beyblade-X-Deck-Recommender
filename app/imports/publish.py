@@ -27,10 +27,11 @@ from app.db import (
 from app.domain.assemblies import ASSEMBLY_RULESET
 from app.domain.models import normalize
 from app.explorer_repository import combo_components_map, event_local_date
-from app.imports.snapshot import Snapshot, write_snapshot
+from app.imports.snapshot import Snapshot, SnapshotEvent, write_snapshot
 from app.meta_repository import blade_statistics
 from app.repository import observation_eligible, resolve_part
 from app.wbo.client import Tournament
+from app.wbo.friday import digest as collector_digest
 from app.wbo.review import RESERVED_START
 from app.wbo.stages import parse_verifications
 
@@ -147,6 +148,7 @@ class PublishRequest:
     stage_registry_bytes: bytes | None = None
     allow_synthetic: bool = False
     expected_source: str | None = "wbo"
+    reviewed_candidates: dict[str, dict] | None = None
 
 
 def check_not_reserved_date(occurred_at: datetime, timezone: str, label: str) -> None:
@@ -170,11 +172,43 @@ def _collector_revision(report: dict, key: str) -> str:
     raise PublishError(f"Collector receipt entry for WBO {key} lacks a pinned revision digest.")
 
 
+def _match_reviewed_candidate(event: SnapshotEvent, report: dict, candidate: dict | None):
+    key = str(event.wbo_event_id)
+    if not isinstance(candidate, dict):
+        raise PublishError(f"Missing reviewed candidate for WBO {key}.")
+    # The collector adds these storage fields only after hashing the review.
+    review = {
+        name: value
+        for name, value in candidate.items()
+        if name not in {"raw", "catalog", "captured_at"}
+    }
+    if collector_digest(review) != report.get("revision"):
+        raise PublishError(f"Reviewed candidate revision mismatch for WBO {key}.")
+    rows = sorted(
+        (row.model_dump() for row in event.observations), key=lambda row: row["source_row_id"]
+    )
+    if (
+        review.get("wbo_event_id") != event.wbo_event_id
+        or review.get("local_id") != event.local_id
+        or review.get("title") != event.title
+        or review.get("source_url") != event.source_url
+        or review.get("timezone") != event.timezone
+        or datetime.fromisoformat(review["event_time"]) != event.occurred_at
+        or review.get("event_date")
+        != event.occurred_at.astimezone(ZoneInfo(event.timezone)).date().isoformat()
+        or review.get("observations") != rows
+        or review.get("lane") != "historical"
+        or review.get("holds") != report.get("holds")
+    ):
+        raise PublishError(f"Snapshot differs from the reviewed candidate for WBO {key}.")
+
+
 def _validate_wbo_receipt_and_stages(
     snapshot: Snapshot,
     approval: ApprovalManifest,
     collector_receipt_bytes: bytes | None,
     stage_registry_bytes: bytes | None,
+    reviewed_candidates: dict[str, dict] | None,
 ) -> None:
     if not collector_receipt_bytes:
         raise PublishError("WBO publishing requires a pinned --collector-receipt file.")
@@ -199,6 +233,8 @@ def _validate_wbo_receipt_and_stages(
     except Exception as exc:
         raise PublishError(f"Invalid collector receipt or stage registry: {exc}") from exc
 
+    if receipt.get("status") != "complete":
+        raise PublishError("A complete collector receipt is required.")
     receipt_reports = receipt.get("reports")
     if not isinstance(receipt_reports, dict):
         raise PublishError("Collector receipt is missing its reports mapping.")
@@ -242,6 +278,7 @@ def _validate_wbo_receipt_and_stages(
                         f"at revision {actual_rev}."
                     )
 
+        _match_reviewed_candidate(event, report, (reviewed_candidates or {}).get(key))
         stage = verifications.get(event.wbo_event_id)
         if stage is None:
             raise PublishError(f"Stage registry has no verification for WBO {key}.")
@@ -333,7 +370,11 @@ def validate_publish_inputs(request: PublishRequest) -> tuple[Snapshot, str]:
 
     if snapshot.source == "wbo":
         _validate_wbo_receipt_and_stages(
-            snapshot, approval, request.collector_receipt_bytes, request.stage_registry_bytes
+            snapshot,
+            approval,
+            request.collector_receipt_bytes,
+            request.stage_registry_bytes,
+            request.reviewed_candidates,
         )
     return hosted_snapshot(snapshot), digest
 
