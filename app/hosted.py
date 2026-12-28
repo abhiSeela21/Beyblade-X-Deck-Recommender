@@ -82,6 +82,23 @@ def required(name):
     return value
 
 
+def public_origin():
+    if os.getenv("RENDER") == "true":
+        hostname = required("RENDER_EXTERNAL_HOSTNAME")
+        origin = required("RENDER_EXTERNAL_URL")
+        if (
+            not re.fullmatch(rf"{HOST_LABEL}\.onrender\.com", hostname)
+            or origin != f"https://{hostname}"
+            or os.getenv("DECK_SCOUT_PUBLIC_ORIGIN", origin) != origin
+        ):
+            raise ValueError("Render requires one matching onrender.com HTTPS origin.")
+        return origin
+    origin = required("DECK_SCOUT_PUBLIC_ORIGIN")
+    if not re.fullmatch(rf"https://{HOSTNAME}", origin):
+        raise ValueError("DECK_SCOUT_PUBLIC_ORIGIN must be a lowercase HTTPS origin.")
+    return origin
+
+
 @dataclass(frozen=True)
 class HostedSettings:
     origin: str
@@ -92,9 +109,7 @@ class HostedSettings:
 
     @classmethod
     def from_environment(cls):
-        origin = required("DECK_SCOUT_PUBLIC_ORIGIN")
-        if not re.fullmatch(rf"https://{HOSTNAME}", origin):
-            raise ValueError("DECK_SCOUT_PUBLIC_ORIGIN must be a lowercase HTTPS origin.")
+        origin = public_origin()
 
         database_url = required("DATABASE_URL")
         pooled_database_url(database_url)
