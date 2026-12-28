@@ -68,7 +68,8 @@ def read_sources(paths):
 
 def expected_seed(snapshots):
     require(tuple(s.source for s in snapshots) == SOURCES, "Expected WBO then Ai no Athlete Cup")
-    catalog = {(p.kind, normalize(p.name)): p for p in hosted_snapshot(snapshots[0]).parts}
+    snapshots = [hosted_snapshot(snapshot) for snapshot in snapshots]
+    catalog = {(p.kind, normalize(p.name)): p for p in snapshots[0].parts}
     require(len(catalog) == len(snapshots[0].parts), "Duplicate physical catalog identities")
     mappings, aliases, events, observations = {}, set(), {}, {}
     for snapshot in snapshots:

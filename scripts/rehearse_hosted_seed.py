@@ -129,6 +129,12 @@ def rehearse_seed(socket):
     alembic(socket, database, "check")
     factory = make_session_factory(database_env(socket, database)["DATABASE_URL"])
     sources = fixtures()
+    # Verify against the original captures after both sources lose private fields.
+    for source in sources:
+        source.events[0].raw = {
+            "PlayerID": "private",
+            "_deck_scout_stage_verification": {"verified_on": "2026-12-02"},
+        }
     try:
         with connect(socket, database, OPERATOR) as operator:
             operator.execute((ROOT / "scripts/hosted_runtime_grants.sql").read_text())
