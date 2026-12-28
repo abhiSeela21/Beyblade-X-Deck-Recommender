@@ -90,7 +90,8 @@ def test_seed_rejects_missing_or_duplicate_wbo_ids():
         expected_seed([wbo, ai])
 
 
-def test_seed_replay_rejects_overwriting_later_correction(factory):
+@pytest.mark.parametrize("digest", [None, "f" * 64])
+def test_seed_replay_rejects_overwriting_later_correction(factory, digest):
     from app.imports.publish import apply_publish
     from scripts.rehearse_publish_wbo import make_request
 
@@ -103,7 +104,7 @@ def test_seed_replay_rejects_overwriting_later_correction(factory):
     apply_publish(factory, corr_req, confirm_sha256=corr_req.approval.snapshot_sha256)
 
     with pytest.raises(PublishError, match="Stale replay"):
-        review_or_apply(factory, wbo, apply=True, allow_synthetic=True)
+        review_or_apply(factory, wbo, apply=True, allow_synthetic=True, snapshot_sha256=digest)
 
     with factory() as session:
         assert session.scalar(select(Event.timezone).where(Event.local_id == "1")) == (

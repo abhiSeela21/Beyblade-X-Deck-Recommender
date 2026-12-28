@@ -18,6 +18,7 @@ from app.domain.assembly_ranking import recommend_assemblies
 from app.domain.models import normalize
 from app.explorer_repository import combo_components_map, load_report_window
 from app.imports.publish import (
+    PublishError,
     acquire_publish_lock,
     check_not_reserved_date,
     check_stale_replay,
@@ -359,6 +360,13 @@ def review_or_apply(factory, source, *, apply, allow_synthetic=False, snapshot_s
                 all(not e["removed_source_row_ids"] for e in event_diffs),
                 "The seed would remove existing rows",
             )
+            # A different serialization must not turn an old seed into a correction.
+            if any(event["action"] != "create" for event in event_diffs) and (
+                any(event["action"] != "unchanged" for event in event_diffs)
+                or catalog_changes["added"]
+                or catalog_changes["modified"]
+            ):
+                raise PublishError("Stale replay: use reviewed publishing for existing evidence.")
             if is_replay:
                 latest = latest_published_refresh(session)
                 assert latest is not None
