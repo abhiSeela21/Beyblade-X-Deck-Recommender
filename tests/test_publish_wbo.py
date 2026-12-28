@@ -1,6 +1,7 @@
 """Tests for manual WBO publishing workflow and the hosted Sources page."""
 
 import json
+import sys
 from datetime import datetime
 
 import pytest
@@ -18,6 +19,7 @@ from app.imports.publish import (
     record_published_refresh,
     verify_publish,
 )
+from scripts import publish_wbo
 from scripts.publish_wbo import _reserve_receipt_path
 from scripts.rehearse_publish_wbo import (
     encode_json,
@@ -362,6 +364,49 @@ def test_receipt_path_reserved_exclusively(tmp_path):
     handle = _reserve_receipt_path(fresh, [existing])
     handle.close()
     assert fresh.exists()
+
+
+def test_committed_receipt_survives_broken_stdout(tmp_path, monkeypatch, factory):
+    request = make_request(synthetic_wbo())
+    inputs = [
+        request.snapshot_bytes,
+        request.approval.model_dump_json().encode(),
+        request.collector_receipt_bytes,
+        request.stage_registry_bytes,
+    ]
+    paths = [tmp_path / f"input-{index}.json" for index in range(len(inputs))]
+    for path, data in zip(paths, inputs, strict=True):
+        path.write_bytes(data)
+    receipt = tmp_path / "receipt.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "publish_wbo",
+            str(paths[0]),
+            "--approval",
+            str(paths[1]),
+            "--collector-receipt",
+            str(paths[2]),
+            "--stages",
+            str(paths[3]),
+            "--apply",
+            "--confirm-sha256",
+            request.approval.snapshot_sha256,
+            "--receipt",
+            str(receipt),
+        ],
+    )
+    monkeypatch.setattr(publish_wbo, "open_neon_operator", lambda _: factory)
+    monkeypatch.setattr(publish_wbo, "apply_publish", lambda *args, **kwargs: {"run_id": 1})
+
+    def broken_pipe(*args, **kwargs):
+        raise BrokenPipeError
+
+    monkeypatch.setattr(publish_wbo, "print", broken_pipe, raising=False)
+    with pytest.raises(BrokenPipeError):
+        publish_wbo.main()
+    assert json.loads(receipt.read_text()) == {"run_id": 1}
 
 
 def test_sources_page_reports_refresh_status_and_gaps(hosted_environment, factory, monkeypatch):

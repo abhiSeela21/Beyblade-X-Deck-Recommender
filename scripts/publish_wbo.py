@@ -94,14 +94,15 @@ def main():
             result = apply_publish(factory, request, confirm_sha256=args.confirm_sha256)
         else:
             result = verify_publish(factory, request)
-        _finish_receipt(handle, result)
+        # A committed publish must keep its reserved receipt even if output fails.
         succeeded = True
+        _finish_receipt(handle, result)
     finally:
         if factory is not None:
             factory.kw["bind"].dispose()
-        if handle is not None and not succeeded:
+        if handle is not None:
             handle.close()
-            if args.receipt is not None:
+            if not succeeded and args.receipt is not None:
                 os.unlink(args.receipt)
 
 
