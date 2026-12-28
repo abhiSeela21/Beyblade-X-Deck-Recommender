@@ -12,12 +12,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from app import hosted
+from scripts.recovery_store import RecoveryStore
 from scripts.rehearsal_commands import run
 from scripts.rehearse_hosted_postgres import RUNTIME, database_url, require
 
 ORIGIN = "https://deck-scout.example"
 PROJECT = "fixture-project"
-PREVIOUS = "b114ecb0976acde11036f7bba68fc829ca57aba3"
+PREVIOUS = "43ee24c1abbeca32be30fa1d9f3f01cfdd788094"
 INVENTORY = "/api/account/inventory"
 
 
@@ -80,10 +81,20 @@ def check_previous(socket, database):
             "Acknowledged edit lost",
         )
         save(browser, headers, 2, 8)
+        # Exercise the previous app's deletion path with a separate disposable owner.
+        store = RecoveryStore(Path(socket) / "owner-storage", Path(socket) / "escrow")
+        browser.app.state.capture_deletion = store.capture_deletion
+        disposable = login(browser, "rollback-check")
+        response = browser.delete("/api/account", headers=disposable)
+        require(response.status_code == 204, "Previous release deletion failed")
+        require(
+            disposable["x-account-id"] in store.record()["deletions"],
+            "Previous release did not deliver the deletion marker",
+        )
 
 
 def rollback(socket, database):
-    """Use a clean interpreter and the actual tracked app from the merged baseline."""
+    """Use a clean interpreter and a pinned app supporting independent deletion records."""
     archive = run("git", "archive", PREVIOUS, "app", capture_output=True).stdout
     previous = Path(socket) / "previous"
     with tarfile.open(fileobj=io.BytesIO(archive)) as contents:

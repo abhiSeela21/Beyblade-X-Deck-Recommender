@@ -164,7 +164,7 @@ def exercise_cutover(recovery, name, now, owners, stale):
             )
         expect_failure(lambda: connect(socket, "scratch", RUNTIME), psycopg.OperationalError)
     rollback(socket, SOURCE)
-    print("Previous app verified the acknowledged edit and saved a new version")
+    print("Previous app preserved edits and delivered a deletion marker")
 
 
 def drill(socket, pg_bin):

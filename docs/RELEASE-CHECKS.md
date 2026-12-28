@@ -120,8 +120,8 @@ records, and verify the previous image supports the current schema. Use the
 previous verified registry digest and recheck runtime settings, health,
 database access and inventory before reopening. Keep access closed if
 compatibility or recovery is uncertain. Verify the rollback image still
-delivers encrypted deletion records. The inventory rehearsal at `b114ecb`
-predates that delivery path. Suspend Render for a full outage because
+delivers encrypted deletion records. The synthetic rollback rehearsal uses
+`43ee24c` to check inventory and independent deletion delivery. Suspend Render for a full outage because
 maintenance returns 503 on the health endpoint and can prevent a new
 instance from becoming ready. A database restore requires a
 separate recovery decision and reconciliation of later writes and deletions.
