@@ -84,7 +84,8 @@ class HostedHTTP:
         headers = Headers(scope=scope)
         if [host.lower() for host in headers.getlist("host")] != [self.authority]:
             return await self.reject(scope, receive, secure_send, 400, "Unrecognized host.")
-        if os.getenv("DECK_SCOUT_MAINTENANCE", "0") != "0":
+        health_probe = scope["path"] == "/health" and scope["method"] in ("GET", "HEAD")
+        if os.getenv("DECK_SCOUT_MAINTENANCE", "0") != "0" and not health_probe:
             return await self.reject(scope, receive, secure_send, 503, "Maintenance in progress.")
         if scope["method"] not in ("GET", "HEAD", "OPTIONS"):
             if scope["path"].startswith("/api/") and not valid_origin(headers, self.origin):

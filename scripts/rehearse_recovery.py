@@ -125,7 +125,9 @@ def exercise_cutover(recovery, name, now, owners, stale):
                 expect_failure(lambda: writer.execute("SELECT 1"), psycopg.OperationalError)
             expect_failure(lambda: connect(socket, SOURCE, RUNTIME), psycopg.OperationalError)
             store.set_cutover(markers(admin), closed=True)
-            status = browser.get("/health").status_code
+            require(browser.get("/health").status_code == 200, "Process health failed")
+            require(browser.head("/health").status_code == 200, "HEAD health failed")
+            status = browser.get("/").status_code
             require(status == 503, "Maintenance failed")
             alerts = []
             monitor(alerts.append, status=status, usage=[(8, 10)], backup_age=DAY)
@@ -135,7 +137,7 @@ def exercise_cutover(recovery, name, now, owners, stale):
                 restore(recovery, "scratch", name, now)
 
             verify_failures(store, name, stale, recover, admin)
-            require(browser.get("/health").status_code == 503, "Access reopened")
+            require(browser.get("/").status_code == 503, "Access reopened")
             recover()
             verify_scratch(socket, unrelated, rows)
             elapsed = monotonic() - start
@@ -146,6 +148,7 @@ def exercise_cutover(recovery, name, now, owners, stale):
             # Code rollback keeps the current database. Never replace it with the old dump.
             resume_writes(admin, store)
         require(browser.get("/health").status_code == 200, "Health failed after resume")
+        require(browser.get("/").status_code == 200, "Application failed after resume")
         with connect(socket, SOURCE, RUNTIME) as runtime:
             require(
                 runtime.execute(

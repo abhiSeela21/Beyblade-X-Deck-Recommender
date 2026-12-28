@@ -77,7 +77,7 @@ data or creating the service. [Render images](https://render.com/docs/deploying-
 | `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID` | The registered Firebase web app's matching project ID, browser key and app ID. |
 | `FIREBASE_ADMIN_CREDENTIALS_FILE` | `/etc/secrets/firebase-admin.json`, mounted from the service's secret file. |
 | `DECK_SCOUT_DELETION_CONFIG_FILE` | `/etc/secrets/deletion.json`. A separate secret file with the Drive folder, file-scoped OAuth client and refresh token, and base64-encoded 32-byte encryption key. |
-| `DECK_SCOUT_MAINTENANCE` | Leave unset during normal service. A nonzero value blocks all requests including `/health`. |
+| `DECK_SCOUT_MAINTENANCE` | Leave unset during normal service. A nonzero value returns 503 for application traffic. Canonical GET and HEAD `/health` still report process health. |
 | `DECK_SCOUT_SUPPORT_EMAIL` | Owner-approved public support mailbox. Check delivery before opening registration. |
 
 Use the operator's private credential store for the database URL and a
@@ -121,8 +121,10 @@ previous verified registry digest and recheck runtime settings, health,
 database access and inventory before reopening. Keep access closed if
 compatibility or recovery is uncertain. Verify the rollback image still
 delivers encrypted deletion records. The synthetic rollback rehearsal uses
-`43ee24c` to check inventory and independent deletion delivery. Suspend Render for a full outage because
-maintenance returns 503 on the health endpoint and can prevent a new
-instance from becoming ready. A database restore requires a
+`43ee24c` to check inventory and independent deletion delivery. During
+maintenance, confirm GET and HEAD `/health` return 200 on the assigned host
+and the guest page returns 503. Check the database write fence separately.
+After reopening, confirm the guest page returns 200. Suspend Render for
+a full outage. A database restore requires a
 separate recovery decision and reconciliation of later writes and deletions.
 [Render rollbacks](https://render.com/docs/rollbacks)
