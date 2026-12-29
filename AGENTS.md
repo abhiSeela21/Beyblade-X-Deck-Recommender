@@ -2,6 +2,12 @@
 
 # Project handoff
 
+For the BeyBuilder redesign, start with the local
+[Release 1 implementation plan](docs/BEYBUILDER-RELEASE-1.md). The owner
+chose the UI redesign first, then the AI agent, then Release 2. Keep the
+current deployment unchanged until separately authorized. The planner is
+local to this workspace and may be absent from a fresh checkout.
+
 Last updated: December 19, 2026. Treat the dates and counts below as a historical
 checkpoint; verify current runtime and repository state before making claims.
 
