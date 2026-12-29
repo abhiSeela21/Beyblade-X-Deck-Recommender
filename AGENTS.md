@@ -7,6 +7,9 @@ For the BeyBuilder redesign, start with the local
 chose the UI redesign first, then the AI agent, then Release 2. Keep the
 current deployment unchanged until separately authorized. The planner is
 local to this workspace and may be absent from a fresh checkout.
+Use the [Release 1 checkpoints](docs/BEYBUILDER-RELEASE-1-CHECKPOINTS.md)
+to resume at the first unfinished, unblocked task. Record verification and
+the next checkpoint in its local session log.
 
 Release 1 architecture approved in Q51: migrate the interactive UI to React,
 TypeScript, Vite, Tailwind CSS, shadcn/ui, Lucide React, Zustand, TanStack
