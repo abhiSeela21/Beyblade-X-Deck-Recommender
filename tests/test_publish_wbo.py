@@ -10,8 +10,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
-from app.db import Event, ImportRun, PublishedRefresh, SourcePart
+from app.db import Alias, Event, ImportRun, PublishedRefresh, SourcePart
+from app.domain.models import normalize
 from app.hosted import create_hosted_app
+from app.hosted_inventory import BackupRow, preview_rows
 from app.imports.publish import (
     HoldResolution,
     PublishError,
@@ -238,6 +240,35 @@ def test_verify_rejects_missing_typed_source_mapping(factory):
     before_verify = table_map(factory)
     with pytest.raises(PublishError, match="Catalog mapping mismatch for blade:1"):
         verify_publish(factory, initial)
+    assert table_map(factory) == before_verify
+
+
+@pytest.mark.parametrize("name", ["Alias blade 1", "B-1"])
+def test_verify_requires_typed_inventory_aliases(factory, name):
+    wbo = synthetic_wbo()
+    wbo.parts[0].abbreviation = "B-1"
+    request = make_request(wbo, allow_catalog_changes=True, approved_new_parts=_part_keys(wbo))
+    apply_publish(factory, request, confirm_sha256=request.approval.snapshot_sha256)
+    row = BackupRow(kind="blade", name=name, quantity=1)
+    with factory.begin() as session:
+        part_id = preview_rows(session, [row])[0]["part_id"]
+        assert part_id is not None
+        session.add(Alias(kind="blade", normalized_name="historical", part_id=part_id))
+    assert verify_publish(factory, request)["status"] == "verified"
+
+    with factory.begin() as session:
+        alias = session.scalar(
+            select(Alias).where(
+                Alias.kind == "blade",
+                Alias.part_id == part_id,
+                Alias.normalized_name == normalize(name),
+            )
+        )
+        session.delete(alias)
+        assert preview_rows(session, [row])[0]["part_id"] is None
+    before_verify = table_map(factory)
+    with pytest.raises(PublishError, match="Catalog alias mismatch for blade:1"):
+        verify_publish(factory, request)
     assert table_map(factory) == before_verify
 
 

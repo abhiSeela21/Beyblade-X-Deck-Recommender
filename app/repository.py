@@ -31,6 +31,10 @@ def resolve_part(session: Session, kind: str, name: str) -> PartRecord | None:
     return session.get(PartRecord, next(iter(ids))) if ids else None
 
 
+def normalized_catalog_aliases(name, abbreviation, aliases):
+    return {normalize(value) for value in (name, abbreviation, *(aliases or [])) if value}
+
+
 def catalog_part(
     session: Session,
     kind: str,
@@ -93,8 +97,7 @@ def catalog_part(
             session.add(
                 SourcePart(source=source, kind=kind, external_id=str(external_id), part_id=part.id)
             )
-    for alias in ({name, abbreviation} | set(aliases or [])) - {None, ""}:
-        normal = normalize(alias)
+    for normal in normalized_catalog_aliases(name, abbreviation, aliases):
         if not session.scalar(
             select(Alias).where(
                 Alias.kind == kind, Alias.normalized_name == normal, Alias.part_id == part.id

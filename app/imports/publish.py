@@ -29,7 +29,13 @@ from app.domain.models import Part, normalize
 from app.explorer_repository import combo_components_map, event_local_date
 from app.imports.snapshot import Snapshot, SnapshotEvent, write_snapshot
 from app.meta_repository import blade_statistics
-from app.repository import assembly_part, observation_eligible, resolve_part, stage_citation
+from app.repository import (
+    assembly_part,
+    normalized_catalog_aliases,
+    observation_eligible,
+    resolve_part,
+    stage_citation,
+)
 from app.wbo.client import Tournament
 from app.wbo.friday import digest as collector_digest
 from app.wbo.review import RESERVED_START, reviewed_part
@@ -705,6 +711,7 @@ def _verify_snapshot_in_session(session: Session, snapshot: Snapshot) -> dict:
         (row.kind, row.external_id): row.part_id
         for row in session.scalars(select(SourcePart).where(SourcePart.source == snapshot.source))
     }
+    stored_aliases = set(session.execute(select(Alias.kind, Alias.part_id, Alias.normalized_name)))
     part_ids = {}
     for entry in snapshot.parts:
         key = f"{entry.kind}:{entry.external_id}"
@@ -717,6 +724,10 @@ def _verify_snapshot_in_session(session: Session, snapshot: Snapshot) -> dict:
             snapshot.source == "wbo" and part.metadata_json != entry.raw
         ):
             raise PublishError(f"Catalog metadata mismatch for {key}.")
+        # Other sources and earlier imports may contribute additional aliases.
+        aliases = normalized_catalog_aliases(entry.name, entry.abbreviation, entry.aliases)
+        if any((entry.kind, part.id, alias) not in stored_aliases for alias in aliases):
+            raise PublishError(f"Catalog alias mismatch for {key}.")
         part_ids[entry.kind, entry.external_id] = part.id
 
     expected_by_event = {}
