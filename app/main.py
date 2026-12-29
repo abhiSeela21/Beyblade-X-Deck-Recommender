@@ -84,20 +84,21 @@ def create_app(factory=None, *, preview=False) -> FastAPI:
         session.execute(text("SELECT 1"))
         return {"status": "ok"}
 
+    def shell_context():
+        return {
+            "rules": asdict(ASSEMBLY_RULESET),
+            "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
+        }
+
     if preview:
         from app.frontend import register_preview
 
-        register_preview(app, templates, dict)
+        register_preview(app, templates, shell_context)
 
     @app.get("/")
     def home(request: Request):
         return templates.TemplateResponse(
-            request=request,
-            name="index.html",
-            context={
-                "rules": asdict(ASSEMBLY_RULESET),
-                "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
-            },
+            request=request, name="index.html", context=shell_context()
         )
 
     @app.get("/parts")

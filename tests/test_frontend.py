@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,6 +12,9 @@ from app.main import create_app
 def test_preview_is_opt_in(hosted, hosted_environment, monkeypatch):
     if not hosted:
         monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    else:
+        monkeypatch.setenv("FIREBASE_WEB_API_KEY", "fixture-key")
+        monkeypatch.setenv("FIREBASE_WEB_APP_ID", "fixture-app")
     factory = create_hosted_app if hosted else create_app
     origin = hosted_environment if hosted else "http://testserver"
     with TestClient(factory(), base_url=origin) as client:
@@ -23,5 +28,11 @@ def test_preview_is_opt_in(hosted, hosted_environment, monkeypatch):
         preview = client.get("/preview").text
         assert preview.count('id="root"') == 1
         assert "/static/app.js" not in preview
+        for name in ("rules-config", "draft-rules-config", "firebase-config"):
+            pattern = f'<script id="{name}"[^>]*>(.*?)</script>'
+            assert re.findall(pattern, legacy) == re.findall(pattern, preview)
+        assert ("data-hosted" in preview) == hosted
+        assert "dummy credentials" not in preview
+        assert "data-lan-sync" not in preview
         assert client.get("/preview/.vite/manifest.json").status_code == 404
         assert client.get("/preview/assets/missing.js").status_code == 404
