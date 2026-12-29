@@ -487,9 +487,19 @@ def _check_unique_wbo_identities(session: Session, snapshot: Snapshot) -> None:
     expected = {e.wbo_event_id: e.local_id for e in snapshot.events if e.wbo_event_id is not None}
     if not expected:
         return
+    by_local_id = {local_id: wbo_id for wbo_id, local_id in expected.items()}
     for stored in session.scalars(
-        select(Event).where(Event.source == "wbo", Event.wbo_event_id.in_(expected.keys()))
+        select(Event).where(
+            Event.source == "wbo",
+            Event.wbo_event_id.in_(expected.keys()) | Event.local_id.in_(by_local_id.keys()),
+        )
     ):
+        if stored.local_id in by_local_id and stored.wbo_event_id != by_local_id[stored.local_id]:
+            raise PublishError(
+                f"WBO event ID conflict for local_id={stored.local_id!r}: "
+                f"stored WBO ID={stored.wbo_event_id}, "
+                f"snapshot WBO ID={by_local_id[stored.local_id]}."
+            )
         if stored.local_id != expected[stored.wbo_event_id]:
             raise PublishError(
                 f"WBO event ID conflict for {stored.wbo_event_id}: "

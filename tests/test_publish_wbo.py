@@ -342,6 +342,30 @@ def test_pinned_receipt_revisions_holds_stages_and_unique_wbo_id(factory):
         preview_publish(factory, make_request(dup))
 
 
+def test_new_wbo_id_cannot_replace_an_existing_local_event(factory):
+    wbo = synthetic_wbo()
+    initial = make_request(wbo, allow_catalog_changes=True, approved_new_parts=_part_keys(wbo))
+    apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
+    before = table_map(factory)
+
+    # The new tournament reuses the local ID and all observation IDs.
+    replacement = wbo.events[0]
+    replacement.wbo_event_id = 99
+    replacement.title = "Different synthetic tournament"
+    replacement.observations[0].placement = 99
+    wbo.events = [replacement]
+    request = make_request(wbo)
+    with pytest.raises(PublishError, match="WBO event ID conflict"):
+        preview_publish(factory, request)
+    with pytest.raises(PublishError, match="WBO event ID conflict"):
+        apply_publish(factory, request, confirm_sha256=request.approval.snapshot_sha256)
+    after = table_map(factory)
+    for name in before:
+        if name != "import_runs":
+            assert after[name] == before[name]
+    assert verify_publish(factory, initial)["status"] == "verified"
+
+
 @pytest.mark.parametrize(
     ("occurred_at", "timezone"),
     [
