@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "strict": true,
+    "paths": { "@/*": ["./src/*"] },
     "noEmit": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
