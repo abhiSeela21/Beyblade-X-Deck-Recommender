@@ -170,7 +170,7 @@ def load_sources_status(engine) -> dict:
     }
 
 
-def create_hosted_app() -> FastAPI:
+def create_hosted_app(*, preview=False) -> FastAPI:
     settings = HostedSettings.from_environment()
 
     @asynccontextmanager
@@ -219,6 +219,11 @@ def create_hosted_app() -> FastAPI:
     @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
     def health():
         return {"status": "ok"}
+
+    if preview:
+        from app.frontend import register_preview
+
+        register_preview(app, templates, dict)
 
     @app.get("/")
     def home(request: Request):

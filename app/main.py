@@ -50,7 +50,7 @@ class ExplainRequest(BaseModel):
     recommendation_id: str = Field(min_length=1, max_length=40)
 
 
-def create_app(factory=None) -> FastAPI:
+def create_app(factory=None, *, preview=False) -> FastAPI:
     app = FastAPI(title="Beyblade X Deck Scout", version="0.1.0")
     app.state.factory = factory or make_session_factory()
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
@@ -83,6 +83,11 @@ def create_app(factory=None) -> FastAPI:
     def health(session: DbSession):
         session.execute(text("SELECT 1"))
         return {"status": "ok"}
+
+    if preview:
+        from app.frontend import register_preview
+
+        register_preview(app, templates, dict)
 
     @app.get("/")
     def home(request: Request):

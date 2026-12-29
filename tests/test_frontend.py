@@ -1,0 +1,27 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.frontend import DIST
+from app.hosted import create_hosted_app
+from app.main import create_app
+
+
+@pytest.mark.parametrize("hosted", [False, True])
+def test_preview_is_opt_in(hosted, hosted_environment, monkeypatch):
+    if not hosted:
+        monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    factory = create_hosted_app if hosted else create_app
+    origin = hosted_environment if hosted else "http://testserver"
+    with TestClient(factory(), base_url=origin) as client:
+        assert client.get("/preview").status_code == 404
+    if not (DIST / ".vite/manifest.json").exists():
+        pytest.skip("Build frontend first")
+    with TestClient(factory(preview=True), base_url=origin) as client:
+        legacy = client.get("/").text
+        assert "/static/app.js" in legacy
+        assert 'id="root"' not in legacy
+        preview = client.get("/preview").text
+        assert preview.count('id="root"') == 1
+        assert "/static/app.js" not in preview
+        assert client.get("/preview/.vite/manifest.json").status_code == 404
+        assert client.get("/preview/assets/missing.js").status_code == 404
