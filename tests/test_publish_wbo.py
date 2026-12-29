@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
-from app.db import Event, ImportRun, PublishedRefresh
+from app.db import Event, ImportRun, PublishedRefresh, SourcePart
 from app.hosted import create_hosted_app
 from app.imports.publish import (
     HoldResolution,
@@ -214,6 +214,31 @@ def test_catalog_changes_require_explicit_approval(factory):
             "fields": ["metadata_json"],
         }
     ]
+    apply_publish(factory, approved_mod, confirm_sha256=approved_mod.approval.snapshot_sha256)
+    before_verify = table_map(factory)
+    with pytest.raises(PublishError, match="Catalog metadata mismatch for blade:1"):
+        verify_publish(factory, initial)
+    assert verify_publish(factory, approved_mod)["status"] == "verified"
+    assert table_map(factory) == before_verify
+
+
+def test_verify_rejects_missing_typed_source_mapping(factory):
+    wbo = synthetic_wbo()
+    initial = make_request(wbo, allow_catalog_changes=True, approved_new_parts=_part_keys(wbo))
+    apply_publish(factory, initial, confirm_sha256=initial.approval.snapshot_sha256)
+    with factory.begin() as session:
+        mapping = session.scalar(
+            select(SourcePart).where(
+                SourcePart.source == "wbo",
+                SourcePart.kind == "blade",
+                SourcePart.external_id == "1",
+            )
+        )
+        session.delete(mapping)
+    before_verify = table_map(factory)
+    with pytest.raises(PublishError, match="Catalog mapping mismatch for blade:1"):
+        verify_publish(factory, initial)
+    assert table_map(factory) == before_verify
 
 
 def test_pinned_receipt_revisions_holds_stages_and_unique_wbo_id(factory):

@@ -701,7 +701,23 @@ def _verify_snapshot_in_session(session: Session, snapshot: Snapshot) -> dict:
     records, descriptors = explorer_catalog(session)
     components = combo_components_map(session)
     complete = complete_combo_descriptors(components, records, descriptors)
-    part_lookup = {(p.kind, p.external_id): p for p in snapshot.parts}
+    mappings = {
+        (row.kind, row.external_id): row.part_id
+        for row in session.scalars(select(SourcePart).where(SourcePart.source == snapshot.source))
+    }
+    part_ids = {}
+    for entry in snapshot.parts:
+        key = f"{entry.kind}:{entry.external_id}"
+        part_id = mappings.get((entry.kind, str(entry.external_id)))
+        part = records.get(part_id)
+        if part is None or part.kind != entry.kind or part.normalized_name != normalize(entry.name):
+            raise PublishError(f"Catalog mapping mismatch for {key}.")
+        # Only WBO writes the hosted catalog metadata shared across sources.
+        if part.configuration != entry.configuration or (
+            snapshot.source == "wbo" and part.metadata_json != entry.raw
+        ):
+            raise PublishError(f"Catalog metadata mismatch for {key}.")
+        part_ids[entry.kind, entry.external_id] = part.id
 
     expected_by_event = {}
     for event_entry in snapshot.events:
@@ -745,17 +761,11 @@ def _verify_snapshot_in_session(session: Session, snapshot: Snapshot) -> dict:
                 raise PublishError(
                     f"Incomplete assembly on {event_entry.local_id}:{obs.source_row_id}."
                 )
-            expected_parts = tuple(
-                sorted(
-                    (role, normalize(part_lookup[(role, ext_id)].name))
-                    for role, ext_id in obs.parts.items()
-                )
+            expected_parts = sorted(
+                (role, part_ids.get((role, ext_id))) for role, ext_id in obs.parts.items()
             )
-            actual_parts = tuple(
-                sorted(
-                    (c["role"], records[c["part_id"]].normalized_name)
-                    for c in components[stored_obs.combo_id]
-                )
+            actual_parts = sorted(
+                (c["role"], c["part_id"]) for c in components[stored_obs.combo_id]
             )
             if actual_parts != expected_parts:
                 raise PublishError(
