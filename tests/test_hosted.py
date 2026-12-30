@@ -85,6 +85,11 @@ def test_hosted_boundary(hosted_environment):
             headers = response.headers
             assert headers["cache-control"] == "no-store"
             assert "frame-ancestors 'none'" in headers["content-security-policy"]
+            directives = headers["content-security-policy"].split("; ")
+            assert "font-src 'self'" in directives
+            assert "style-src 'self'" in directives
+            assert "img-src 'self'" in directives
+            assert "script-src 'self' https://www.gstatic.com https://apis.google.com" in directives
             assert (
                 "https://apis.google.com"
                 in headers["content-security-policy"]
