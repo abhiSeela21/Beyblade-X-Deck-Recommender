@@ -207,6 +207,10 @@ body[data-hosted] #backup-review details{margin-block:12px}
   --green: light-dark(#174f42, #94bbff);
   --orange: light-dark(#bd653e, #ffcf7c);
 }
+.part-row.owned .quantity {
+  background: light-dark(#f3f7e9, #212532);
+  border-color: light-dark(#a5b99a, #68738a);
+}
 .information .secondary:hover, .tab-link:hover, .pill-button:hover, .quantity button:hover {
   background: light-dark(#f0f2e8, #212532);
 }

@@ -10,6 +10,34 @@ def assert_no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def luminance(rgb):
+    channels = [int(value) / 255 for value in rgb[4:-1].split(",")]
+    red, green, blue = [
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in channels
+    ]
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def assert_readable(control, background):
+    foreground = luminance(control.evaluate("el => getComputedStyle(el).color"))
+    surface = luminance(background.evaluate("el => getComputedStyle(el).backgroundColor"))
+    contrast = (max(foreground, surface) + 0.05) / (min(foreground, surface) + 0.05)
+    assert contrast >= 4.5
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_owned_quantity_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+    quantity = page.locator(".part-row.owned .quantity")
+    expect(quantity.locator("input")).to_have_value("1")
+    assert_readable(quantity.locator("input"), quantity)
+    for button in quantity.locator("button").all():
+        assert_readable(button, quantity)
+
+
 @pytest.mark.parametrize("width", [320, 375, 640, 768, 1440])
 def test_collection_results_and_evidence_fit_viewport(page, browser_app, inventory_csv, width):
     page.set_viewport_size({"width": width, "height": 900})
