@@ -75,6 +75,46 @@ def test_meta_row_hover_contrast(page, browser_app, scheme):
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_inspection_row_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+    page.locator("#nav-combos").click()
+    page.locator("#combo-part-search").fill("Test blade 1")
+    page.locator(".combo-picker-item").click()
+    page.locator(".combo-result-card .inspect-build-button").click()
+    rows = page.locator(".inspection-part")
+    expect(rows.locator(".inspection-status")).to_have_text(["Owned · 1", "Missing", "Missing"])
+    for row in rows.all():
+        assert_readable(row.locator(".part-name"), row)
+        assert_readable(row.locator(".part-name small"), row)
+        assert_readable(row.locator(".inspection-status"), row)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_expanded_explorer_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app + "#meta")
+    card = page.locator(".meta-card").first
+    card.locator(".meta-row-btn").click()
+    drawer = card.locator(".meta-drawer")
+    expect(drawer).to_be_visible()
+    assert_readable(drawer.locator(".meta-drawer-title"), drawer)
+    chip = drawer.locator(".meta-part-chip").first
+    assert_readable(chip, chip)
+    assert_readable(chip.locator("small"), chip)
+    for link in drawer.locator(".meta-drawer-actions a").all():
+        link.hover()
+        assert_readable(link, link)
+    page.locator("#nav-combos").click()
+    page.locator(".combo-picker-item").first.click()
+    chip = page.locator(".combo-result-card .meta-part-chip").first
+    expect(chip).to_be_visible()
+    assert_readable(chip, chip)
+    assert_readable(chip.locator("small"), chip)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_storage_warning_contrast(page, browser_app, scheme):
     page.emulate_media(color_scheme=scheme)
     page.goto(browser_app)

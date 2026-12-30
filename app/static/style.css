@@ -83,12 +83,12 @@ button:disabled{cursor:default}
 .meta-share-text{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .meta-metrics{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .meta-chevron{font-size:12px;color:var(--muted);margin-left:4px}
-.meta-drawer{border-top:1px solid var(--line);background:#faf9f3;padding:16px 20px}
+.meta-drawer{border-top:1px solid var(--line);background:light-dark(#faf9f3,#0c0e13);padding:16px 20px}
 .meta-drawer-title{font:600 10px ui-monospace,monospace;letter-spacing:1.2px;color:var(--muted);margin:0 0 12px}
 .meta-combo-list{display:flex;flex-direction:column;gap:10px}
 .meta-combo-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);flex-wrap:wrap}
 .meta-combo-parts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
-.meta-part-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 8px 4px 4px;border:1px solid var(--line);border-radius:8px;background:#f8f8f2;font-size:12px}
+.meta-part-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 8px 4px 4px;border:1px solid var(--line);border-radius:8px;background:light-dark(#f8f8f2,#212532);font-size:12px}
 .meta-part-chip small{display:block;font:600 9px ui-monospace,monospace;color:var(--muted);text-transform:uppercase}
 .meta-combo-stats{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
 .meta-combo-summary{display:flex;flex-direction:column;gap:6px;flex:1 1 240px;min-width:0;max-width:360px}
@@ -101,9 +101,21 @@ button:disabled{cursor:default}
 .build-inspection-header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .build-inspection-header h3{font-size:17px;margin:0;overflow-wrap:anywhere}
 .build-inspection .small-note{margin:4px 0 0}
-.part-row.inspection-part{margin-bottom:6px;padding:9px 10px;border:1px solid #e5c9ac;border-left:4px solid #ad6037;border-radius:8px;background:#fcf5e8}
-.part-row.inspection-part.owned{border-color:#c7d8b7;border-left-color:var(--green);background:#f0f5e9}
-.inspection-status{flex-shrink:0;color:#80391f;font-size:12px;font-weight:600}
+.part-row.inspection-part {
+  margin-bottom:6px;
+  padding:9px 10px;
+  border:1px solid light-dark(#e5c9ac,#6a5140);
+  border-left:4px solid var(--orange);
+  border-radius:8px;
+  background:light-dark(#fcf5e8,#35291e);
+}
+.part-row.inspection-part.owned {
+  border-color:light-dark(#c7d8b7,#3c5270);
+  border-left-color:var(--green);
+  background:light-dark(#f0f5e9,#24334a);
+}
+.inspection-part .part-name small{color:light-dark(#93421f,var(--muted))}
+.inspection-status{flex-shrink:0;color:light-dark(#80391f,#ffcf7c);font-size:12px;font-weight:600}
 .inspection-part.owned .inspection-status{color:var(--green)}
 .inspect-build-button{align-self:flex-start}
 .lineup-beys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
@@ -135,7 +147,7 @@ button:disabled{cursor:default}
 .combo-pagination .small-note{margin:0}
 .meta-drawer-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .meta-combo-link,.meta-details-link{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--green);font-size:12px;font-weight:600;text-decoration:none}
-.meta-combo-link:hover,.meta-details-link:hover{background:#eef4e9}
+.meta-combo-link:hover,.meta-details-link:hover{background:light-dark(#eef4e9,#263954)}
 .blade-details-topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .blade-interval-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .blade-details-body{display:flex;flex-direction:column;gap:16px}
@@ -177,7 +189,14 @@ body[data-hosted] dialog::backdrop{background:#172c2a66}
 #compare-rows select{min-width:0;max-width:100%;padding:8px}
 #account-controls .inventory-actions{flex-wrap:wrap}
 #account-data{margin-block:16px;font-size:14px}
-#account-delete,#delete-confirm{color:#8a3024;border-color:#cfa49d}
+#account-delete,#delete-confirm {
+  color:light-dark(#8a3024,#ffaaa0);
+  background:var(--panel);
+  border-color:light-dark(#cfa49d,#b96e66);
+}
+#account-delete:hover,#delete-confirm:hover {
+  background:light-dark(#f0f2e8,#3a2529);
+}
 #delete-review p{font-size:14px;line-height:1.6}
 .information-header{flex-wrap:wrap}
 .information-nav{display:flex;gap:18px;align-items:center;font-size:14px}
