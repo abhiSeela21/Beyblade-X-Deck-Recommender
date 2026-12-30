@@ -211,6 +211,12 @@ body[data-hosted] #backup-review details{margin-block:12px}
   background: light-dark(#f3f7e9, #212532);
   border-color: light-dark(#a5b99a, #68738a);
 }
+.primary {
+  color: var(--panel);
+}
+.primary:hover {
+  background: light-dark(#0c3d32, #b6d1ff);
+}
 .information .secondary:hover, .tab-link:hover, .pill-button:hover, .quantity button:hover {
   background: light-dark(#f0f2e8, #212532);
 }

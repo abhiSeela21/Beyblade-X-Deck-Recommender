@@ -38,6 +38,17 @@ def test_owned_quantity_contrast(page, browser_app, scheme):
         assert_readable(button, quantity)
 
 
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_build_button_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
+    page.goto(browser_app)
+    button = page.locator("#build-button")
+    expect(button).to_be_enabled()
+    assert_readable(button, button)
+    button.hover()
+    assert_readable(button, button)
+
+
 @pytest.mark.parametrize("width", [320, 375, 640, 768, 1440])
 def test_collection_results_and_evidence_fit_viewport(page, browser_app, inventory_csv, width):
     page.set_viewport_size({"width": width, "height": 900})
