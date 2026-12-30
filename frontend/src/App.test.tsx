@@ -1,6 +1,6 @@
 import { render, cleanup } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { App } from "./App"
 import { readConfig } from "./config"
 
@@ -12,7 +12,10 @@ function workspace() {
   return render(<App config={readConfig()} />)
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 test("reads local LAN mode and both rule profiles", () => {
   workspace()
@@ -28,12 +31,32 @@ test("reads local LAN mode and both rule profiles", () => {
 })
 
 test("opens part search by keyboard", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ parts: [] }))
   const user = userEvent.setup()
   const view = workspace()
   await user.tab()
   expect(document.activeElement).toBe(view.getByRole("button", { name: "Search parts" }))
   await user.keyboard("{Enter}")
-  expect(view.getByRole("searchbox", { name: "Search parts" })).toBeTruthy()
+  expect(await view.findByRole("searchbox", { name: "Search parts" })).toBeTruthy()
+})
+
+test.each([
+  ["malformed JSON", () => new Response("<html>"), "unreadable response"],
+  ["invalid catalog", () => Response.json({ parts: [null] }), "invalid part catalog"],
+  ["unavailable service", () => Response.json({ detail: "Unavailable" }, { status: 503 }), "Unavailable"],
+  ["offline", () => Promise.reject(new TypeError()), "Check your connection"],
+] as const)("recovers from %s with one explicit retry", async (_, failure, message) => {
+  const fetch = vi.fn().mockImplementationOnce(failure).mockResolvedValue(Response.json({ parts: [] }))
+  vi.stubGlobal("fetch", fetch)
+  const user = userEvent.setup()
+  const view = workspace()
+  await user.click(view.getByRole("button", { name: "Search parts" }))
+  expect((await view.findByRole("alert")).textContent).toContain(message)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await user.click(view.getByRole("button", { name: "Retry" }))
+  expect(await view.findByRole("searchbox")).toBeTruthy()
+  expect(view.queryByRole("alert")).toBeNull()
+  expect(fetch).toHaveBeenCalledTimes(2)
 })
 
 test("identifies the workspace with the approved brand name", () => {

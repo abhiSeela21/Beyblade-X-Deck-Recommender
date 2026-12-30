@@ -28,21 +28,44 @@ export function createApi(config: Config) {
   const prefix = config.hosted ? "/api/guest" : ""
 
   async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
-    const response = await fetch(path, {
-      method, signal,
-      credentials: config.hosted ? "omit" : "same-origin",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-    const data = await response.json()
+    let response: Response
+    try {
+      response = await fetch(path, {
+        method, signal,
+        credentials: config.hosted ? "omit" : "same-origin",
+        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    } catch (error) {
+      if (signal?.aborted) throw error
+      throw new ApiError("Could not reach BeyBuilder. Check your connection.", 0, null)
+    }
+    let data
+    try {
+      data = await response.json()
+    } catch (error) {
+      if (signal?.aborted) throw error
+      throw new ApiError("BeyBuilder returned an unreadable response.", response.status, null)
+    }
     if (!response.ok) {
-      throw new ApiError(data.detail || "Please check the input and try again.", response.status, data)
+      const message = typeof data?.detail === "string" && data.detail
+      throw new ApiError(message || "BeyBuilder could not complete the request.", response.status, data)
     }
     return data
   }
 
   return {
-    parts: (signal?: AbortSignal) => request<{parts: Part[]}>(prefix + "/parts", "GET", undefined, signal),
+    async parts(signal?: AbortSignal) {
+      const data = await request<{parts: Part[]}>(prefix + "/parts", "GET", undefined, signal)
+      if (!Array.isArray(data?.parts) || !data.parts.every(part =>
+        Number.isSafeInteger(part?.id) && part.id > 0 && roles.includes(part.kind) &&
+        typeof part.name === "string" && (part.aliases === undefined ||
+          (Array.isArray(part.aliases) && part.aliases.every(alias => typeof alias === "string")))
+      )) {
+        throw new ApiError("BeyBuilder returned an invalid part catalog.", 200, null)
+      }
+      return data
+    },
     evidence: (signal?: AbortSignal) => request<{eligible_events: number}>(prefix + "/evidence", "GET", undefined, signal),
     csv: (csv_text: string) => request<unknown>(config.hosted ? "/api/guest/csv-preview" : "/inventory/import", "POST", { csv_text }),
     build: (body: BuildRequest) => request<unknown>(prefix + "/recommendations", "POST", body),
