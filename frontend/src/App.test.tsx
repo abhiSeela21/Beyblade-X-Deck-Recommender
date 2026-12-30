@@ -1,5 +1,5 @@
 import { render, cleanup } from "@testing-library/react"
-import { QueryClientProvider } from "@tanstack/react-query"
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "./App"
@@ -20,6 +20,7 @@ function workspace() {
 
 afterEach(() => {
   cleanup()
+  onlineManager.setOnline(true)
   history.replaceState(null, "", "/")
   delete document.documentElement.dataset.theme
   localStorage.removeItem("beybuilder-theme")
@@ -102,6 +103,23 @@ test("filters read-only cards locally and recovers from an empty search", async 
   await user.clear(field)
   expect(view.getAllByRole("listitem")).toHaveLength(2)
   expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+test("offers a retry when the catalog opens offline and recovers after reconnecting", async () => {
+  onlineManager.setOnline(false)
+  const fetch = vi.fn()
+    .mockRejectedValueOnce(new TypeError())
+    .mockResolvedValue(Response.json({ parts: [] }))
+  vi.stubGlobal("fetch", fetch)
+  const user = userEvent.setup()
+  const view = workspace()
+  await user.click(view.getByRole("button", { name: "Search parts" }))
+  expect((await view.findByRole("alert")).textContent).toContain("Check your connection")
+  const retry = view.getByRole("button", { name: "Retry" })
+  onlineManager.setOnline(true)
+  await user.click(retry)
+  expect(await view.findByRole("searchbox")).toBeTruthy()
+  expect(fetch).toHaveBeenCalledTimes(2)
 })
 
 test.each([

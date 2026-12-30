@@ -24,6 +24,8 @@ export function workspaceQueries(config: Config, accountId: string | null) {
     catalog: queryOptions({
       queryKey: [scope, "parts"],
       queryFn: ({ signal }) => api.parts(signal),
+      // Let offline requests reach the explicit retry UI instead of pausing indefinitely.
+      networkMode: "always",
       staleTime: Infinity,
     }),
     explorer<T>(path: string, filters: URLSearchParams) {
