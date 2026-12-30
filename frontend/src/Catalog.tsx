@@ -46,7 +46,7 @@ export function Catalog({ parts }: { parts: Part[] }) {
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {matches.map(part => (
           <li key={part.id} className="rounded-xl border border-slate-200 bg-white p-4">
-            <h2 className="font-semibold wrap-anywhere">{part.name}</h2>
+            <h2 className="font-bold wrap-anywhere">{part.name}</h2>
             <p className="text-sm text-slate-600">{roleLabels[part.kind]}</p>
           </li>
         ))}

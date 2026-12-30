@@ -40,3 +40,11 @@ def test_preview_is_opt_in(hosted, hosted_environment, monkeypatch):
         assert "data-lan-sync" not in preview
         assert client.get("/preview/.vite/manifest.json").status_code == 404
         assert client.get("/preview/assets/missing.js").status_code == 404
+        for name in ("Inter", "Barlow"):
+            assert "SIL OPEN FONT LICENSE" in (DIST / "licenses" / f"{name}.txt").read_text()
+        css = client.get(re.search(r'href="(/preview/[^"]+\.css)"', preview)[1]).text
+        fonts = re.findall(r"url\(\.?/?([^()]+\.woff2)\)", css)
+        assert len(fonts) == 2
+        for font in fonts:
+            response = client.get(f"/preview/assets/{font}")
+            assert response.content.startswith(b"wOF2")

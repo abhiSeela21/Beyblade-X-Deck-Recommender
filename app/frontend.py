@@ -12,7 +12,7 @@ DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 def register_preview(app, templates, context):
     manifest = json.loads((DIST / ".vite/manifest.json").read_text())
     entry = manifest["index.html"]
-    assets = {entry["file"], *entry.get("css", [])}
+    assets = {entry["file"], *entry.get("css", []), *entry.get("assets", [])}
 
     @app.get("/preview", include_in_schema=False)
     def preview(request: Request):
