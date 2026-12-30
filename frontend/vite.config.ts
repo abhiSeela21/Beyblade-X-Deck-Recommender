@@ -27,9 +27,10 @@ export default defineConfig({
     {
       name: "beybuilder-dev-shell",
       apply: "serve",
-      // FastAPI supplies these scripts in the compiled preview.
+      // Match the FastAPI preview and restore the saved theme before React mounts.
       transformIndexHtml() {
         return [
+          { tag: "script", attrs: { src: "/static/theme.js" }, injectTo: "head-prepend" },
           ruleScript("rules-config", {
             ...developmentRules,
             id: "wbo-x-3on3-assemblies-2026-12-17",
