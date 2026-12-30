@@ -46,7 +46,11 @@ button:disabled{cursor:default}
 .metric-label{letter-spacing:.6px}
 .part-name small{color:light-dark(#93421f,#ffcf7c)}
 .combo-index,.empty-slots span{color:var(--muted);font-size:11px}
-.notice.error{background:#fbece5;border-color:#e6c1b1;color:#80391f}
+.notice.error {
+  background: light-dark(#fbece5, #352326);
+  border-color: light-dark(#e6c1b1, #89575a);
+  color: light-dark(#80391f, #ffb6ae);
+}
 #connection-status p{margin:0 0 8px}
 
 /* Primary tabs and Blade Meta explorer */

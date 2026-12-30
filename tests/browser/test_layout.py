@@ -33,6 +33,48 @@ def assert_readable(control, background):
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_explorer_retry_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
+
+    def fail_once(pattern):
+        page.route(
+            pattern,
+            lambda route: route.fulfill(status=503, json={"detail": "Temporary outage"}),
+            times=1,
+        )
+
+    def check_retry(label):
+        retry = page.get_by_role("button", name=label, exact=True)
+        expect(retry).to_be_visible()
+        notice = retry.locator("..")
+        assert_readable(notice, notice)
+        assert_readable(retry, notice)
+        retry.hover()
+        assert_readable(retry, retry)
+        retry.click()
+
+    fail_once("**/api/meta/blades?*")
+    page.goto(browser_app + "#meta")
+    check_retry("Retry Meta")
+    page.locator(".meta-row-btn").first.click()
+    fail_once("**/api/meta/blades/*")
+    page.locator(".meta-details-link").first.click()
+    check_retry("Retry Blade details")
+    expect(page.locator(".blade-trend-card")).to_be_visible()
+
+    fail_once("**/api/meta/parts?role=blade&*")
+    fail_once("**/api/meta/parts?role=ratchet&*")
+    page.goto(browser_app + "#combos")
+    check_retry("Retry filters")
+    check_retry("Retry parts")
+    expect(page.locator("#combo-filter-ratchet")).to_be_enabled()
+    fail_once("**/api/meta/combos?*")
+    page.locator(".combo-picker-item").first.click()
+    check_retry("Retry Combo Finder")
+    expect(page.locator(".combo-result-card").first).to_be_visible()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_hover_and_selection_contrast(page, browser_app, scheme):
     page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
     page.goto(browser_app)
