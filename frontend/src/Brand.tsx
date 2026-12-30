@@ -3,10 +3,10 @@ const lowerE = "M42 33H114Q119 33 122 37L128 45Q131 49 128 57L119 85L105 96H40L3
 
 export function Brand() {
   return (
-    <h1 className="w-44 sm:w-60">
+    <h1 className="flex w-44 items-center gap-[2%] sm:w-60">
       <span className="sr-only">BeyBuilder</span>
-      <svg viewBox="0 0 1380 228" aria-hidden="true" fill="currentColor" fillRule="evenodd">
-        <path fill="#0737f5" d="M47 25C91-3 157-1 196 41Q210 56 193 94Q179 122 161 135C167 71 115 15 47 25ZM63 217C15 194-15 138 7 95C26 57 80 36 121 59C61 78 20 147 63 217ZM65 142C122 183 205 156 225 89C235 142 204 204 151 220C120 230 66 187 65 142Z" />
+      <img src="/static/mark.svg" alt="" className="w-[16.5%]" />
+      <svg viewBox="257 0 1123 228" className="w-[81.5%]" aria-hidden="true" fill="currentColor" fillRule="evenodd">
         <g transform="translate(257 48)">
           <path d={capitalB} />
           <path transform="translate(158)" d={lowerE} />

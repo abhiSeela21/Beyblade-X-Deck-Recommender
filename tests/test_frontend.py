@@ -27,6 +27,10 @@ def test_preview_is_opt_in(hosted, hosted_environment, monkeypatch):
         assert 'id="root"' not in legacy
         preview = client.get("/preview").text
         assert preview.count('id="root"') == 1
+        assert 'rel="icon" type="image/svg+xml" href="/static/mark.svg"' in preview
+        icon = client.get("/static/mark.svg")
+        assert icon.headers["content-type"] == "image/svg+xml"
+        assert b'viewBox="0 0 228 228"' in icon.content
         assert "/static/app.js" not in preview
         for name in ("rules-config", "draft-rules-config", "firebase-config"):
             pattern = f'<script id="{name}"[^>]*>(.*?)</script>'
