@@ -20,7 +20,15 @@ function workspace() {
 
 afterEach(() => {
   cleanup()
+  history.replaceState(null, "", "/")
   vi.unstubAllGlobals()
+})
+
+test("opens a catalog bookmark without an initial click", async () => {
+  history.replaceState(null, "", "#catalog")
+  vi.stubGlobal("fetch", async () => Response.json({ parts: [] }))
+  const view = workspace()
+  expect(await view.findByRole("searchbox")).toBeTruthy()
 })
 
 test("reads local LAN mode and both rule profiles", () => {

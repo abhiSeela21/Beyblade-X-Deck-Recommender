@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useSyncExternalStore } from "react"
 import { Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import "./styles.css"
@@ -7,8 +7,13 @@ import { useQuery } from "@tanstack/react-query"
 import { workspaceQueries } from "./query"
 import { Catalog } from "./Catalog"
 
+function subscribeToHash(change: () => void) {
+  window.addEventListener("hashchange", change)
+  return () => window.removeEventListener("hashchange", change)
+}
+
 export function App({ config }: { config: Config }) {
-  const [searching, setSearching] = useState(false)
+  const searching = useSyncExternalStore(subscribeToHash, () => location.hash === "#catalog")
   const catalog = useQuery({
     ...workspaceQueries(config, null).catalog,
     enabled: searching,
@@ -19,7 +24,7 @@ export function App({ config }: { config: Config }) {
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">BeyBuilder</h1>
         <Button size="icon" className="size-11" aria-label="Search parts" aria-expanded={searching}
-          onClick={() => setSearching(!searching)}>
+          onClick={() => { location.hash = searching ? "" : "catalog" }}>
           <Search />
         </Button>
       </div>
