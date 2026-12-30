@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query"
 import { workspaceQueries } from "./query"
 import { Catalog } from "./Catalog"
 import { Brand } from "./Brand"
+import { ThemeControl } from "./ThemeControl"
 
 function subscribeToHash(change: () => void) {
   window.addEventListener("hashchange", change)
@@ -24,10 +25,13 @@ export function App({ config }: { config: Config }) {
     <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-4">
         <Brand />
-        <Button size="icon" className="size-11" aria-label="Search parts" aria-expanded={searching}
-          onClick={() => { location.hash = searching ? "" : "catalog" }}>
-          <Search />
-        </Button>
+        <div className="flex gap-2">
+          <Button size="icon" className="size-11" aria-label="Search parts" aria-expanded={searching}
+            onClick={() => { location.hash = searching ? "" : "catalog" }}>
+            <Search />
+          </Button>
+          <ThemeControl />
+        </div>
       </div>
       <p className="text-sm text-muted-foreground">{config.rules.name}</p>
       {searching && catalog.isPending && <p role="status">Loading parts…</p>}

@@ -21,7 +21,19 @@ function workspace() {
 afterEach(() => {
   cleanup()
   history.replaceState(null, "", "/")
+  delete document.documentElement.dataset.theme
   vi.unstubAllGlobals()
+})
+
+test("changes the active theme with the header control", async () => {
+  const user = userEvent.setup()
+  const view = workspace()
+  const control = view.getByRole("combobox", { name: "Theme" })
+  expect(control).toHaveProperty("value", "system")
+  for (const theme of ["dark", "light", "system"]) {
+    await user.selectOptions(control, theme)
+    expect(document.documentElement.dataset.theme).toBe(theme)
+  }
 })
 
 test("opens a catalog bookmark without an initial click", async () => {
