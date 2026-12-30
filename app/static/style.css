@@ -69,14 +69,14 @@ button:disabled{cursor:default}
 .meta-list{display:flex;flex-direction:column;gap:12px}
 .meta-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
 .meta-row-btn{width:100%;border:0;background:transparent;padding:16px 20px;display:grid;grid-template-columns:40px 48px minmax(140px,1.2fr) minmax(180px,1.6fr) auto;align-items:center;gap:14px;text-align:left;color:var(--ink)}
-.meta-row-btn:hover{background:#f7f7f0}
+.meta-row-btn:hover,.combo-picker-item:hover{background:light-dark(#f7f7f0,#212532)}
 .meta-rank{font:600 14px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);font-variant-numeric:tabular-nums}
 .part-sprite{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:10px;background:#eef1e5;border:1px solid var(--line);overflow:hidden}
 .part-sprite svg{display:block;width:100%;height:100%}
 .meta-blade-id{min-width:0}
 .meta-blade-name{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .meta-blade-sub{font-size:12px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
-.meta-sys-badge{font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;background:#edf0e5;color:var(--green)}
+.meta-sys-badge{font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;background:light-dark(#edf0e5,#343b4b);color:var(--green)}
 .meta-share-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
 .meta-bar-track{height:8px;border-radius:999px;background:#eaede3;overflow:hidden}
 .meta-bar-fill{height:100%;border-radius:999px;background:var(--green)}
@@ -110,10 +110,10 @@ button:disabled{cursor:default}
 .combo-row.bey-card{display:flex;flex-direction:column;gap:10px;border-right:1px solid #eeeee7;min-width:0}
 .combo-row.bey-card:last-child{border-right:0}
 .bey-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.bey-slot-badge{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 8px;border-radius:999px;background:#eef1e5;color:var(--green);font:700 12px ui-monospace,SFMono-Regular,Consolas,monospace}
+.bey-slot-badge{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 8px;border-radius:999px;background:light-dark(#eef1e5,#343b4b);color:var(--green);font:700 12px ui-monospace,SFMono-Regular,Consolas,monospace}
 .bey-hero{display:flex;justify-content:center;flex:1}
 .bey-components{display:flex;flex-direction:column;gap:6px}
-.bey-comp-chip{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border:1px solid var(--line);border-radius:8px;background:#faf9f3;font-size:12px;min-width:0}
+.bey-comp-chip{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border:1px solid var(--line);border-radius:8px;background:light-dark(#faf9f3,#212532);font-size:12px;min-width:0}
 .bey-comp-text{overflow-wrap:anywhere;min-width:0}
 .bey-card .evidence-tag,.bey-card p,.bey-card details{margin-left:0}
 .combo-role-pills,.combo-sort-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
@@ -123,8 +123,7 @@ button:disabled{cursor:default}
 .combo-picker-head .small-note{margin:0}
 .combo-picker-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding-right:4px}
 .combo-picker-item{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);text-align:left;min-width:0}
-.combo-picker-item:hover{background:#f7f7f0}
-.combo-picker-item.is-selected{border-color:var(--green);background:#eef4e9}
+.combo-picker-item.is-selected{border-color:var(--green);background:light-dark(#eef4e9,#263954)}
 .combo-picker-meta{min-width:0;flex:1}
 .combo-picker-meta strong{display:block;font-size:13px;overflow-wrap:anywhere}
 .combo-picker-meta small{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
@@ -209,6 +208,9 @@ body[data-hosted] #backup-review details{margin-block:12px}
 }
 .count-badge {
   background: light-dark(#edf0e5, #343b4b);
+}
+.result-heading {
+  background: light-dark(#eef1e5, #212532);
 }
 .part-row.owned .quantity {
   background: light-dark(#f3f7e9, #212532);

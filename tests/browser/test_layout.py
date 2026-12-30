@@ -27,6 +27,54 @@ def assert_readable(control, background):
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("browser_app", ["assemblies"], indirect=True)
+def test_lineup_contrast(page, browser_app, assembly_snapshot, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    csv = "Item,Type,Qty\n" + "\n".join(
+        f"{p['name']},{p['kind']},{2 if p['kind'] == 'lockChip' else 1}"
+        for p in assembly_snapshot["parts"]
+    )
+    import_csv(page, csv)
+    page.locator("#build-button").click()
+    lineup = page.locator(".result-card").first
+    chip = lineup.locator(".bey-comp-chip").first
+    expect(chip).to_be_visible()
+    assert_readable(chip.locator(".bey-comp-text"), chip)
+    heading = lineup.locator(".result-heading")
+    assert_readable(heading.locator("h3"), heading)
+    assert_readable(heading.locator("span"), heading)
+    slot = lineup.locator(".bey-slot-badge").first
+    assert_readable(slot, slot)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_combo_picker_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app + "#combos")
+    item = page.locator(".combo-picker-item").first
+    item.hover()
+    assert_readable(item.locator("strong"), item)
+    assert_readable(item.locator("small"), item)
+    item.click()
+    selected = page.locator(".combo-picker-item.is-selected")
+    expect(selected).to_be_visible()
+    page.mouse.move(0, 0)
+    assert_readable(selected.locator("strong"), selected)
+    assert_readable(selected.locator("small"), selected)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_meta_row_hover_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app + "#meta")
+    row = page.locator(".meta-row-btn").first
+    row.hover()
+    assert_readable(row.locator(".meta-blade-name"), row)
+    assert_readable(row.locator(".meta-blade-sub"), row)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_inventory_count_contrast(page, browser_app, inventory_csv, scheme):
     page.emulate_media(color_scheme=scheme)
     page.goto(browser_app)
