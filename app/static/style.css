@@ -207,6 +207,9 @@ body[data-hosted] #backup-review details{margin-block:12px}
   --green: light-dark(#174f42, #94bbff);
   --orange: light-dark(#bd653e, #ffcf7c);
 }
+.count-badge {
+  background: light-dark(#edf0e5, #343b4b);
+}
 .part-row.owned .quantity {
   background: light-dark(#f3f7e9, #212532);
   border-color: light-dark(#a5b99a, #68738a);

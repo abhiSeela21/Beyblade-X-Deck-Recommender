@@ -27,6 +27,16 @@ def assert_readable(control, background):
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_inventory_count_contrast(page, browser_app, inventory_csv, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    import_csv(page, inventory_csv)
+    badge = page.locator("#inventory-count")
+    expect(badge).to_have_text("9 parts")
+    assert_readable(badge, badge)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_owned_quantity_contrast(page, browser_app, scheme):
     page.emulate_media(color_scheme=scheme)
     page.goto(browser_app)
