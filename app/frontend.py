@@ -9,10 +9,37 @@ from fastapi.responses import FileResponse
 DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
 
-def register_preview(app, templates, context):
-    manifest = json.loads((DIST / ".vite/manifest.json").read_text())
+def load_bundle():
+    """Resolve the HTML entry and its dependent chunks once per application start."""
+    manifest = json.loads((DIST / ".vite/manifest.json").read_text(encoding="utf-8"))
     entry = manifest["index.html"]
-    assets = {entry["file"], *entry.get("css", []), *entry.get("assets", [])}
+    if not entry.get("isEntry"):
+        raise ValueError("Missing Vite entry for index.html")
+    styles = []
+    assets = set()
+    visited = set()
+
+    def collect(key, initial):
+        if key in visited:
+            return
+        visited.add(key)
+        chunk = manifest[key]
+        assets.add(chunk["file"])
+        assets.update(chunk.get("assets", []))
+        assets.update(chunk.get("css", []))
+        if initial:
+            styles.extend(chunk.get("css", []))
+        for dependency in chunk.get("imports", []):
+            collect(dependency, initial)
+        for dependency in chunk.get("dynamicImports", []):
+            collect(dependency, False)
+
+    collect("index.html", True)
+    return {"file": entry["file"], "css": list(dict.fromkeys(styles))}, assets
+
+
+def register_preview(app, templates, context):
+    entry, assets = load_bundle()
 
     @app.get("/preview", include_in_schema=False)
     def preview(request: Request):
