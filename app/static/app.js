@@ -29,7 +29,7 @@ const ROLE_LABELS = {
 const SPRITE_PALETTES = {
   blade: ["#174f42", "#d5ed88"],
   ratchet: ["#182d29", "#fcf1dc"],
-  bit: ["#bd653e", "#fffefa"],
+  bit: ["#a45531", "#fffefa"],
   lockChip: ["#2b4c59", "#dceef2"],
   overBlade: ["#5d3a6a", "#f2e8f7"],
   assistBlade: ["#4d5c2a", "#eef5d8"],

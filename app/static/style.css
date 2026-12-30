@@ -14,6 +14,7 @@
 /* Shared interaction and wrapping rules for collection and evidence views. */
 ::selection{background:var(--lime);color:#182d29}
 input{caret-color:var(--green)}
+input::placeholder{color:var(--muted);opacity:1}
 a{text-underline-offset:3px}
 button:disabled{cursor:default}
 .skip-link{position:fixed;top:12px;left:12px;z-index:20;transform:translateY(-160%);padding:14px 18px;background:var(--ink);color:var(--panel);border-radius:7px}
@@ -43,7 +44,7 @@ button:disabled{cursor:default}
 .category-header span,.component-list small,.result-heading span,.explanation strong,
 .coverage-note,.coverage-links .method-link,.topbar .method-link{font-size:11px}
 .metric-label{letter-spacing:.6px}
-.part-name small{color:#93421f}
+.part-name small{color:light-dark(#93421f,#ffcf7c)}
 .combo-index,.empty-slots span{color:var(--muted);font-size:11px}
 .notice.error{background:#fbece5;border-color:#e6c1b1;color:#80391f}
 #connection-status p{margin:0 0 8px}
@@ -78,7 +79,7 @@ button:disabled{cursor:default}
 .meta-blade-sub{font-size:12px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
 .meta-sys-badge{font:600 10px ui-monospace,monospace;padding:2px 6px;border-radius:4px;background:light-dark(#edf0e5,#343b4b);color:var(--green)}
 .meta-share-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
-.meta-bar-track{height:8px;border-radius:999px;background:#eaede3;overflow:hidden}
+.meta-bar-track{height:8px;border-radius:999px;background:light-dark(#eaede3,#343b4b);overflow:hidden}
 .meta-bar-fill{height:100%;border-radius:999px;background:var(--green)}
 .meta-share-text{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .meta-metrics{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -223,7 +224,16 @@ body[data-hosted] #backup-review details{margin-block:12px}
   --muted: light-dark(#5f6962, #b6c0d4);
   --line: light-dark(#dddfd5, #343b4b);
   --green: light-dark(#174f42, #94bbff);
-  --orange: light-dark(#bd653e, #ffcf7c);
+  --orange: light-dark(#a45531, #ffcf7c);
+}
+.orbit-core {
+  color: light-dark(var(--lime), #182d29);
+}
+.noscript {
+  color: #182d29;
+}
+.evidence-tag:not(.reported) {
+  background: light-dark(#f1f0e9, #212532);
 }
 .count-badge {
   background: light-dark(#edf0e5, #343b4b);
@@ -247,7 +257,7 @@ body[data-hosted] #backup-review details{margin-block:12px}
 .secondary:hover, .quantity button:hover {
   background: light-dark(#f0f2e8, #212532);
 }
-.event-card .notice, .evidence-page > .notice {
+.event-card .notice, .evidence-page > .notice, #connection-status {
   background: light-dark(#f7f0df, #212532);
   color: light-dark(#796035, #ffcf7c);
   border-color: var(--line);

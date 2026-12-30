@@ -51,6 +51,53 @@ def test_hover_and_selection_contrast(page, browser_app, scheme):
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 @pytest.mark.parametrize("browser_app", ["assemblies"], indirect=True)
+def test_catalog_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    hero = page.locator(".orbit-core")
+    assert_readable(hero, hero)
+    label = page.locator("#catalog .part-name small").first
+    expect(label).to_be_visible()
+    assert_readable(label, page.locator(".collection"))
+    bit = page.locator(".part-row").filter(has_text="Test bit 1").locator("svg")
+    assert_contrast(
+        bit.locator("text").evaluate("el => getComputedStyle(el).fill"),
+        bit.locator("rect").evaluate("el => getComputedStyle(el).fill"),
+    )
+    page.locator("#load-sample").click()
+    expect(page.locator("#preview-consent")).to_be_checked()
+    page.locator("#build-button").click()
+    tag = page.locator(".evidence-tag:not(.reported)").first
+    expect(tag).to_be_visible()
+    assert_readable(tag, tag)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_search_placeholder_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    for selector in ("#part-search", "#combo-part-search"):
+        search = page.locator(selector)
+        assert_contrast(
+            search.evaluate("el => getComputedStyle(el, '::placeholder').color"),
+            search.evaluate("el => getComputedStyle(el).backgroundColor"),
+        )
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_noscript_contrast(browser, browser_app, scheme):
+    page = browser.new_page(java_script_enabled=False, color_scheme=scheme)
+    try:
+        page.goto(browser_app)
+        notice = page.locator(".noscript")
+        expect(notice).to_be_visible()
+        assert_readable(notice, notice)
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("browser_app", ["assemblies"], indirect=True)
 def test_lineup_contrast(page, browser_app, assembly_snapshot, scheme):
     page.emulate_media(color_scheme=scheme)
     page.goto(browser_app)
