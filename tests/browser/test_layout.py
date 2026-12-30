@@ -19,11 +19,34 @@ def luminance(rgb):
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 
 
+def assert_contrast(foreground, background, minimum=4.5):
+    ink, surface = luminance(foreground), luminance(background)
+    contrast = (max(ink, surface) + 0.05) / (min(ink, surface) + 0.05)
+    assert contrast >= minimum, f"{foreground} on {background} gives {contrast:.2f}:1"
+
+
 def assert_readable(control, background):
-    foreground = luminance(control.evaluate("el => getComputedStyle(el).color"))
-    surface = luminance(background.evaluate("el => getComputedStyle(el).backgroundColor"))
-    contrast = (max(foreground, surface) + 0.05) / (min(foreground, surface) + 0.05)
-    assert contrast >= 4.5
+    assert_contrast(
+        control.evaluate("el => getComputedStyle(el).color"),
+        background.evaluate("el => getComputedStyle(el).backgroundColor"),
+    )
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_hover_and_selection_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
+    page.goto(browser_app)
+    for selector in ("#import-csv", ".tab-link.is-active", ".pill-button.is-active"):
+        control = page.locator(selector).first
+        control.hover()
+        assert_readable(control, control)
+    selection = page.locator("#collection-title").evaluate(
+        """el => {
+            const style = getComputedStyle(el, "::selection")
+            return [style.color, style.backgroundColor]
+        }"""
+    )
+    assert_contrast(*selection)
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

@@ -12,7 +12,7 @@
 .notice.evidence-ready{background:#edf4e5;border-color:#c7d8b7;color:#31543a}
 
 /* Shared interaction and wrapping rules for collection and evidence views. */
-::selection{background:var(--lime);color:var(--ink)}
+::selection{background:var(--lime);color:#182d29}
 input{caret-color:var(--green)}
 a{text-underline-offset:3px}
 button:disabled{cursor:default}
@@ -51,7 +51,7 @@ button:disabled{cursor:default}
 /* Primary tabs and Blade Meta explorer */
 .primary-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .tab-link{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;text-decoration:none;font-size:13px;font-weight:600;color:var(--muted);transition:background .15s,border-color .15s,color .15s}
-.tab-link:hover{background:#f0f2e8;color:var(--ink)}
+.tab-link:not(.is-active):hover{background:light-dark(#f0f2e8,#212532);color:var(--ink)}
 .tab-link.is-active{background:var(--green);border-color:var(--green);color:var(--panel)}
 .meta-section{display:flex;flex-direction:column;gap:18px}
 .meta-controls{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-top:8px;padding-bottom:18px;border-bottom:1px solid var(--line)}
@@ -60,7 +60,7 @@ button:disabled{cursor:default}
 .meta-sort{display:flex;flex-direction:column;gap:4px;flex:1;min-width:240px}
 .sort-pills{display:flex;flex-wrap:wrap;gap:8px}
 .pill-button{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:12px;font-weight:600}
-.pill-button:hover{background:#f0f2e8}
+.pill-button:not(.is-active):hover{background:light-dark(#f0f2e8,#212532)}
 .pill-button.is-active{background:var(--ink);border-color:var(--ink);color:var(--panel)}
 .meta-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-top:18px}
 .meta-summary strong{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -244,7 +244,7 @@ body[data-hosted] #backup-review details{margin-block:12px}
 .primary:hover {
   background: light-dark(#0c3d32, #b6d1ff);
 }
-.information .secondary:hover, .tab-link:hover, .pill-button:hover, .quantity button:hover {
+.secondary:hover, .quantity button:hover {
   background: light-dark(#f0f2e8, #212532);
 }
 .event-card .notice, .evidence-page > .notice {
