@@ -18,6 +18,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 RUN groupadd --gid 10001 scout && useradd --uid 10001 --gid scout --create-home scout
 COPY --chown=scout:scout app ./app
+COPY --from=frontend --chown=scout:scout /build/dist ./frontend/dist
 
 FROM runtime AS local
 COPY --chown=scout:scout migrations ./migrations
