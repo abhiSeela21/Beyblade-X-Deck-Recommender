@@ -1,15 +1,21 @@
 import { render, cleanup } from "@testing-library/react"
+import { QueryClientProvider } from "@tanstack/react-query"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "./App"
 import { readConfig } from "./config"
+import { createQueryClient } from "./query"
 
 function workspace() {
   document.body.innerHTML = `
     <script id="rules-config" type="application/json">{"id":"default","name":"WBO"}</script>
     <script id="draft-rules-config" type="application/json">{"id":"draft"}</script>
   `
-  return render(<App config={readConfig()} />)
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <App config={readConfig()} />
+    </QueryClientProvider>,
+  )
 }
 
 afterEach(() => {
