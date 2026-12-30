@@ -32,6 +32,29 @@ def assert_readable(control, background):
     )
 
 
+def test_builder_without_light_dark_support(page, browser_app, inventory_csv):
+    def unsupported_colors(route):
+        response = route.fetch()
+        # Unknown functions survive in custom properties but fail as CSS colors.
+        css = response.text().replace("light-dark(", "unsupported-color(")
+        route.fulfill(response=response, body=css)
+
+    page.route("**/static/style.css", unsupported_colors)
+    page.emulate_media(color_scheme="dark")
+    page.goto(browser_app)
+    import_csv(page, inventory_csv)
+    panel = page.locator(".collection")
+    expect(panel).to_have_css("background-color", "rgb(255, 254, 250)")
+    expect(panel).to_have_css("border-top-color", "rgb(221, 223, 213)")
+    for selector in ("#nav-builder", "#build-button"):
+        control = page.locator(selector)
+        expect(control).to_have_css("background-color", "rgb(23, 79, 66)")
+        assert_readable(control, control)
+    quantity = page.locator(".part-row.owned .quantity").first
+    expect(quantity.locator("input")).to_have_value("1")
+    assert_readable(quantity.locator("input"), quantity)
+
+
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_explorer_retry_contrast(page, browser_app, scheme):
     page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
