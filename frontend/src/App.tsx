@@ -29,11 +29,11 @@ export function App({ config }: { config: Config }) {
           <Search />
         </Button>
       </div>
-      <p className="text-sm text-slate-600">{config.rules.name}</p>
+      <p className="text-sm text-muted-foreground">{config.rules.name}</p>
       {searching && catalog.isPending && <p role="status">Loading parts…</p>}
       {searching && catalog.isError && (
         <div className="mt-4 space-y-3">
-          <p role="alert">{catalog.error.message}</p>
+          <p role="alert" className="text-destructive">{catalog.error.message}</p>
           <Button onClick={() => void catalog.refetch()}>Retry</Button>
         </div>
       )}

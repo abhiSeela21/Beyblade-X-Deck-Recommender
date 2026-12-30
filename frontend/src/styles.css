@@ -1,5 +1,43 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#f7f8fb, #0c0e13);
+  --surface: light-dark(#fff, #151821);
+  --raised: light-dark(#f0f3f9, #212532);
+  --ink: light-dark(#101522, #f5f7fc);
+  --muted: light-dark(#505b70, #b6c0d4);
+  --divider: light-dark(#d6dce7, #343b4b);
+  --input: light-dark(#8592a8, #727e95);
+  --accent: light-dark(#064cef, #1d60df);
+  --on-accent: #fff;
+  --focus: light-dark(#174bc7, #94bbff);
+  --success: light-dark(#17633e, #76dda9);
+  --warning: light-dark(#895009, #ffcf7c);
+  --error: light-dark(#b02332, #ff929d);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--ink);
+  --color-muted-foreground: var(--muted);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--ink);
+  --color-accent: var(--raised);
+  --color-accent-foreground: var(--ink);
+  --color-border: var(--divider);
+  --color-input: var(--input);
+  --color-ring: var(--focus);
+  --color-destructive: var(--error);
+}
+
 @font-face {
   font-family: Inter;
   src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
@@ -17,8 +55,9 @@
 body {
   font-family: Inter, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  background: #f7f8fb;
-  color: #101522;
+  background: var(--canvas);
+  color: var(--ink);
+  caret-color: var(--focus);
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -26,8 +65,7 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 700;
 }
 
-@theme {
-  --color-primary: #064cef;
-  --color-primary-foreground: white;
-  --color-ring: #064cef;
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
 }
