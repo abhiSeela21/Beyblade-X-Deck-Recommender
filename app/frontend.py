@@ -1,12 +1,15 @@
 """Opt-in local preview of the compiled frontend."""
 
 import json
+import re
 from pathlib import Path
 
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse
 
 DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+ASSET = re.compile(r"assets/[A-Za-z0-9_-]+\.(?:js|css|woff2|svg|webp|png|avif)")
+LICENSES = {"licenses/Inter.txt", "licenses/Barlow.txt"}
 
 
 def load_bundle():
@@ -35,6 +38,8 @@ def load_bundle():
             collect(dependency, False)
 
     collect("index.html", True)
+    if any(not ASSET.fullmatch(path) for path in assets):
+        raise ValueError("Invalid public asset path in Vite manifest")
     return {"file": entry["file"], "css": list(dict.fromkeys(styles))}, assets
 
 
@@ -51,6 +56,9 @@ def register_preview(app, templates, context):
 
     @app.api_route("/preview/{asset:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def preview_asset(asset: str):
-        if asset not in assets:
+        if asset not in assets and asset not in LICENSES:
             raise HTTPException(404)
-        return FileResponse(DIST / asset)
+        path = DIST / asset
+        if not path.is_file() or path.resolve() != DIST.resolve() / asset:
+            raise HTTPException(404)
+        return FileResponse(path)

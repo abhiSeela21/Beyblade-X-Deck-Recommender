@@ -23,10 +23,15 @@ def test_preview_picks_up_rebuilt_assets(hosted, hosted_environment, monkeypatch
         css = f"assets/index-{revision}.css"
         manifest = {
             "index.html": {"isEntry": True, "file": script, "css": [css], "imports": ["shared"]},
-            "shared": {"file": "assets/shared.js", "css": ["assets/shared.css"]},
+            "shared": {
+                "file": "assets/shared.js",
+                "css": ["assets/shared.css"],
+                "dynamicImports": ["lazy"],
+            },
+            "lazy": {"file": "assets/lazy.js"},
         }
         (tmp_path / ".vite/manifest.json").write_text(json.dumps(manifest))
-        for path in (script, css, "assets/shared.js", "assets/shared.css"):
+        for path in (script, css, "assets/shared.js", "assets/shared.css", "assets/lazy.js"):
             (tmp_path / path).write_text(revision)
         with TestClient(factory(preview=True), base_url=origin) as client:
             page = client.get("/preview").text
@@ -35,6 +40,22 @@ def test_preview_picks_up_rebuilt_assets(hosted, hosted_environment, monkeypatch
                 assert client.get(f"/preview/{path}").text == revision
             if revision == "two":
                 assert client.get("/preview/assets/index-one.js").status_code == 404
+            assert client.get("/preview/assets/lazy.js").text == revision
+            assert client.head("/preview/assets/lazy.js").status_code == 200
+            assert client.get("/preview/assets/unlisted.js").status_code == 404
+            assert client.get("/preview/.vite/manifest.json").status_code == 404
+            assert client.get("/preview/assets/%2e%2e/.vite/manifest.json").status_code == 404
+            assert client.get("/preview/index.html").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["../secret.js", ".vite/manifest.json", "assets/private.env"])
+def test_manifest_rejects_private_paths(path, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.frontend.DIST", tmp_path)
+    (tmp_path / ".vite").mkdir()
+    manifest = {"index.html": {"isEntry": True, "file": path}}
+    (tmp_path / ".vite/manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="Invalid public asset"):
+        create_app(preview=True)
 
 
 @pytest.mark.parametrize("hosted", [False, True])
@@ -70,10 +91,18 @@ def test_preview_is_opt_in(hosted, hosted_environment, monkeypatch):
         assert client.get("/preview/.vite/manifest.json").status_code == 404
         assert client.get("/preview/assets/missing.js").status_code == 404
         for name in ("Inter", "Barlow"):
-            assert "SIL OPEN FONT LICENSE" in (DIST / "licenses" / f"{name}.txt").read_text()
+            assert "SIL OPEN FONT LICENSE" in client.get(f"/preview/licenses/{name}.txt").text
+        for url in re.findall(r'(?:href|src)="(/preview/assets/[^"]+)"', preview):
+            response = client.get(url)
+            assert response.status_code == 200
+            expected = "text/css" if url.endswith(".css") else "text/javascript"
+            assert response.headers["content-type"].startswith(expected)
+            assert client.head(url).headers["content-type"] == response.headers["content-type"]
         css = client.get(re.search(r'href="(/preview/[^"]+\.css)"', preview)[1]).text
         fonts = re.findall(r"url\(\.?/?([^()]+\.woff2)\)", css)
         assert len(fonts) == 2
         for font in fonts:
             response = client.get(f"/preview/assets/{font}")
             assert response.content.startswith(b"wOF2")
+            assert response.headers["content-type"] == "font/woff2"
+            assert client.head(f"/preview/assets/{font}").status_code == 200
