@@ -22,6 +22,7 @@ afterEach(() => {
   cleanup()
   history.replaceState(null, "", "/")
   delete document.documentElement.dataset.theme
+  localStorage.removeItem("beybuilder-theme")
   vi.unstubAllGlobals()
 })
 
@@ -33,7 +34,19 @@ test("changes the active theme with the header control", async () => {
   for (const theme of ["dark", "light", "system"]) {
     await user.selectOptions(control, theme)
     expect(document.documentElement.dataset.theme).toBe(theme)
+    expect(localStorage.getItem("beybuilder-theme")).toBe(theme === "system" ? null : theme)
   }
+})
+
+test("changes theme even when storage is unavailable", async () => {
+  const user = userEvent.setup()
+  const view = workspace()
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("Blocked", "SecurityError")
+  })
+  await user.selectOptions(view.getByRole("combobox", { name: "Theme" }), "dark")
+  expect(document.documentElement.dataset.theme).toBe("dark")
+  write.mockRestore()
 })
 
 test("opens a catalog bookmark without an initial click", async () => {

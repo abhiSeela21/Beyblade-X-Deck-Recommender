@@ -19,6 +19,7 @@ READ_PATHS = {
     "/api/meta/combos",
     "/api/meta/parts",
     "/static/app.js",
+    "/static/theme.js",
     "/static/style.css",
     "/static/mark.svg",
     "/api/account/session",

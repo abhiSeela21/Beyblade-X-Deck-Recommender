@@ -194,6 +194,28 @@ body[data-hosted] #backup-review details{margin-block:12px}
 #account-login{display:grid;gap:8px}
 #account-login input{width:100%;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:6px}
 
+/* Apply the preview preference on server-rendered pages before the React cutover. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root {
+  --paper: light-dark(#f6f5ef, #0c0e13);
+  --panel: light-dark(#fffefa, #151821);
+  --ink: light-dark(#182d29, #f5f7fc);
+  --muted: light-dark(#5f6962, #b6c0d4);
+  --line: light-dark(#dddfd5, #343b4b);
+  --green: light-dark(#174f42, #94bbff);
+  --orange: light-dark(#bd653e, #ffcf7c);
+}
+.information .secondary:hover, .tab-link:hover, .pill-button:hover, .quantity button:hover {
+  background: light-dark(#f0f2e8, #212532);
+}
+.event-card .notice, .evidence-page > .notice {
+  background: light-dark(#f7f0df, #212532);
+  color: light-dark(#796035, #ffcf7c);
+  border-color: var(--line);
+}
+
 @media(max-width:1000px){.evidence-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.coverage-links{margin-left:0;align-items:flex-start}.coverage-note{text-align:left}.meta-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.meta-row-btn{grid-template-columns:32px 48px minmax(0,1fr) auto}.meta-share-wrap{grid-column:2 / -1}.lineup-beys{grid-template-columns:1fr}.combo-row.bey-card{border-right:0}.blade-details-top{grid-template-columns:1fr}}
 @media(max-width:740px){.meta-row-btn{grid-template-columns:28px 44px minmax(0,1fr);gap:10px}.meta-metrics{grid-column:2 / -1;white-space:normal;flex-wrap:wrap}.meta-summary{grid-template-columns:1fr}.blade-specs-card{flex-direction:column;align-items:flex-start}.blade-kpi-grid{grid-template-columns:1fr}}
 @media(max-width:480px){.inventory-actions{gap:6px}.inventory-actions .button{padding-inline:10px;gap:8px}.text-button{padding-inline:0}.hero-art{display:none}.intro{padding:32px 0}.intro-copy{font-size:14px}.panel{padding:20px 16px}.topbar{gap:12px}.brand{font-size:14px}.evidence-page h1{font-size:36px}.result-heading,.combo-row{padding:18px 16px}.meta-row-btn,.meta-drawer{padding:14px 14px}}

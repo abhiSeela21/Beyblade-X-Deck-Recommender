@@ -266,6 +266,10 @@ def create_hosted_app(*, preview=False) -> FastAPI:
     def javascript():
         return FileResponse(ROOT / "static/app.js", media_type="text/javascript")
 
+    @app.api_route("/static/theme.js", methods=["GET", "HEAD"], include_in_schema=False)
+    def theme():
+        return FileResponse(ROOT / "static/theme.js", media_type="text/javascript")
+
     @app.api_route("/static/style.css", methods=["GET", "HEAD"], include_in_schema=False)
     def stylesheet():
         return FileResponse(ROOT / "static/style.css", media_type="text/css")

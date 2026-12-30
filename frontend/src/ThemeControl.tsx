@@ -5,12 +5,21 @@ const icons = { system: Monitor, light: Sun, dark: Moon }
 type Theme = keyof typeof icons
 
 export function ThemeControl() {
-  const [theme, setTheme] = useState<Theme>("system")
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = document.documentElement.dataset.theme
+    return saved === "dark" || saved === "light" ? saved : "system"
+  })
   const Icon = icons[theme]
 
   function changeTheme(value: Theme) {
     setTheme(value)
     document.documentElement.dataset.theme = value
+    try {
+      if (value === "system") localStorage.removeItem("beybuilder-theme")
+      else localStorage.setItem("beybuilder-theme", value)
+    } catch {
+      // The active tab still supports manual changes without storage.
+    }
   }
 
   return (
