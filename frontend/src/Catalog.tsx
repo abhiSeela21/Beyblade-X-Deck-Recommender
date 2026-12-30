@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Search } from "lucide-react"
+import { motion, useReducedMotion } from "motion/react"
 import { Input } from "@/components/ui/input"
 import type { Part, Role } from "./api"
 
@@ -17,6 +18,7 @@ function normalize(value: string) {
 }
 
 export function Catalog({ parts }: { parts: Part[] }) {
+  const reducedMotion = useReducedMotion()
   const [search, setSearch] = useState("")
   const query = normalize(search)
   const matches = parts.filter(part =>
@@ -26,7 +28,13 @@ export function Catalog({ parts }: { parts: Part[] }) {
   )
 
   return (
-    <section aria-label="Part catalog" className="space-y-4">
+    <motion.section
+      aria-label="Part catalog"
+      className="space-y-4"
+      initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reducedMotion ? 0 : 0.16, ease: "easeOut" }}
+    >
       <div className="relative">
         <Search aria-hidden="true" className="absolute top-3 left-3 size-5 text-muted-foreground" />
         <Input
@@ -51,6 +59,6 @@ export function Catalog({ parts }: { parts: Part[] }) {
           </li>
         ))}
       </ul>
-    </section>
+    </motion.section>
   )
 }
