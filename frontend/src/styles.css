@@ -3,24 +3,42 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  color-scheme: light dark;
-  --canvas: light-dark(#f7f8fb, #0c0e13);
-  --surface: light-dark(#fff, #151821);
-  --raised: light-dark(#f0f3f9, #212532);
-  --ink: light-dark(#101522, #f5f7fc);
-  --muted: light-dark(#505b70, #b6c0d4);
-  --divider: light-dark(#d6dce7, #343b4b);
-  --input: light-dark(#8592a8, #727e95);
-  --accent: light-dark(#064cef, #1d60df);
+  --canvas: #f7f8fb;
+  --surface: #fff;
+  --raised: #f0f3f9;
+  --ink: #101522;
+  --muted: #505b70;
+  --divider: #d6dce7;
+  --input: #8592a8;
+  --accent: #064cef;
   --on-accent: #fff;
-  --focus: light-dark(#174bc7, #94bbff);
-  --success: light-dark(#17633e, #76dda9);
-  --warning: light-dark(#895009, #ffcf7c);
-  --error: light-dark(#b02332, #ff929d);
+  --focus: #174bc7;
+  --success: #17633e;
+  --warning: #895009;
+  --error: #b02332;
 }
 
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+/* Unsupported color functions still parse inside custom properties. */
+@supports (color: light-dark(white, black)) {
+  :root {
+    color-scheme: light dark;
+    --canvas: light-dark(#f7f8fb, #0c0e13);
+    --surface: light-dark(#fff, #151821);
+    --raised: light-dark(#f0f3f9, #212532);
+    --ink: light-dark(#101522, #f5f7fc);
+    --muted: light-dark(#505b70, #b6c0d4);
+    --divider: light-dark(#d6dce7, #343b4b);
+    --input: light-dark(#8592a8, #727e95);
+    --accent: light-dark(#064cef, #1d60df);
+    --focus: light-dark(#174bc7, #94bbff);
+    --success: light-dark(#17633e, #76dda9);
+    --warning: light-dark(#895009, #ffcf7c);
+    --error: light-dark(#b02332, #ff929d);
+  }
+
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+}
 
 @theme inline {
   --color-background: var(--surface);

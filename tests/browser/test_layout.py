@@ -1,6 +1,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from app.frontend import DIST
 from tests.browser.test_workflows import import_csv
 
 pytestmark = pytest.mark.browser
@@ -32,13 +33,39 @@ def assert_readable(control, background):
     )
 
 
-def test_builder_without_light_dark_support(page, browser_app, inventory_csv):
-    def unsupported_colors(route):
-        response = route.fetch()
-        # Unknown functions survive in custom properties but fail as CSS colors.
-        css = response.text().replace("light-dark(", "unsupported-color(")
-        route.fulfill(response=response, body=css)
+def unsupported_colors(route):
+    response = route.fetch()
+    # Unknown functions survive in custom properties but fail as CSS colors.
+    css = response.text().replace("light-dark(", "unsupported-color(")
+    route.fulfill(response=response, body=css)
 
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_without_light_dark_support(page, browser_app):
+    page.route("**/preview/assets/*.css", unsupported_colors)
+    page.emulate_media(color_scheme="light", reduced_motion="reduce")
+    page.goto(browser_app + "/preview")
+    button = page.get_by_role("button", name="Search parts")
+    expect(button).to_be_visible()
+    expect(button).to_have_css("background-color", "rgb(6, 76, 239)")
+    icon = button.locator("svg")
+    assert_contrast(
+        icon.evaluate("el => getComputedStyle(el).stroke"),
+        button.evaluate("el => getComputedStyle(el).backgroundColor"),
+        minimum=3,
+    )
+    button.click()
+    search = page.get_by_role("searchbox", name="Search parts")
+    expect(search).to_be_visible()
+    search.fill("Test blade 1")
+    card = page.get_by_role("listitem")
+    expect(card).to_have_text("Test blade 1Blade")
+    assert_readable(card.locator("h2"), card)
+    assert_readable(card.locator("p"), card)
+
+
+def test_builder_without_light_dark_support(page, browser_app, inventory_csv):
     page.route("**/static/style.css", unsupported_colors)
     page.emulate_media(color_scheme="dark")
     page.goto(browser_app)
