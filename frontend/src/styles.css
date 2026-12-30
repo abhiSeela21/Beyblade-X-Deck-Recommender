@@ -35,8 +35,35 @@
   --color-border: var(--divider);
   --color-input: var(--input);
   --color-ring: var(--focus);
-  --color-destructive: var(--error);
+  --color-destructive: #b02332;
 }
+
+[data-slot="input"] {
+  height: 2.75rem;
+  background: var(--surface);
+}
+
+[data-slot="button"], [data-slot="input"] {
+  border-radius: 0.625rem;
+}
+
+[data-slot="button"]:focus-visible, [data-slot="input"]:focus-visible,
+[data-slot="dialog-close"]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-slot="button"]:disabled, [data-slot="input"]:disabled {
+  opacity: 1;
+  background: var(--raised);
+  color: var(--muted);
+}
+
+[data-slot="input"][aria-invalid="true"], [data-slot="dialog-content"][aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+[role="alert"] { color: var(--error); }
 
 @font-face {
   font-family: Inter;

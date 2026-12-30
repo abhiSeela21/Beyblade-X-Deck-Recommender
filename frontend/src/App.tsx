@@ -26,7 +26,7 @@ export function App({ config }: { config: Config }) {
       <div className="flex items-center justify-between gap-4">
         <Brand />
         <div className="flex gap-2">
-          <Button size="icon" className="size-11" aria-label="Search parts" aria-expanded={searching}
+          <Button size="icon" aria-label="Search parts" aria-expanded={searching}
             onClick={() => { location.hash = searching ? "" : "catalog" }}>
             <Search />
           </Button>
@@ -37,7 +37,7 @@ export function App({ config }: { config: Config }) {
       {searching && catalog.isPending && <p role="status">Loading parts…</p>}
       {searching && catalog.isError && (
         <div className="mt-4 space-y-3">
-          <p role="alert" className="text-destructive">{catalog.error.message}</p>
+          <p role="alert">{catalog.error.message}</p>
           <Button onClick={() => void catalog.refetch()}>Retry</Button>
         </div>
       )}

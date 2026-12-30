@@ -33,7 +33,7 @@ export function Catalog({ parts }: { parts: Part[] }) {
           type="search"
           aria-label="Search parts"
           placeholder="Search parts"
-          className="h-11 bg-background pl-10"
+          className="pl-10"
           value={search}
           onChange={event => setSearch(event.target.value)}
         />
