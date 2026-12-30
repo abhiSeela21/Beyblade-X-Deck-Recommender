@@ -59,7 +59,8 @@ export function createApi(config: Config) {
       const data = await request<{parts: Part[]}>(prefix + "/parts", "GET", undefined, signal)
       if (!Array.isArray(data?.parts) || !data.parts.every(part =>
         Number.isSafeInteger(part?.id) && part.id > 0 && roles.includes(part.kind) &&
-        typeof part.name === "string" && (part.aliases === undefined ||
+        typeof part.name === "string" && (part.catalog_name == null || typeof part.catalog_name === "string") &&
+        (part.aliases === undefined ||
           (Array.isArray(part.aliases) && part.aliases.every(alias => typeof alias === "string")))
       )) {
         throw new ApiError("BeyBuilder returned an invalid part catalog.", 200, null)

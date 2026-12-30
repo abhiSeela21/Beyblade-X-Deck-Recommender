@@ -5,6 +5,7 @@ import "./styles.css"
 import type { Config } from "./config"
 import { useQuery } from "@tanstack/react-query"
 import { workspaceQueries } from "./query"
+import { Catalog } from "./Catalog"
 
 export function App({ config }: { config: Config }) {
   const [searching, setSearching] = useState(false)
@@ -14,13 +15,15 @@ export function App({ config }: { config: Config }) {
   })
 
   return (
-    <main className="p-6">
-      <h1 className="text-3xl font-bold">BeyBuilder</h1>
-      <p>{config.rules.name}</p>
-      <Button size="icon" aria-label="Search parts" aria-expanded={searching}
-        onClick={() => setSearching(!searching)}>
-        <Search />
-      </Button>
+    <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold">BeyBuilder</h1>
+        <Button size="icon" className="size-11" aria-label="Search parts" aria-expanded={searching}
+          onClick={() => setSearching(!searching)}>
+          <Search />
+        </Button>
+      </div>
+      <p className="text-sm text-slate-600">{config.rules.name}</p>
       {searching && catalog.isPending && <p role="status">Loading parts…</p>}
       {searching && catalog.isError && (
         <div className="mt-4 space-y-3">
@@ -28,7 +31,7 @@ export function App({ config }: { config: Config }) {
           <Button onClick={() => void catalog.refetch()}>Retry</Button>
         </div>
       )}
-      {searching && catalog.isSuccess && <input type="search" aria-label="Search parts" />}
+      {searching && catalog.isSuccess && <Catalog parts={catalog.data.parts} />}
     </main>
   )
 }

@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+body {
+  background: #f7f8fb;
+  color: #101522;
+}
+
 @theme {
   --color-primary: #064cef;
   --color-primary-foreground: white;

@@ -44,6 +44,31 @@ test("opens part search by keyboard", async () => {
   expect(document.activeElement).toBe(view.getByRole("button", { name: "Search parts" }))
   await user.keyboard("{Enter}")
   expect(await view.findByRole("searchbox", { name: "Search parts" })).toBeTruthy()
+  expect(view.getByRole("status").textContent).toContain("No catalog parts")
+})
+
+test("filters read-only cards locally and recovers from an empty search", async () => {
+  const fetch = vi.fn(async () => Response.json({ parts: [
+    { id: 1, name: "Test blade", kind: "blade", aliases: ["First blade"] },
+    { id: 2, name: "3-60", kind: "ratchet" },
+  ] }))
+  vi.stubGlobal("fetch", fetch)
+  const user = userEvent.setup()
+  const view = workspace()
+  await user.click(view.getByRole("button", { name: "Search parts" }))
+  const field = await view.findByRole("searchbox")
+  expect(view.getAllByRole("listitem")).toHaveLength(2)
+  await user.type(field, "FIRST-blade")
+  expect(view.getByRole("listitem").textContent).toBe("Test bladeBlade")
+  await user.clear(field)
+  await user.type(field, "3 60")
+  expect(view.getByRole("listitem").textContent).toBe("3-60Ratchet")
+  await user.type(field, "x")
+  expect(view.getByRole("status").textContent).toContain("No matching parts")
+  expect(view.queryByRole("listitem")).toBeNull()
+  await user.clear(field)
+  expect(view.getAllByRole("listitem")).toHaveLength(2)
+  expect(fetch).toHaveBeenCalledTimes(1)
 })
 
 test.each([
