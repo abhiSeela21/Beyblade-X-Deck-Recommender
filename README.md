@@ -1,9 +1,46 @@
 # Beyblade X Deck Scout
 
 Beyblade X Deck Scout helps players build three-Bey decks from the parts they
-own and explore builds reported at tournaments. It is a local app for players
+own and explore builds reported at tournaments. It is an app for players
 who want to compare their collection with tournament evidence and understand
 the reasoning behind a recommendation.
+
+## Live app and interactive demo
+
+**[Open Deck Scout](https://deck-scout.onrender.com/)** to try the live app.
+The service may take a moment to wake up after a period of inactivity.
+
+To take a quick tour as a guest:
+
+1. In the Builder, add the parts you own or import a CSV with your inventory.
+2. Request lineups to see three-Bey decks that fit your parts, along with their
+   tournament evidence.
+3. Open **Blade Meta** to compare reported Blades, or **Combo Finder** to search
+   complete builds. Select a Blade to see its details and source citations.
+
+Guest inventory is saved in the browser on your device. You can also run the
+app locally using the instructions below.
+
+### Visual walkthrough
+
+These screenshots use a synthetic collection and test tournament reports;
+the live app uses its own catalog and evidence.
+
+**1. Add your parts.** Set quantities in the inventory or import a CSV.
+
+![Inventory with synthetic parts and the lineup builder](readme-assets/demo-inventory.png)
+
+**2. Rank your lineups.** See compatible three-Bey decks and the evidence for
+each build.
+
+![A ranked three-Bey lineup generated from synthetic parts](readme-assets/demo-lineups.png)
+
+**3. Explore tournament reports.** Compare Blades in Blade Meta and search
+complete reported builds in Combo Finder.
+
+![Blade Meta rankings with synthetic tournament reports](readme-assets/demo-meta.png)
+
+![Combo Finder showing a synthetic reported build](readme-assets/demo-finder.png)
 
 ## What you can do
 
@@ -68,9 +105,6 @@ Flat,Bit,1
 
 Inventory quantities are saved in your browser. Private captures and database
 contents are kept outside Git.
-
-The local app is available today. A hosted release with guest access and
-private inventory sync is planned.
 
 The hosted guest Builder keeps inventory in the browser. CSV previews and
 recommendation requests update shared rate-limit counters in PostgreSQL.
