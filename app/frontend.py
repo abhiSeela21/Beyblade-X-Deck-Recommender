@@ -61,4 +61,5 @@ def register_preview(app, templates, context):
         path = DIST / asset
         if not path.is_file() or path.resolve() != DIST.resolve() / asset:
             raise HTTPException(404)
-        return FileResponse(path)
+        # Slim runtime images may lack a system MIME mapping for WOFF2.
+        return FileResponse(path, media_type="font/woff2" if path.suffix == ".woff2" else None)

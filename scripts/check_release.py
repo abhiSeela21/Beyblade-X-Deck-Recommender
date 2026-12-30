@@ -191,30 +191,90 @@ def check_docker(directory):
         run("docker", "image", "rm", image)
 
 
-DOCKER_PROBE = """
+DOCKER_PROBE = r"""
+import asyncio
 import os
+import re
+import shutil
 import time
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 import httpx
 import firebase_admin
+from app.hosted import create_hosted_app
 
-if os.getuid() != 10001:
-    raise RuntimeError("Unexpected hosted user.")
-with httpx.Client(base_url="http://127.0.0.1:10000", headers={"Host": "deck-scout.example"},
-                  trust_env=False) as client:
-    for attempt in range(60):
-        try:
-            health = client.get("/health")
-            break
-        except httpx.ConnectError:
-            time.sleep(0.5)
-    else:
-        raise RuntimeError("Hosted startup timed out.")
-    if health.raise_for_status().json() != {"status": "ok"}:
-        raise RuntimeError("Unexpected health response.")
-    for path in ("/", "/static/app.js", "/static/style.css"):
-        if not client.get(path).raise_for_status().content:
-            raise RuntimeError(f"Empty response for {path}")
-print("Hosted image passed non-root startup, health, homepage and static asset checks.")
+class Assets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = {}
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "script" and "src" in attrs:
+            self.urls[attrs["src"]] = "text/javascript"
+        if tag == "link" and attrs.get("rel") in ("stylesheet", "icon"):
+            self.urls[attrs["href"]] = (
+                "text/css" if attrs["rel"] == "stylesheet" else "image/svg+xml"
+            )
+
+async def check_assets(client, path):
+    page = (await client.get(path)).raise_for_status()
+    assets = Assets()
+    assets.feed(page.text)
+    if not {"text/css", "text/javascript", "image/svg+xml"} <= set(assets.urls.values()):
+        raise RuntimeError(f"Missing shell assets in {path}")
+    fonts = set()
+    for url, expected in assets.urls.items():
+        if not url.startswith("/") or url.startswith("//"):
+            raise RuntimeError(f"Unexpected asset URL {url}")
+        response = (await client.get(url)).raise_for_status()
+        if not response.content or response.headers["content-type"].split(";")[0] != expected:
+            raise RuntimeError(f"Invalid asset {url}")
+        if expected == "text/css":
+            fonts.update(urljoin(url, value) for value in re.findall(
+                r'url\(["\']?([^)"\']+\.woff2)["\']?\)', response.text
+            ))
+    for url in fonts:
+        if not url.startswith("/") or url.startswith("//"):
+            raise RuntimeError(f"Unexpected font URL {url}")
+        font = (await client.get(url)).raise_for_status()
+        if font.headers["content-type"] != "font/woff2" or not font.content.startswith(b"wOF2"):
+            raise RuntimeError(f"Invalid font {url}")
+    return fonts
+
+async def main():
+    if os.getuid() != 10001 or shutil.which("node"):
+        raise RuntimeError("Unexpected hosted runtime.")
+    async with httpx.AsyncClient(
+        base_url="http://127.0.0.1:10000", headers={"Host": "deck-scout.example"}, trust_env=False
+    ) as client:
+        for attempt in range(60):
+            try:
+                health = await client.get("/health")
+                break
+            except httpx.ConnectError:
+                time.sleep(0.5)
+        else:
+            raise RuntimeError("Hosted startup timed out.")
+        if health.raise_for_status().json() != {"status": "ok"}:
+            raise RuntimeError("Unexpected health response.")
+        await check_assets(client, "/")
+        if (await client.get("/preview")).status_code != 404:
+            raise RuntimeError("Preview exposed on the default hosted server.")
+
+    # Exercise the same image's opt-in shell without opening a second listener.
+    transport = httpx.ASGITransport(app=create_hosted_app(preview=True))
+    async with httpx.AsyncClient(
+        transport=transport, base_url="https://deck-scout.example"
+    ) as client:
+        if len(await check_assets(client, "/preview")) < 2:
+            raise RuntimeError("Missing preview fonts.")
+        for path in ("/preview/.vite/manifest.json", "/preview/assets/missing.js"):
+            if (await client.get(path)).status_code != 404:
+                raise RuntimeError(f"Unexpected public path {path}")
+    print("Hosted image passed startup, health, shell and preview asset checks.")
+
+asyncio.run(main())
 """
 
 
