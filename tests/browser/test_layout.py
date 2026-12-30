@@ -1,6 +1,7 @@
 import pytest
 from playwright.sync_api import expect
 
+from app.frontend import DIST
 from tests.browser.test_workflows import import_csv
 
 pytestmark = pytest.mark.browser
@@ -8,6 +9,316 @@ pytestmark = pytest.mark.browser
 
 def assert_no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def luminance(rgb):
+    channels = [int(value) / 255 for value in rgb[4:-1].split(",")]
+    red, green, blue = [
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in channels
+    ]
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def assert_contrast(foreground, background, minimum=4.5):
+    ink, surface = luminance(foreground), luminance(background)
+    contrast = (max(ink, surface) + 0.05) / (min(ink, surface) + 0.05)
+    assert contrast >= minimum, f"{foreground} on {background} gives {contrast:.2f}:1"
+
+
+def assert_readable(control, background):
+    assert_contrast(
+        control.evaluate("el => getComputedStyle(el).color"),
+        background.evaluate("el => getComputedStyle(el).backgroundColor"),
+    )
+
+
+def unsupported_colors(route):
+    response = route.fetch()
+    # Unknown functions survive in custom properties but fail as CSS colors.
+    css = response.text().replace("light-dark(", "unsupported-color(")
+    route.fulfill(response=response, body=css)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_without_light_dark_support(page, browser_app):
+    page.route("**/preview/assets/*.css", unsupported_colors)
+    page.emulate_media(color_scheme="light", reduced_motion="reduce")
+    page.goto(browser_app + "/preview")
+    button = page.get_by_role("button", name="Search parts")
+    expect(button).to_be_visible()
+    expect(button).to_have_css("background-color", "rgb(6, 76, 239)")
+    icon = button.locator("svg")
+    assert_contrast(
+        icon.evaluate("el => getComputedStyle(el).stroke"),
+        button.evaluate("el => getComputedStyle(el).backgroundColor"),
+        minimum=3,
+    )
+    button.click()
+    search = page.get_by_role("searchbox", name="Search parts")
+    expect(search).to_be_visible()
+    search.fill("Test blade 1")
+    card = page.get_by_role("listitem")
+    expect(card).to_have_text("Test blade 1Blade")
+    assert_readable(card.locator("h2"), card)
+    assert_readable(card.locator("p"), card)
+
+
+def test_builder_without_light_dark_support(page, browser_app, inventory_csv):
+    page.route("**/static/style.css", unsupported_colors)
+    page.emulate_media(color_scheme="dark")
+    page.goto(browser_app)
+    import_csv(page, inventory_csv)
+    panel = page.locator(".collection")
+    expect(panel).to_have_css("background-color", "rgb(255, 254, 250)")
+    expect(panel).to_have_css("border-top-color", "rgb(221, 223, 213)")
+    for selector in ("#nav-builder", "#build-button"):
+        control = page.locator(selector)
+        expect(control).to_have_css("background-color", "rgb(23, 79, 66)")
+        assert_readable(control, control)
+    quantity = page.locator(".part-row.owned .quantity").first
+    expect(quantity.locator("input")).to_have_value("1")
+    assert_readable(quantity.locator("input"), quantity)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_explorer_retry_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
+
+    def fail_once(pattern):
+        page.route(
+            pattern,
+            lambda route: route.fulfill(status=503, json={"detail": "Temporary outage"}),
+            times=1,
+        )
+
+    def check_retry(label):
+        retry = page.get_by_role("button", name=label, exact=True)
+        expect(retry).to_be_visible()
+        notice = retry.locator("..")
+        assert_readable(notice, notice)
+        assert_readable(retry, notice)
+        retry.hover()
+        assert_readable(retry, retry)
+        retry.click()
+
+    fail_once("**/api/meta/blades?*")
+    page.goto(browser_app + "#meta")
+    check_retry("Retry Meta")
+    page.locator(".meta-row-btn").first.click()
+    fail_once("**/api/meta/blades/*")
+    page.locator(".meta-details-link").first.click()
+    check_retry("Retry Blade details")
+    expect(page.locator(".blade-trend-card")).to_be_visible()
+
+    fail_once("**/api/meta/parts?role=blade&*")
+    fail_once("**/api/meta/parts?role=ratchet&*")
+    page.goto(browser_app + "#combos")
+    check_retry("Retry filters")
+    check_retry("Retry parts")
+    expect(page.locator("#combo-filter-ratchet")).to_be_enabled()
+    fail_once("**/api/meta/combos?*")
+    page.locator(".combo-picker-item").first.click()
+    check_retry("Retry Combo Finder")
+    expect(page.locator(".combo-result-card").first).to_be_visible()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_hover_and_selection_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
+    page.goto(browser_app)
+    for selector in ("#import-csv", ".tab-link.is-active", ".pill-button.is-active"):
+        control = page.locator(selector).first
+        control.hover()
+        assert_readable(control, control)
+    selection = page.locator("#collection-title").evaluate(
+        """el => {
+            const style = getComputedStyle(el, "::selection")
+            return [style.color, style.backgroundColor]
+        }"""
+    )
+    assert_contrast(*selection)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("browser_app", ["assemblies"], indirect=True)
+def test_catalog_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    hero = page.locator(".orbit-core")
+    assert_readable(hero, hero)
+    label = page.locator("#catalog .part-name small").first
+    expect(label).to_be_visible()
+    assert_readable(label, page.locator(".collection"))
+    bit = page.locator(".part-row").filter(has_text="Test bit 1").locator("svg")
+    assert_contrast(
+        bit.locator("text").evaluate("el => getComputedStyle(el).fill"),
+        bit.locator("rect").evaluate("el => getComputedStyle(el).fill"),
+    )
+    page.locator("#load-sample").click()
+    expect(page.locator("#preview-consent")).to_be_checked()
+    page.locator("#build-button").click()
+    tag = page.locator(".evidence-tag:not(.reported)").first
+    expect(tag).to_be_visible()
+    assert_readable(tag, tag)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_search_placeholder_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    for selector in ("#part-search", "#combo-part-search"):
+        search = page.locator(selector)
+        assert_contrast(
+            search.evaluate("el => getComputedStyle(el, '::placeholder').color"),
+            search.evaluate("el => getComputedStyle(el).backgroundColor"),
+        )
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_noscript_contrast(browser, browser_app, scheme):
+    page = browser.new_page(java_script_enabled=False, color_scheme=scheme)
+    try:
+        page.goto(browser_app)
+        notice = page.locator(".noscript")
+        expect(notice).to_be_visible()
+        assert_readable(notice, notice)
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("browser_app", ["assemblies"], indirect=True)
+def test_lineup_contrast(page, browser_app, assembly_snapshot, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    csv = "Item,Type,Qty\n" + "\n".join(
+        f"{p['name']},{p['kind']},{2 if p['kind'] == 'lockChip' else 1}"
+        for p in assembly_snapshot["parts"]
+    )
+    import_csv(page, csv)
+    page.locator("#build-button").click()
+    lineup = page.locator(".result-card").first
+    chip = lineup.locator(".bey-comp-chip").first
+    expect(chip).to_be_visible()
+    assert_readable(chip.locator(".bey-comp-text"), chip)
+    heading = lineup.locator(".result-heading")
+    assert_readable(heading.locator("h3"), heading)
+    assert_readable(heading.locator("span"), heading)
+    slot = lineup.locator(".bey-slot-badge").first
+    assert_readable(slot, slot)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_combo_picker_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app + "#combos")
+    item = page.locator(".combo-picker-item").first
+    item.hover()
+    assert_readable(item.locator("strong"), item)
+    assert_readable(item.locator("small"), item)
+    item.click()
+    selected = page.locator(".combo-picker-item.is-selected")
+    expect(selected).to_be_visible()
+    page.mouse.move(0, 0)
+    assert_readable(selected.locator("strong"), selected)
+    assert_readable(selected.locator("small"), selected)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_meta_row_hover_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app + "#meta")
+    row = page.locator(".meta-row-btn").first
+    row.hover()
+    assert_readable(row.locator(".meta-blade-name"), row)
+    assert_readable(row.locator(".meta-blade-sub"), row)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_inspection_row_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+    page.locator("#nav-combos").click()
+    page.locator("#combo-part-search").fill("Test blade 1")
+    page.locator(".combo-picker-item").click()
+    page.locator(".combo-result-card .inspect-build-button").click()
+    rows = page.locator(".inspection-part")
+    expect(rows.locator(".inspection-status")).to_have_text(["Owned · 1", "Missing", "Missing"])
+    for row in rows.all():
+        assert_readable(row.locator(".part-name"), row)
+        assert_readable(row.locator(".part-name small"), row)
+        assert_readable(row.locator(".inspection-status"), row)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_expanded_explorer_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app + "#meta")
+    card = page.locator(".meta-card").first
+    card.locator(".meta-row-btn").click()
+    drawer = card.locator(".meta-drawer")
+    expect(drawer).to_be_visible()
+    assert_readable(drawer.locator(".meta-drawer-title"), drawer)
+    chip = drawer.locator(".meta-part-chip").first
+    assert_readable(chip, chip)
+    assert_readable(chip.locator("small"), chip)
+    for link in drawer.locator(".meta-drawer-actions a").all():
+        link.hover()
+        assert_readable(link, link)
+    page.locator("#nav-combos").click()
+    page.locator(".combo-picker-item").first.click()
+    chip = page.locator(".combo-result-card .meta-part-chip").first
+    expect(chip).to_be_visible()
+    assert_readable(chip, chip)
+    assert_readable(chip.locator("small"), chip)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_storage_warning_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    page.evaluate("() => { Storage.prototype.setItem = () => { throw new Error() } }")
+    page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+    toast = page.locator("#toast")
+    expect(toast).to_be_visible()
+    expect(toast).to_contain_text("Browser storage is unavailable")
+    assert_readable(toast, toast)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_inventory_count_contrast(page, browser_app, inventory_csv, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    import_csv(page, inventory_csv)
+    badge = page.locator("#inventory-count")
+    expect(badge).to_have_text("9 parts")
+    assert_readable(badge, badge)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_owned_quantity_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+    quantity = page.locator(".part-row.owned .quantity")
+    expect(quantity.locator("input")).to_have_value("1")
+    assert_readable(quantity.locator("input"), quantity)
+    for button in quantity.locator("button").all():
+        assert_readable(button, quantity)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_build_button_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme, reduced_motion="reduce")
+    page.goto(browser_app)
+    button = page.locator("#build-button")
+    expect(button).to_be_enabled()
+    assert_readable(button, button)
+    button.hover()
+    assert_readable(button, button)
 
 
 @pytest.mark.parametrize("width", [320, 375, 640, 768, 1440])

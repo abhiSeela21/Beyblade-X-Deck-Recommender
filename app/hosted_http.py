@@ -40,7 +40,7 @@ def response_headers(project: str):
             "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
             "form-action 'self'; script-src 'self' https://www.gstatic.com "
             "https://apis.google.com; "
-            "style-src 'self'; img-src 'self'; "
+            "style-src 'self'; img-src 'self'; font-src 'self'; "
             f"frame-src https://{project}.firebaseapp.com; "
             "connect-src 'self' https://identitytoolkit.googleapis.com "
             "https://securetoken.googleapis.com https://www.googleapis.com"

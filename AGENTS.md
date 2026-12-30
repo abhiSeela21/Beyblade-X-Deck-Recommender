@@ -2,6 +2,23 @@
 
 # Project handoff
 
+For the BeyBuilder redesign, start with the local
+[Release 1 implementation plan](docs/BEYBUILDER-RELEASE-1.md). The owner
+chose the UI redesign first, then the AI agent, then Release 2. Keep the
+current deployment unchanged until separately authorized. The planner is
+local to this workspace and may be absent from a fresh checkout.
+Use the [Release 1 checkpoints](docs/BEYBUILDER-RELEASE-1-CHECKPOINTS.md)
+to resume at the first unfinished, unblocked task. Record verification and
+the next checkpoint in its local session log.
+
+Release 1 architecture approved in Q51: migrate the interactive UI to React,
+TypeScript, Vite, Tailwind CSS, shadcn/ui, Lucide React, Zustand, TanStack
+Query, Recharts and Motion. Keep FastAPI and PostgreSQL. Limit server changes
+to shell configuration, asset delivery, security headers and build integration.
+Preserve API contracts, scoring, rules, database schema, auth and inventory
+behavior. Verify parity before switching the entry point. No AI or Release 2
+features in this migration.
+
 Last updated: December 19, 2026. Treat the dates and counts below as a historical
 checkpoint; verify current runtime and repository state before making claims.
 

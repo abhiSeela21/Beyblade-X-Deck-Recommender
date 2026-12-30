@@ -1,0 +1,148 @@
+import { render, cleanup } from "@testing-library/react"
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query"
+import userEvent from "@testing-library/user-event"
+import { afterEach, expect, test, vi } from "vitest"
+import { App } from "./App"
+import { readConfig } from "./config"
+import { createQueryClient } from "./query"
+
+function workspace() {
+  document.body.innerHTML = `
+    <script id="rules-config" type="application/json">{"id":"default","name":"WBO"}</script>
+    <script id="draft-rules-config" type="application/json">{"id":"draft"}</script>
+  `
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <App config={readConfig()} />
+    </QueryClientProvider>,
+  )
+}
+
+afterEach(() => {
+  cleanup()
+  onlineManager.setOnline(true)
+  history.replaceState(null, "", "/")
+  delete document.documentElement.dataset.theme
+  localStorage.removeItem("beybuilder-theme")
+  vi.unstubAllGlobals()
+})
+
+test("changes the active theme with the header control", async () => {
+  const user = userEvent.setup()
+  const view = workspace()
+  const control = view.getByRole("combobox", { name: "Theme" })
+  expect(control).toHaveProperty("value", "system")
+  for (const theme of ["dark", "light", "system"]) {
+    await user.selectOptions(control, theme)
+    expect(document.documentElement.dataset.theme).toBe(theme)
+    expect(localStorage.getItem("beybuilder-theme")).toBe(theme === "system" ? null : theme)
+  }
+})
+
+test("changes theme even when storage is unavailable", async () => {
+  const user = userEvent.setup()
+  const view = workspace()
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("Blocked", "SecurityError")
+  })
+  await user.selectOptions(view.getByRole("combobox", { name: "Theme" }), "dark")
+  expect(document.documentElement.dataset.theme).toBe("dark")
+  write.mockRestore()
+})
+
+test("opens a catalog bookmark without an initial click", async () => {
+  history.replaceState(null, "", "#catalog")
+  vi.stubGlobal("fetch", async () => Response.json({ parts: [] }))
+  const view = workspace()
+  expect(await view.findByRole("searchbox")).toBeTruthy()
+})
+
+test("reads local LAN mode and both rule profiles", () => {
+  workspace()
+  document.body.dataset.lanSync = ""
+  expect(readConfig()).toMatchObject({
+    hosted: false,
+    lanSync: true,
+    firebase: null,
+    rules: { id: "default" },
+    draftRules: { id: "draft" },
+  })
+  delete document.body.dataset.lanSync
+})
+
+test("opens part search by keyboard", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ parts: [] }))
+  const user = userEvent.setup()
+  const view = workspace()
+  await user.tab()
+  expect(document.activeElement).toBe(view.getByRole("button", { name: "Search parts" }))
+  await user.keyboard("{Enter}")
+  expect(await view.findByRole("searchbox", { name: "Search parts" })).toBeTruthy()
+  expect(view.getByRole("status").textContent).toContain("No catalog parts")
+})
+
+test("filters read-only cards locally and recovers from an empty search", async () => {
+  const fetch = vi.fn(async () => Response.json({ parts: [
+    { id: 1, name: "Test blade", kind: "blade", aliases: ["First blade"] },
+    { id: 2, name: "3-60", kind: "ratchet" },
+  ] }))
+  vi.stubGlobal("fetch", fetch)
+  const user = userEvent.setup()
+  const view = workspace()
+  await user.click(view.getByRole("button", { name: "Search parts" }))
+  const field = await view.findByRole("searchbox")
+  expect(view.getAllByRole("listitem")).toHaveLength(2)
+  await user.type(field, "FIRST-blade")
+  expect(view.getByRole("listitem").textContent).toBe("Test bladeBlade")
+  await user.clear(field)
+  await user.type(field, "3 60")
+  expect(view.getByRole("listitem").textContent).toBe("3-60Ratchet")
+  await user.type(field, "x")
+  expect(view.getByRole("status").textContent).toContain("No matching parts")
+  expect(view.queryByRole("listitem")).toBeNull()
+  await user.clear(field)
+  expect(view.getAllByRole("listitem")).toHaveLength(2)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+test("offers a retry when the catalog opens offline and recovers after reconnecting", async () => {
+  onlineManager.setOnline(false)
+  const fetch = vi.fn()
+    .mockRejectedValueOnce(new TypeError())
+    .mockResolvedValue(Response.json({ parts: [] }))
+  vi.stubGlobal("fetch", fetch)
+  const user = userEvent.setup()
+  const view = workspace()
+  await user.click(view.getByRole("button", { name: "Search parts" }))
+  expect((await view.findByRole("alert")).textContent).toContain("Check your connection")
+  const retry = view.getByRole("button", { name: "Retry" })
+  onlineManager.setOnline(true)
+  await user.click(retry)
+  expect(await view.findByRole("searchbox")).toBeTruthy()
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test.each([
+  ["malformed JSON", () => new Response("<html>"), "unreadable response"],
+  ["invalid catalog", () => Response.json({ parts: [null] }), "invalid part catalog"],
+  ["unavailable service", () => Response.json({ detail: "Unavailable" }, { status: 503 }), "Unavailable"],
+  ["offline", () => Promise.reject(new TypeError()), "Check your connection"],
+] as const)("recovers from %s with one explicit retry", async (_, failure, message) => {
+  const fetch = vi.fn().mockImplementationOnce(failure).mockResolvedValue(Response.json({ parts: [] }))
+  vi.stubGlobal("fetch", fetch)
+  const user = userEvent.setup()
+  const view = workspace()
+  await user.click(view.getByRole("button", { name: "Search parts" }))
+  expect((await view.findByRole("alert")).textContent).toContain(message)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await user.click(view.getByRole("button", { name: "Retry" }))
+  expect(await view.findByRole("searchbox")).toBeTruthy()
+  expect(view.queryByRole("alert")).toBeNull()
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test("identifies the workspace with the approved brand name", () => {
+  const view = workspace()
+  expect(view.getByRole("heading", { name: "BeyBuilder" })).toBeTruthy()
+  expect(view.getByRole("heading").querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+})

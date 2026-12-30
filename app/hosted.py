@@ -170,7 +170,7 @@ def load_sources_status(engine) -> dict:
     }
 
 
-def create_hosted_app() -> FastAPI:
+def create_hosted_app(*, preview=False) -> FastAPI:
     settings = HostedSettings.from_environment()
 
     @asynccontextmanager
@@ -220,8 +220,7 @@ def create_hosted_app() -> FastAPI:
     def health():
         return {"status": "ok"}
 
-    @app.get("/")
-    def home(request: Request):
+    def shell_context():
         api_key = os.getenv("FIREBASE_WEB_API_KEY")
         app_id = os.getenv("FIREBASE_WEB_APP_ID")
         firebase = None
@@ -232,15 +231,22 @@ def create_hosted_app() -> FastAPI:
                 "apiKey": api_key,
                 "appId": app_id,
             }
+        return {
+            "hosted": True,
+            "firebase": firebase,
+            "rules": asdict(ASSEMBLY_RULESET),
+            "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
+        }
+
+    if preview:
+        from app.frontend import register_preview
+
+        register_preview(app, templates, shell_context)
+
+    @app.get("/")
+    def home(request: Request):
         return templates.TemplateResponse(
-            request=request,
-            name="index.html",
-            context={
-                "hosted": True,
-                "firebase": firebase,
-                "rules": asdict(ASSEMBLY_RULESET),
-                "draft_rules": asdict(ASSEMBLY_DRAFT_RULESET),
-            },
+            request=request, name="index.html", context=shell_context()
         )
 
     @app.get("/privacy")
@@ -259,6 +265,10 @@ def create_hosted_app() -> FastAPI:
     @app.api_route("/static/app.js", methods=["GET", "HEAD"], include_in_schema=False)
     def javascript():
         return FileResponse(ROOT / "static/app.js", media_type="text/javascript")
+
+    @app.api_route("/static/theme.js", methods=["GET", "HEAD"], include_in_schema=False)
+    def theme():
+        return FileResponse(ROOT / "static/theme.js", media_type="text/javascript")
 
     @app.api_route("/static/style.css", methods=["GET", "HEAD"], include_in_schema=False)
     def stylesheet():

@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from app.hosted_traffic import LIMITS
 from scripts.hosted_session_admin import open_registration
 from tests.browser.test_hosted_guest import preview_csv
-from tests.browser.test_layout import assert_no_overflow
+from tests.browser.test_layout import assert_no_overflow, assert_readable
 
 pytestmark = [pytest.mark.browser, pytest.mark.parametrize("factory", ["postgres"], indirect=True)]
 
@@ -280,6 +280,27 @@ def test_information_pages(devices):
             assert_no_overflow(device)
         device.get_by_role("link", name="Return to Deck Scout").click()
         expect(device.locator("#google-login")).to_be_enabled()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_account_deletion_contrast(devices, scheme):
+    page, _, login, click, calls, _ = devices
+    page.emulate_media(color_scheme=scheme)
+    login(page, "delete-owner")
+    page.locator("#account-data summary").click()
+    delete = page.locator("#account-delete")
+    assert_readable(delete, delete)
+    delete.hover()
+    assert_readable(delete, delete)
+    delete.click()
+    dialog = page.locator("#delete-review")
+    expect(dialog).to_be_visible()
+    confirm = page.locator("#delete-confirm")
+    assert_readable(confirm, confirm)
+    confirm.hover()
+    assert_readable(confirm, confirm)
+    click(page, "delete-cancel")
+    assert "DELETE" not in calls
 
 
 def test_account_data_and_deletion(devices):

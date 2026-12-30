@@ -61,7 +61,8 @@ def browser_app(tmp_path, snapshot, request):
             for number in range(1, (len(snapshot["events"][0]["observations"]) if broad else 3) + 1)
         ]
     import_snapshot(factory, snapshot, allow_synthetic=True)
-    server = uvicorn.Server(uvicorn.Config(create_app(factory), log_level="error"))
+    preview = getattr(request, "param", "") == "preview"
+    server = uvicorn.Server(uvicorn.Config(create_app(factory, preview=preview), log_level="error"))
     # Bind before starting the thread so another process cannot steal the selected port.
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

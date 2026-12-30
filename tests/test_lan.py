@@ -10,6 +10,7 @@ def test_lan_entry_point_allows_only_home_network_and_selected_routes(factory):
     client = TestClient(app, base_url=base, client=("192.168.1.42", 50000))
     assert client.get("/").status_code == 200
     assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/theme.js").status_code == 200
     assert client.get("/api/meta/blades").status_code == 200
     assert client.get("/api/account/session").json() == {"username": None}
     assert client.get("/api/account/inventory").status_code == 401

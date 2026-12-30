@@ -14,7 +14,7 @@ from app.db import Base, Event, Observation, SourcePart
 from app.domain.inventory import read_inventory
 from app.main import SAMPLE, create_app
 from app.repository import import_inventory
-from tests.browser.test_layout import assert_no_overflow
+from tests.browser.test_layout import assert_contrast, assert_no_overflow, assert_readable
 from tests.browser.test_meta_explorer import _add_combo, _add_part
 from tests.browser.test_workflows import import_csv
 
@@ -264,6 +264,26 @@ def blade_details_app(tmp_path):
         server.should_exit = True
         thread.join(timeout=5)
         engine.dispose()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_trend_contrast(blade_details_app, page, scheme):
+    url, ids = blade_details_app
+    page.emulate_media(color_scheme=scheme)
+    page.goto(f"{url}/#blade/{ids['rod']}?sort=events")
+    card = page.locator(".blade-trend-card")
+    expect(card).to_be_visible()
+    assert_readable(card.locator(".blade-trend-note.is-sparse"), card)
+    assert_readable(card.locator(".blade-cell-sparse").first, card)
+    surface = card.evaluate("el => getComputedStyle(el).backgroundColor")
+    chart = card.locator(".blade-sparkline")
+    for label in chart.locator("text").all():
+        assert_contrast(label.evaluate("el => getComputedStyle(el).fill"), surface)
+    line = chart.locator("path[fill='none']")
+    expect(line).to_be_visible()
+    assert_contrast(line.evaluate("el => getComputedStyle(el).stroke"), surface, minimum=3)
+    marker = chart.locator("circle").first
+    assert_contrast(marker.evaluate("el => getComputedStyle(el).stroke"), surface, minimum=3)
 
 
 def test_open_blade_details_from_meta_controls_and_history(blade_details_app, page):

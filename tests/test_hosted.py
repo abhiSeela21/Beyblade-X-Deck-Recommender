@@ -85,6 +85,11 @@ def test_hosted_boundary(hosted_environment):
             headers = response.headers
             assert headers["cache-control"] == "no-store"
             assert "frame-ancestors 'none'" in headers["content-security-policy"]
+            directives = headers["content-security-policy"].split("; ")
+            assert "font-src 'self'" in directives
+            assert "style-src 'self'" in directives
+            assert "img-src 'self'" in directives
+            assert "script-src 'self' https://www.gstatic.com https://apis.google.com" in directives
             assert (
                 "https://apis.google.com"
                 in headers["content-security-policy"]
@@ -177,6 +182,7 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         "/static/style.css": {"GET", "HEAD"},
         "/static/mark.svg": {"GET", "HEAD"},
         "/static/app.js": {"GET", "HEAD"},
+        "/static/theme.js": {"GET", "HEAD"},
         "/api/meta/blades": {"GET"},
         "/api/meta/blades/{part_id}": {"GET"},
         "/api/meta/combos": {"GET"},
@@ -219,6 +225,7 @@ def test_only_approved_routes_are_registered(hosted_environment, monkeypatch):
         assert "fixture@example.test" not in configured
         assert "dummy credentials" not in configured
         assert client.get("/static/style.css").status_code == 200
+        assert client.get("/static/theme.js").headers["content-type"].startswith("text/javascript")
         assert client.head("/static/mark.svg").status_code == 200
         assert client.post("/health").status_code == 405
         assert client.get("/health/").status_code == 404
