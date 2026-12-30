@@ -2143,10 +2143,10 @@ function renderTrendSparkline(data, interval = bladeDetailsState.interval) {
     const y = yPos(val);
     svg.append(svgElement("line", {
       x1: padL, y1: y, x2: width - padR, y2: y,
-      stroke: "#e2e2d9", "stroke-width": 1, "stroke-dasharray": frac === 0 ? "none" : "4 4",
+      stroke: "var(--line)", "stroke-width": 1, "stroke-dasharray": frac === 0 ? "none" : "4 4",
     }));
     const tick = svgElement("text", {
-      x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#59635d",
+      x: padL - 8, y: y + 4, "text-anchor": "end", fill: "var(--muted)",
       "font-size": 10, "font-family": "ui-monospace, SFMono-Regular, Consolas, monospace",
     });
     tick.textContent = `${val}%`;
@@ -2176,8 +2176,8 @@ function renderTrendSparkline(data, interval = bladeDetailsState.interval) {
     const firstX = xPos(seg[0].idx).toFixed(1);
     const lastX = xPos(seg[seg.length - 1].idx).toFixed(1);
     const areaPath = `${linePath} L${lastX},${(padT + innerH).toFixed(1)} L${firstX},${(padT + innerH).toFixed(1)} Z`;
-    svg.append(svgElement("path", { d: areaPath, fill: "#174f42", opacity: "0.1" }));
-    svg.append(svgElement("path", { d: linePath, fill: "none", stroke: "#174f42", "stroke-width": 2.4 }));
+    svg.append(svgElement("path", { d: areaPath, fill: "var(--green)", opacity: "0.1" }));
+    svg.append(svgElement("path", { d: linePath, fill: "none", stroke: "var(--green)", "stroke-width": 2.4 }));
   }
 
   points.forEach((p, idx) => {
@@ -2189,7 +2189,7 @@ function renderTrendSparkline(data, interval = bladeDetailsState.interval) {
         y1: (padT + innerH - 6).toFixed(1),
         x2: cx.toFixed(1),
         y2: (padT + innerH).toFixed(1),
-        stroke: "#b5b8af",
+        stroke: "var(--muted)",
         "stroke-width": 2,
         "stroke-dasharray": "2 2",
       });
@@ -2204,8 +2204,8 @@ function renderTrendSparkline(data, interval = bladeDetailsState.interval) {
         cx: cx.toFixed(1),
         cy: cy.toFixed(1),
         r: isSparse ? 5 : 4.5,
-        fill: isSparse ? "#fffefa" : "#174f42",
-        stroke: isSparse ? "#bd653e" : "#174f42",
+        fill: isSparse ? "var(--panel)" : "var(--green)",
+        stroke: isSparse ? "var(--orange)" : "var(--green)",
         "stroke-width": 2,
       });
       const tip = svgElement("title");
@@ -2217,7 +2217,7 @@ function renderTrendSparkline(data, interval = bladeDetailsState.interval) {
     const step = Math.max(1, Math.ceil(points.length / 6));
     if (idx === 0 || idx === points.length - 1 || idx % step === 0) {
       const label = svgElement("text", {
-        x: cx.toFixed(1), y: height - 10, "text-anchor": "middle", fill: "#59635d",
+        x: cx.toFixed(1), y: height - 10, "text-anchor": "middle", fill: "var(--muted)",
         "font-size": 10, "font-family": "ui-monospace, SFMono-Regular, Consolas, monospace",
       });
       label.textContent = p.start_date.slice(5);

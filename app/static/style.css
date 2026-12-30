@@ -171,12 +171,11 @@ button:disabled{cursor:default}
 .blade-sparkline-wrap{width:100%;overflow-x:auto}
 .blade-sparkline{width:100%;max-width:680px;height:auto;display:block}
 .blade-trend-note{margin:0}
-.blade-trend-note.is-sparse{color:#8a4323;font-weight:600}
+.blade-trend-note.is-sparse,.blade-cell-sparse{color:light-dark(#8a4323,#ffcf7c);font-weight:600}
 .blade-trend-table-wrap{overflow-x:auto}
 .blade-trend-table{width:100%;border-collapse:collapse;font-size:12px}
 .blade-trend-table th,.blade-trend-table td{padding:8px 10px;border-bottom:1px solid #eeeee7;text-align:left;white-space:nowrap}
 .blade-trend-table th{color:var(--muted);font-weight:600}
-.blade-cell-sparse{color:#8a4323;font-weight:600}
 .blade-cell-gap{color:var(--muted)}
 .blade-spec-link{color:var(--green);font-weight:600;text-decoration:none}
 .blade-spec-link:hover{text-decoration:underline}
