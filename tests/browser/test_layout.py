@@ -75,6 +75,18 @@ def test_meta_row_hover_contrast(page, browser_app, scheme):
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_storage_warning_contrast(page, browser_app, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(browser_app)
+    page.evaluate("() => { Storage.prototype.setItem = () => { throw new Error() } }")
+    page.get_by_role("button", name="Add one Test blade 1", exact=True).click()
+    toast = page.locator("#toast")
+    expect(toast).to_be_visible()
+    expect(toast).to_contain_text("Browser storage is unavailable")
+    assert_readable(toast, toast)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_inventory_count_contrast(page, browser_app, inventory_csv, scheme):
     page.emulate_media(color_scheme=scheme)
     page.goto(browser_app)

@@ -209,6 +209,9 @@ body[data-hosted] #backup-review details{margin-block:12px}
 .count-badge {
   background: light-dark(#edf0e5, #343b4b);
 }
+#toast {
+  color: var(--panel);
+}
 .result-heading {
   background: light-dark(#eef1e5, #212532);
 }
