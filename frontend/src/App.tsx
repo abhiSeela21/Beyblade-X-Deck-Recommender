@@ -6,6 +6,7 @@ import type { Config } from "./config"
 import { useQuery } from "@tanstack/react-query"
 import { workspaceQueries } from "./query"
 import { Catalog } from "./Catalog"
+import { Brand } from "./Brand"
 
 function subscribeToHash(change: () => void) {
   window.addEventListener("hashchange", change)
@@ -22,7 +23,7 @@ export function App({ config }: { config: Config }) {
   return (
     <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold">BeyBuilder</h1>
+        <Brand />
         <Button size="icon" className="size-11" aria-label="Search parts" aria-expanded={searching}
           onClick={() => { location.hash = searching ? "" : "catalog" }}>
           <Search />

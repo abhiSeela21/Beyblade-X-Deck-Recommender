@@ -101,4 +101,5 @@ test.each([
 test("identifies the workspace with the approved brand name", () => {
   const view = workspace()
   expect(view.getByRole("heading", { name: "BeyBuilder" })).toBeTruthy()
+  expect(view.getByRole("heading").querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
 })
