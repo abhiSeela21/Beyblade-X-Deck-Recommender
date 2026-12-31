@@ -103,6 +103,23 @@ def test_preview_skip_link(page, browser_app, route):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_evidence_recovery(page, browser_app):
+    page.route("**/evidence", lambda route: route.fulfill(json={"eligible_events": 0}))
+    page.route("**/evidence", lambda route: route.fulfill(json={"eligible_events": -1}), times=1)
+    page.route("**/evidence", lambda route: route.abort(), times=1)
+    page.goto(browser_app + "/preview")
+    expect(page.get_by_role("alert")).to_contain_text("Evidence unavailable")
+    retry = page.get_by_role("button", name="Retry evidence")
+    retry.click()
+    expect(page.get_by_role("alert")).to_contain_text("invalid evidence")
+    retry.click()
+    expect(page.get_by_role("link", name="Build lineups")).to_be_visible()
+    expect(page.get_by_text("No eligible reports", exact=False)).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_hides_aggregate_totals(page, browser_app):
     page.route(
         "**/evidence",

@@ -67,7 +67,17 @@ export function createApi(config: Config) {
       }
       return data
     },
-    evidence: (signal?: AbortSignal) => request<{eligible_events: number}>(prefix + "/evidence", "GET", undefined, signal),
+    async evidence(signal?: AbortSignal) {
+      const data = await request<{
+        eligible_events: number
+        last_attempt_status?: string | null
+        coverage?: { pending?: number; upstream_failure?: number }
+      }>(prefix + "/evidence", "GET", undefined, signal)
+      if (!Number.isSafeInteger(data?.eligible_events) || data.eligible_events < 0) {
+        throw new ApiError("BeyBuilder returned invalid evidence data.", 200, null)
+      }
+      return data
+    },
     csv: (csv_text: string) => request<unknown>(config.hosted ? "/api/guest/csv-preview" : "/inventory/import", "POST", { csv_text }),
     build: (body: BuildRequest) => request<unknown>(prefix + "/recommendations", "POST", body),
     explorer: <T>(path: string, params: URLSearchParams, signal?: AbortSignal) =>
