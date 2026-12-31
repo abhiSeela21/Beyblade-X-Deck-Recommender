@@ -83,6 +83,20 @@ def test_preview_navigation(page, browser_app):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+@pytest.mark.parametrize("route", ["#builder", "#meta?window=all", "#combos"])
+def test_preview_skip_link(page, browser_app, route):
+    page.goto(browser_app + "/preview" + route)
+    page.keyboard.press("Tab")
+    skip = page.get_by_role("link", name="Skip to workspace")
+    expect(skip).to_be_focused()
+    expect(skip).to_be_in_viewport()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("main")).to_be_focused()
+    assert page.url.endswith(route)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_without_light_dark_support(page, browser_app):
     page.route("**/preview/assets/*.css", unsupported_colors)
     page.emulate_media(color_scheme="light", reduced_motion="reduce")

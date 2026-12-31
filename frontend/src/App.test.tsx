@@ -82,7 +82,7 @@ test("opens part search by keyboard", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ parts: [] }))
   const user = userEvent.setup()
   const view = workspace()
-  for (let i = 0; i < 4; i++) await user.tab()
+  for (let i = 0; i < 5; i++) await user.tab()
   expect(document.activeElement).toBe(view.getByRole("button", { name: "Search parts" }))
   await user.keyboard("{Enter}")
   expect(await view.findByRole("searchbox", { name: "Search parts" })).toBeTruthy()

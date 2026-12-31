@@ -34,6 +34,14 @@ export function App({ config }: { config: Config }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+      <a href="#workspace"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-10 focus:rounded-lg focus:bg-primary focus:p-3 focus:text-primary-foreground"
+        onClick={event => {
+          event.preventDefault()
+          document.getElementById("workspace")?.focus()
+        }}>
+        Skip to workspace
+      </a>
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border pb-3 lg:flex lg:justify-between">
         <Brand />
         <nav aria-label="Primary sections" className="col-span-2 row-start-2 flex justify-between gap-1 lg:justify-center">
@@ -54,7 +62,7 @@ export function App({ config }: { config: Config }) {
           </Button>
         </div>
       </header>
-      <main className="space-y-5">
+      <main id="workspace" tabIndex={-1} className="space-y-5 focus-visible:outline-2 focus-visible:outline-ring">
         {active === "builder" ? (
           <>
             <p className="text-sm text-muted-foreground">{config.rules.name}</p>
