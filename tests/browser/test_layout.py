@@ -103,6 +103,21 @@ def test_preview_skip_link(page, browser_app, route):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_ranking_help(page, browser_app):
+    page.goto(browser_app + "/preview#method")
+    help_text = page.get_by_role("contentinfo").locator("summary")
+    expect(help_text).to_have_text("How ranking works")
+    expect(help_text).to_be_focused()
+    explanation = page.get_by_text("Decks with more combos", exact=False)
+    expect(explanation).to_be_visible()
+    page.keyboard.press("Space")
+    expect(explanation).to_be_hidden()
+    page.keyboard.press("Enter")
+    expect(explanation).to_be_visible()
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_evidence_recovery(page, browser_app):
     page.route("**/evidence", lambda route: route.fulfill(json={"eligible_events": 0}))
     page.route("**/evidence", lambda route: route.fulfill(json={"eligible_events": -1}), times=1)

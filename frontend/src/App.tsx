@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import { Search, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import "./styles.css"
@@ -28,6 +28,12 @@ export function App({ config }: { config: Config }) {
   const bladeId = /^blade\/(\d+)$/.exec(route)?.[1]
   const active = route === "combos" ? "combos" : route === "meta" || bladeId ? "meta" : "builder"
   const searching = route === "catalog"
+  const method = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (hash !== "#method" || !method.current) return
+    method.current.open = true
+    method.current.querySelector("summary")?.focus()
+  }, [hash])
   const catalog = useQuery({
     ...workspaceQueries(config, null).catalog,
     enabled: searching,
@@ -85,6 +91,17 @@ export function App({ config }: { config: Config }) {
           <Explorer config={config} tab={active} bladeId={bladeId} query={query} />
         )}
       </main>
+      <footer className="space-y-4 border-t border-border py-5 text-sm">
+        <details id="method" ref={method}>
+          <summary className="w-fit cursor-pointer py-3 font-medium">How ranking works</summary>
+          <p className="max-w-prose leading-6 text-muted-foreground">
+            Decks with more combos reported in eligible 3on3 events rank first.
+            Ties favor greater total support across distinct events for each combo.
+            Equal scores use a stable order. Unreported combos can still be legal.
+            Reports show what finishers used and cannot predict wins.
+          </p>
+        </details>
+      </footer>
     </div>
   )
 }
