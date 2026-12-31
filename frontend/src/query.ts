@@ -21,6 +21,11 @@ export function workspaceQueries(config: Config, accountId: string | null) {
   const scope = { hosted: config.hosted, lanSync: config.lanSync, accountId }
 
   return {
+    evidence: queryOptions({
+      queryKey: [scope, "evidence"],
+      queryFn: ({ signal }) => api.evidence(signal),
+      networkMode: "always",
+    }),
     catalog: queryOptions({
       queryKey: [scope, "parts"],
       queryFn: ({ signal }) => api.parts(signal),

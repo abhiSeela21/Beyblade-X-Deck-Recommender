@@ -9,6 +9,7 @@ import { Catalog } from "./Catalog"
 import { Brand } from "./Brand"
 import { ThemeControl } from "./ThemeControl"
 import { Explorer } from "./Explorer"
+import { DeckBuilder } from "./DeckBuilder"
 
 const tabs = [
   ["builder", "Builder"],
@@ -60,6 +61,7 @@ export function App({ config }: { config: Config }) {
       </header>
       <main id="workspace" tabIndex={-1} className="space-y-5 focus-visible:outline-2 focus-visible:outline-ring">
         {active === "builder" ? (
+          <>
           <section aria-labelledby="inventory-title" className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 id="inventory-title" className="text-2xl font-bold">Inventory</h2>
@@ -77,6 +79,8 @@ export function App({ config }: { config: Config }) {
             )}
             {searching && catalog.isSuccess && <Catalog parts={catalog.data.parts} />}
           </section>
+          <DeckBuilder config={config} />
+          </>
         ) : (
           <Explorer config={config} tab={active} bladeId={bladeId} query={query} />
         )}

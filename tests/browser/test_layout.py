@@ -103,6 +103,23 @@ def test_preview_skip_link(page, browser_app, route):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_hides_aggregate_totals(page, browser_app):
+    page.route(
+        "**/evidence",
+        lambda route: route.fulfill(json={"eligible_events": 987654, "broader_events": 987655}),
+    )
+    page.goto(browser_app + "/preview")
+    expect(page.get_by_role("link", name="Rank my lineups")).to_be_visible()
+    for route in ["#builder", "#meta?window=all", "#combos?window=all"]:
+        page.goto(browser_app + "/preview" + route)
+        if route != "#builder":
+            expect(page.get_by_role("link", name="Test blade 1")).to_be_visible()
+        assert "98765" not in page.locator("body").inner_text()
+        assert "98765" not in page.locator("body").aria_snapshot()
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_without_light_dark_support(page, browser_app):
     page.route("**/preview/assets/*.css", unsupported_colors)
     page.emulate_media(color_scheme="light", reduced_motion="reduce")

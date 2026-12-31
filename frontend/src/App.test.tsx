@@ -4,16 +4,21 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "./App"
 import { readConfig } from "./config"
-import { createQueryClient } from "./query"
+import { createQueryClient, workspaceQueries } from "./query"
 
 function workspace() {
   document.body.innerHTML = `
     <script id="rules-config" type="application/json">{"id":"default","name":"WBO"}</script>
     <script id="draft-rules-config" type="application/json">{"id":"draft"}</script>
   `
+  const config = readConfig()
+  const client = createQueryClient()
+  const evidence = workspaceQueries(config, null).evidence
+  client.setQueryDefaults(evidence.queryKey, { staleTime: Infinity })
+  client.setQueryData(evidence.queryKey, { eligible_events: 1 })
   return render(
-    <QueryClientProvider client={createQueryClient()}>
-      <App config={readConfig()} />
+    <QueryClientProvider client={client}>
+      <App config={config} />
     </QueryClientProvider>,
   )
 }
