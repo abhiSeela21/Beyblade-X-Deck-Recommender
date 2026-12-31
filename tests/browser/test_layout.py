@@ -67,6 +67,19 @@ def test_preview_header(page, browser_app, width):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_invalid_explorer_response_recovers(page, browser_app):
+    page.route(
+        "**/api/meta/blades?*", lambda route: route.fulfill(json={"blades": [None]}), times=1
+    )
+    page.goto(browser_app + "/preview#meta?window=all")
+    expect(page.get_by_role("alert")).to_contain_text("invalid Explorer data")
+    page.get_by_role("button", name="Retry").click()
+    expect(page.get_by_role("link", name="Test blade 1")).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_navigation(page, browser_app):
     page.goto(browser_app + "/preview#meta?window=all")
     expect(page.get_by_role("link", name="Blade Meta")).to_have_attribute("aria-current", "page")

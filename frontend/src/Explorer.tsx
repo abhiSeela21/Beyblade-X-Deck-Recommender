@@ -1,24 +1,16 @@
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
-import { roles } from "./api"
+import { roles, type ExplorerPath, type Report } from "./api"
 import type { workspaceQueries } from "./query"
-
-type Report = { observation_count: number; distinct_events: number }
-type Part = Report & { part_id: number; name: string; role: string }
-type Results = {
-  blades?: Part[]
-  parts?: Part[]
-  combos?: (Report & { combo_id: number; label: string })[]
-  blade?: { name: string }
-  window_stats?: Report
-  part?: { name: string }
-}
 
 function positiveId(value: string | null) {
   return value && /^[1-9]\d*$/.test(value) && Number(value) <= 2147483647 ? value : null
 }
 
-function explorerRequest(tab: "meta" | "combos", bladeId: string | undefined, query: string) {
+function explorerRequest(tab: "meta" | "combos", bladeId: string | undefined, query: string): {
+  path: ExplorerPath
+  filters: URLSearchParams
+} {
   const input = new URLSearchParams(query)
   const filters = new URLSearchParams()
   function copy(key: string, allowed: readonly string[]) {
@@ -60,7 +52,7 @@ export function Explorer({ queries, tab, bladeId, query = "" }: {
   query?: string
 }) {
   const { path, filters } = explorerRequest(tab, bladeId, query)
-  const result = useQuery(queries.explorer<Results>(path, filters))
+  const result = useQuery(queries.explorer(path, filters))
   const data = result.data
   const input = new URLSearchParams(query)
   const search = input.get("q")?.toLowerCase() ?? ""

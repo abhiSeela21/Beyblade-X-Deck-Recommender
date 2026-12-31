@@ -26,6 +26,64 @@ export class ApiError extends Error {
 
 export type Session = { username: string; csrf_token: string }
 
+export type ExplorerPath = "blades" | `blades/${string}` | "parts" | "combos"
+export type Report = { observation_count: number; distinct_events: number }
+type NamedPart = { name: string; part_id: number; aliases?: string[] }
+type Build = Report & { combo_id: number; components: { name: string }[] }
+type Blade = Report & NamedPart & { top_combos: Build[] }
+type PickerPart = Report & NamedPart & { role: Role }
+type Combo = Report & { combo_id: number; label: string }
+
+type ExplorerResults = {
+  blades?: Blade[]
+  parts?: PickerPart[]
+  combos?: Combo[]
+  blade?: NamedPart
+  window_stats?: Report
+  part?: NamedPart
+}
+
+function validCount(value: number) {
+  return Number.isSafeInteger(value) && value >= 0
+}
+
+function validReport(row: Report) {
+  return validCount(row?.observation_count) && validCount(row?.distinct_events)
+}
+
+function validPart(part: NamedPart) {
+  return typeof part?.name === "string" && Number.isSafeInteger(part.part_id) && part.part_id > 0
+    && (part.aliases === undefined || (Array.isArray(part.aliases)
+      && part.aliases.every(alias => typeof alias === "string")))
+}
+
+function validBuild(build: Build) {
+  return validReport(build) && Number.isSafeInteger(build.combo_id)
+    && Array.isArray(build.components) && build.components.every(part => typeof part?.name === "string")
+}
+
+function checkedExplorer(path: ExplorerPath, data: ExplorerResults): ExplorerResults {
+  if (path === "blades" && Array.isArray(data?.blades) && data.blades.every(blade =>
+    validPart(blade) && validReport(blade) && Array.isArray(blade.top_combos)
+    && blade.top_combos.every(validBuild)
+  )) return { blades: data.blades }
+
+  if (path === "parts" && Array.isArray(data?.parts) && data.parts.every(part =>
+    validPart(part) && validReport(part) && roles.includes(part.role)
+  )) return { parts: data.parts }
+
+  if (path === "combos" && data?.part && validPart(data.part) && Array.isArray(data.combos)
+    && data.combos.every(combo => validReport(combo) && Number.isSafeInteger(combo.combo_id)
+      && typeof combo.label === "string")
+  ) return { part: data.part, combos: data.combos }
+
+  if (path.startsWith("blades/") && data?.blade && validPart(data.blade)
+    && data.window_stats && validReport(data.window_stats)
+  ) return { blade: data.blade, window_stats: data.window_stats }
+
+  throw new ApiError("BeyBuilder returned invalid Explorer data.", 200, null)
+}
+
 function checkedSession(data: Session) {
   if (typeof data?.username !== "string" || !data.username ||
     typeof data.csrf_token !== "string" || !data.csrf_token) {
@@ -120,8 +178,10 @@ export function createApi(config: Config) {
     },
     csv: (csv_text: string) => request<unknown>(config.hosted ? "/api/guest/csv-preview" : "/inventory/import", "POST", { csv_text }),
     build: (body: BuildRequest) => request<unknown>(prefix + "/recommendations", "POST", body),
-    explorer: <T>(path: string, params: URLSearchParams, signal?: AbortSignal) =>
-      request<T>(`/api/meta/${path}?${params}`, "GET", undefined, signal),
+    async explorer(path: ExplorerPath, params: URLSearchParams, signal?: AbortSignal) {
+      const data = await request<ExplorerResults>(`/api/meta/${path}?${params}`, "GET", undefined, signal)
+      return checkedExplorer(path, data)
+    },
   }
 }
 

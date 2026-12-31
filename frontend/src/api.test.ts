@@ -5,7 +5,7 @@ import type { Config } from "./config"
 afterEach(() => vi.unstubAllGlobals())
 
 test.each([true, false])("routes the catalog and explicit actions in hosted=%s", async hosted => {
-  const fetch = vi.fn(async () => Response.json({ parts: [] }))
+  const fetch = vi.fn(async () => Response.json({ parts: [], blades: [] }))
   vi.stubGlobal("fetch", fetch)
   const api = createApi({ hosted } as Config)
   const prefix = hosted ? "/api/guest" : ""
@@ -22,4 +22,16 @@ test.each([true, false])("routes the catalog and explicit actions in hosted=%s",
   expect(fetch).toHaveBeenNthCalledWith(3, prefix + "/recommendations",
     expect.objectContaining({method: "POST", body: JSON.stringify(body)}))
   expect(fetch).toHaveBeenNthCalledWith(4, "/api/meta/blades?dataset=eligible", expect.anything())
+})
+
+test.each([
+  ["blades", { blades: [null] }],
+  ["blades", {}],
+  ["parts", { parts: [{}] }],
+  ["combos", { part: { name: "Blade", part_id: 1 }, combos: {} }],
+  ["blades/1", { blade: { name: "Blade", part_id: 1 }, window_stats: null }],
+] as const)("rejects invalid %s responses before rendering", async (path, data) => {
+  vi.stubGlobal("fetch", async () => Response.json(data))
+  const api = createApi({ hosted: true } as Config)
+  await expect(api.explorer(path, new URLSearchParams())).rejects.toThrow("invalid Explorer data")
 })
