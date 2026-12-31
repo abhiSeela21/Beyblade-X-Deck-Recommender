@@ -80,6 +80,27 @@ def test_preview_invalid_explorer_response_recovers(page, browser_app):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_picker_ignores_blade_expansion_fields(page, browser_app):
+    part = {
+        "part_id": 1,
+        "name": "Fixture",
+        "role": "blade",
+        "observation_count": 1,
+        "distinct_events": 1,
+        "top_combos": None,
+    }
+    page.route(
+        "**/api/meta/parts?*",
+        lambda route: route.fulfill(json={"role": "blade", "parts": [part]}),
+    )
+    page.goto(browser_app + "/preview#combos?blade_id=1")
+    link = page.get_by_role("link", name="Fixture")
+    expect(link).to_have_attribute("href", "#combos?part_id=1")
+    expect(page.get_by_text("Top complete reported builds")).to_have_count(0)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_navigation(page, browser_app):
     page.goto(browser_app + "/preview#meta?window=all")
     expect(page.get_by_role("link", name="Blade Meta")).to_have_attribute("aria-current", "page")

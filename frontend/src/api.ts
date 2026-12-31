@@ -29,12 +29,13 @@ export type Session = { username: string; csrf_token: string }
 export type ExplorerPath = "blades" | `blades/${string}` | "parts" | "combos"
 export type Report = { observation_count: number; distinct_events: number }
 type NamedPart = { name: string; part_id: number; aliases?: string[] }
-type Build = Report & { combo_id: number; components: { name: string }[] }
+type Build = Report & { combo_id: number; components: { name: string; role: Role }[] }
 type Blade = Report & NamedPart & { top_combos: Build[] }
 type PickerPart = Report & NamedPart & { role: Role }
 type Combo = Report & { combo_id: number; label: string }
 
-type ExplorerResults = {
+type ExplorerPayload = {
+  role?: Role
   blades?: Blade[]
   parts?: PickerPart[]
   combos?: Combo[]
@@ -42,6 +43,12 @@ type ExplorerResults = {
   window_stats?: Report
   part?: NamedPart
 }
+
+type ExplorerResults =
+  | { kind: "blades"; blades: Blade[] }
+  | { kind: "parts"; parts: PickerPart[] }
+  | { kind: "combos"; part: NamedPart; combos: Combo[] }
+  | { kind: "details"; blade: NamedPart; window_stats: Report }
 
 function validCount(value: number) {
   return Number.isSafeInteger(value) && value >= 0
@@ -51,35 +58,44 @@ function validReport(row: Report) {
   return validCount(row?.observation_count) && validCount(row?.distinct_events)
 }
 
+function validAliases(aliases: string[] | undefined) {
+  return aliases === undefined || (Array.isArray(aliases) && aliases.every(alias => typeof alias === "string"))
+}
+
 function validPart(part: NamedPart) {
   return typeof part?.name === "string" && Number.isSafeInteger(part.part_id) && part.part_id > 0
-    && (part.aliases === undefined || (Array.isArray(part.aliases)
-      && part.aliases.every(alias => typeof alias === "string")))
+    && validAliases(part.aliases)
 }
 
 function validBuild(build: Build) {
   return validReport(build) && Number.isSafeInteger(build.combo_id)
-    && Array.isArray(build.components) && build.components.every(part => typeof part?.name === "string")
+    && Array.isArray(build.components)
+    && build.components.every(part => typeof part?.name === "string" && part.name.trim() && roles.includes(part.role))
+    && build.components.some(part => part.role === "blade")
+    && build.components.some(part => part.role === "bit")
 }
 
-function checkedExplorer(path: ExplorerPath, data: ExplorerResults): ExplorerResults {
+function checkedExplorer(path: ExplorerPath, params: URLSearchParams, data: ExplorerPayload): ExplorerResults {
   if (path === "blades" && Array.isArray(data?.blades) && data.blades.every(blade =>
     validPart(blade) && validReport(blade) && Array.isArray(blade.top_combos)
     && blade.top_combos.every(validBuild)
-  )) return { blades: data.blades }
+  )) return { kind: "blades", blades: data.blades }
 
-  if (path === "parts" && Array.isArray(data?.parts) && data.parts.every(part =>
-    validPart(part) && validReport(part) && roles.includes(part.role)
-  )) return { parts: data.parts }
+  const role = params.get("role") ?? "blade"
+  if (path === "parts" && data?.role === role && roles.includes(data.role)
+    && Array.isArray(data.parts) && data.parts.every(part =>
+      validPart(part) && validReport(part) && part.role === role
+    )
+  ) return { kind: "parts", parts: data.parts }
 
   if (path === "combos" && data?.part && validPart(data.part) && Array.isArray(data.combos)
     && data.combos.every(combo => validReport(combo) && Number.isSafeInteger(combo.combo_id)
       && typeof combo.label === "string")
-  ) return { part: data.part, combos: data.combos }
+  ) return { kind: "combos", part: data.part, combos: data.combos }
 
   if (path.startsWith("blades/") && data?.blade && validPart(data.blade)
     && data.window_stats && validReport(data.window_stats)
-  ) return { blade: data.blade, window_stats: data.window_stats }
+  ) return { kind: "details", blade: data.blade, window_stats: data.window_stats }
 
   throw new ApiError("BeyBuilder returned invalid Explorer data.", 200, null)
 }
@@ -158,8 +174,7 @@ export function createApi(config: Config) {
       if (!Array.isArray(data?.parts) || !data.parts.every(part =>
         Number.isSafeInteger(part?.id) && part.id > 0 && roles.includes(part.kind) &&
         typeof part.name === "string" && (part.catalog_name == null || typeof part.catalog_name === "string") &&
-        (part.aliases === undefined ||
-          (Array.isArray(part.aliases) && part.aliases.every(alias => typeof alias === "string")))
+        validAliases(part.aliases)
       )) {
         throw new ApiError("BeyBuilder returned an invalid part catalog.", 200, null)
       }
@@ -179,8 +194,9 @@ export function createApi(config: Config) {
     csv: (csv_text: string) => request<unknown>(config.hosted ? "/api/guest/csv-preview" : "/inventory/import", "POST", { csv_text }),
     build: (body: BuildRequest) => request<unknown>(prefix + "/recommendations", "POST", body),
     async explorer(path: ExplorerPath, params: URLSearchParams, signal?: AbortSignal) {
-      const data = await request<ExplorerResults>(`/api/meta/${path}?${params}`, "GET", undefined, signal)
-      return checkedExplorer(path, data)
+      const filters = new URLSearchParams(params)
+      const data = await request<ExplorerPayload>(`/api/meta/${path}?${filters}`, "GET", undefined, signal)
+      return checkedExplorer(path, filters, data)
     },
   }
 }

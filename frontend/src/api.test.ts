@@ -24,14 +24,25 @@ test.each([true, false])("routes the catalog and explicit actions in hosted=%s",
   expect(fetch).toHaveBeenNthCalledWith(4, "/api/meta/blades?dataset=eligible", expect.anything())
 })
 
+const blade = { name: "Blade", part_id: 1, observation_count: 1, distinct_events: 1 }
+
 test.each([
   ["blades", { blades: [null] }],
   ["blades", {}],
-  ["parts", { parts: [{}] }],
+  ["blades", { blades: [{ ...blade, top_combos: [{ ...blade, combo_id: 1, components: [] }] }] }],
+  ["parts", { role: "blade", parts: [{}] }],
+  ["parts", { role: "blade", parts: [{ ...blade, role: "lockChip" }] }],
   ["combos", { part: { name: "Blade", part_id: 1 }, combos: {} }],
   ["blades/1", { blade: { name: "Blade", part_id: 1 }, window_stats: null }],
 ] as const)("rejects invalid %s responses before rendering", async (path, data) => {
   vi.stubGlobal("fetch", async () => Response.json(data))
   const api = createApi({ hosted: true } as Config)
   await expect(api.explorer(path, new URLSearchParams())).rejects.toThrow("invalid Explorer data")
+})
+
+test("rejects a picker response for a different role even when empty", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ role: "blade", parts: [] }))
+  const api = createApi({ hosted: true } as Config)
+  await expect(api.explorer("parts", new URLSearchParams({ role: "lockChip" })))
+    .rejects.toThrow("invalid Explorer data")
 })
