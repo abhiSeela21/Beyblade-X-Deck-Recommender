@@ -29,11 +29,11 @@ export function App({ config }: { config: Config }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
-      <header className="flex items-center justify-between gap-4 border-b border-border pb-4">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border pb-3 lg:flex lg:justify-between">
         <Brand />
-        <nav aria-label="Primary sections" className="flex gap-1">
+        <nav aria-label="Primary sections" className="col-span-2 row-start-2 flex justify-between gap-1 lg:justify-center">
           {tabs.map(([id, label]) => (
-            <Button key={id} asChild variant={id === "builder" ? "secondary" : "ghost"}>
+            <Button key={id} asChild className="px-2 sm:px-4" variant={id === "builder" ? "secondary" : "ghost"}>
               <a href={id === "builder" ? "#builder" : `/#${id}`}
                 aria-current={id === "builder" ? "page" : undefined}>{label}</a>
             </Button>

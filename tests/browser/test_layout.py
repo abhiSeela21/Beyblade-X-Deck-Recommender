@@ -42,14 +42,21 @@ def unsupported_colors(route):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
-def test_preview_header(page, browser_app):
-    page.set_viewport_size({"width": 1440, "height": 900})
+@pytest.mark.parametrize("width", [320, 375, 640, 768, 1024, 1440])
+def test_preview_header(page, browser_app, width):
+    page.set_viewport_size({"width": width, "height": 900})
     page.goto(browser_app + "/preview")
     header = page.get_by_role("banner")
     tabs = header.get_by_role("navigation", name="Primary sections")
     expect(tabs.get_by_role("link")).to_have_text(["Builder", "Blade Meta", "Combo Finder"])
-    expect(header.get_by_role("combobox", name="Theme")).to_be_visible()
-    expect(header.get_by_role("link", name="Account")).to_be_visible()
+    theme = header.get_by_role("combobox", name="Theme")
+    account = header.get_by_role("link", name="Account")
+    expect(theme).to_be_in_viewport(ratio=1)
+    expect(account).to_be_in_viewport(ratio=1)
+    theme.select_option("dark")
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    account.click(trial=True)
+    assert (tabs.bounding_box()["y"] > account.bounding_box()["y"]) == (width < 1024)
     assert_no_overflow(page)
 
 
