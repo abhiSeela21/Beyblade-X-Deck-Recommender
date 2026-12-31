@@ -70,11 +70,19 @@ test("reads local LAN mode and both rule profiles", () => {
   delete document.body.dataset.lanSync
 })
 
+test("shows only the three primary destinations in the header", () => {
+  const view = workspace()
+  const links = view.getByRole("navigation", { name: "Primary sections" }).querySelectorAll("a")
+  expect(Array.from(links, link => link.textContent)).toEqual(["Builder", "Blade Meta", "Combo Finder"])
+  expect(links[0].getAttribute("aria-current")).toBe("page")
+  expect(view.getByRole("link", { name: "Account" })).toBeTruthy()
+})
+
 test("opens part search by keyboard", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ parts: [] }))
   const user = userEvent.setup()
   const view = workspace()
-  await user.tab()
+  for (let i = 0; i < 4; i++) await user.tab()
   expect(document.activeElement).toBe(view.getByRole("button", { name: "Search parts" }))
   await user.keyboard("{Enter}")
   expect(await view.findByRole("searchbox", { name: "Search parts" })).toBeTruthy()

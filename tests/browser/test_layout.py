@@ -42,6 +42,19 @@ def unsupported_colors(route):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_header(page, browser_app):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto(browser_app + "/preview")
+    header = page.get_by_role("banner")
+    tabs = header.get_by_role("navigation", name="Primary sections")
+    expect(tabs.get_by_role("link")).to_have_text(["Builder", "Blade Meta", "Combo Finder"])
+    expect(header.get_by_role("combobox", name="Theme")).to_be_visible()
+    expect(header.get_by_role("link", name="Account")).to_be_visible()
+    assert_no_overflow(page)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_without_light_dark_support(page, browser_app):
     page.route("**/preview/assets/*.css", unsupported_colors)
     page.emulate_media(color_scheme="light", reduced_motion="reduce")
