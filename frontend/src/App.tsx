@@ -52,10 +52,6 @@ export function App({ config }: { config: Config }) {
           ))}
         </nav>
         <div className="flex gap-2">
-          {active === "builder" && <Button size="icon" aria-label="Search parts" aria-expanded={searching}
-            onClick={() => { location.hash = searching ? "builder" : "catalog" }}>
-            <Search />
-          </Button>}
           <ThemeControl />
           <Button asChild variant="outline" size="icon">
             <a href="/#local-account" aria-label="Account"><UserRound /></a>
@@ -64,8 +60,14 @@ export function App({ config }: { config: Config }) {
       </header>
       <main id="workspace" tabIndex={-1} className="space-y-5 focus-visible:outline-2 focus-visible:outline-ring">
         {active === "builder" ? (
-          <>
-            <p className="text-sm text-muted-foreground">{config.rules.name}</p>
+          <section aria-labelledby="inventory-title" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 id="inventory-title" className="text-2xl font-bold">Inventory</h2>
+              <Button size="icon" aria-label="Search parts" aria-expanded={searching}
+                onClick={() => { location.hash = searching ? "builder" : "catalog" }}>
+                <Search />
+              </Button>
+            </div>
             {searching && catalog.isPending && <p role="status">Loading parts…</p>}
             {searching && catalog.isError && (
               <div className="mt-4 space-y-3">
@@ -74,7 +76,7 @@ export function App({ config }: { config: Config }) {
               </div>
             )}
             {searching && catalog.isSuccess && <Catalog parts={catalog.data.parts} />}
-          </>
+          </section>
         ) : (
           <Explorer config={config} tab={active} bladeId={bladeId} query={query} />
         )}

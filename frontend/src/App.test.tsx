@@ -82,7 +82,9 @@ test("opens part search by keyboard", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ parts: [] }))
   const user = userEvent.setup()
   const view = workspace()
-  for (let i = 0; i < 5; i++) await user.tab()
+  await user.tab()
+  await user.keyboard("{Enter}")
+  await user.tab()
   expect(document.activeElement).toBe(view.getByRole("button", { name: "Search parts" }))
   await user.keyboard("{Enter}")
   expect(await view.findByRole("searchbox", { name: "Search parts" })).toBeTruthy()
@@ -152,5 +154,5 @@ test.each([
 test("identifies the workspace with the approved brand name", () => {
   const view = workspace()
   expect(view.getByRole("heading", { name: "BeyBuilder" })).toBeTruthy()
-  expect(view.getByRole("heading").querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+  expect(view.getByRole("heading", { name: "BeyBuilder" }).querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
 })

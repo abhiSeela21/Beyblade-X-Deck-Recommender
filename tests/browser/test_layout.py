@@ -93,6 +93,12 @@ def test_preview_skip_link(page, browser_app, route):
     page.keyboard.press("Enter")
     expect(page.get_by_role("main")).to_be_focused()
     assert page.url.endswith(route)
+    if route == "#builder":
+        expect(page.get_by_role("main").get_by_role("heading").first).to_have_text("Inventory")
+        page.keyboard.press("Tab")
+        expect(page.get_by_role("button", name="Search parts")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("searchbox")).to_be_visible()
 
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
