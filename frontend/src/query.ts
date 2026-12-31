@@ -34,6 +34,7 @@ export function workspaceQueries(config: Config, accountId: string | null) {
       return queryOptions({
         queryKey: [scope, "explorer", path, params.toString()],
         queryFn: ({ signal }) => api.explorer<T>(path, params, signal),
+        networkMode: "always",
       })
     },
   }

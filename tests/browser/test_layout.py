@@ -62,6 +62,27 @@ def test_preview_header(page, browser_app, width):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_navigation(page, browser_app):
+    page.goto(browser_app + "/preview#meta?window=all")
+    expect(page.get_by_role("link", name="Blade Meta")).to_have_attribute("aria-current", "page")
+    page.get_by_role("link", name="Test blade 1").click()
+    expect(page.get_by_role("heading", name="Blade Details")).to_be_visible()
+    expect(page.get_by_role("link", name="Blade Meta")).to_have_attribute("aria-current", "page")
+    page.get_by_role("link", name="Combo Finder").click()
+    page.get_by_role("link", name="Test blade 1").click()
+    expect(page.get_by_role("heading", name="Test blade 1")).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("heading", name="Test blade 1")).to_be_visible()
+    page.get_by_role("link", name="Builder").click()
+    expect(page.get_by_role("button", name="Search parts")).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("heading", name="Test blade 1")).to_be_visible()
+    page.go_forward()
+    expect(page.get_by_role("link", name="Builder")).to_have_attribute("aria-current", "page")
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_without_light_dark_support(page, browser_app):
     page.route("**/preview/assets/*.css", unsupported_colors)
     page.emulate_media(color_scheme="light", reduced_motion="reduce")
