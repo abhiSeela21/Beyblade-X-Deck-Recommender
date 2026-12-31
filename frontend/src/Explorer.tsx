@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { roles } from "./api"
-import type { Config } from "./config"
-import { workspaceQueries } from "./query"
+import type { workspaceQueries } from "./query"
 
 type Report = { observation_count: number; distinct_events: number }
 type Part = Report & { part_id: number; name: string; role: string }
@@ -54,14 +53,14 @@ function support(row: Report) {
   return `${row.observation_count} reports · ${row.distinct_events} events`
 }
 
-export function Explorer({ config, tab, bladeId, query = "" }: {
-  config: Config
+export function Explorer({ queries, tab, bladeId, query = "" }: {
+  queries: ReturnType<typeof workspaceQueries>
   tab: "meta" | "combos"
   bladeId?: string
   query?: string
 }) {
   const { path, filters } = explorerRequest(tab, bladeId, query)
-  const result = useQuery(workspaceQueries(config, null).explorer<Results>(path, filters))
+  const result = useQuery(queries.explorer<Results>(path, filters))
   const data = result.data
   const input = new URLSearchParams(query)
   const search = input.get("q")?.toLowerCase() ?? ""

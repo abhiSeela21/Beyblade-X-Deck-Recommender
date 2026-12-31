@@ -4,12 +4,13 @@ import { Button } from "@/components/ui/button"
 import "./styles.css"
 import type { Config } from "./config"
 import { useQuery } from "@tanstack/react-query"
-import { workspaceQueries } from "./query"
+import { hostedSession, workspaceQueries } from "./query"
 import { Catalog } from "./Catalog"
 import { Brand } from "./Brand"
 import { ThemeControl } from "./ThemeControl"
 import { Explorer } from "./Explorer"
 import { DeckBuilder } from "./DeckBuilder"
+import { AccountControl } from "./AccountControl"
 
 const tabs = [
   ["builder", "Builder"],
@@ -34,8 +35,10 @@ export function App({ config }: { config: Config }) {
     method.current.open = true
     method.current.querySelector("summary")?.focus()
   }, [hash])
+  const session = useQuery(hostedSession(config))
+  const queries = workspaceQueries(config, session.data?.username ?? null)
   const catalog = useQuery({
-    ...workspaceQueries(config, null).catalog,
+    ...queries.catalog,
     enabled: searching,
   })
 
@@ -49,46 +52,48 @@ export function App({ config }: { config: Config }) {
         }}>
         Skip to workspace
       </a>
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border pb-3 lg:flex lg:justify-between">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border pb-3 lg:grid-cols-[1fr_auto_1fr]">
         <Brand />
-        <nav aria-label="Primary sections" className="col-span-2 row-start-2 flex justify-between gap-1 lg:justify-center">
+        <nav aria-label="Primary sections" className="col-span-2 row-start-2 flex justify-between gap-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:justify-center">
           {tabs.map(([id, label]) => (
             <Button key={id} asChild className="px-2 sm:px-4" variant={id === active ? "secondary" : "ghost"}>
               <a href={`#${id}`} aria-current={id === active ? "page" : undefined}>{label}</a>
             </Button>
           ))}
         </nav>
-        <div className="flex gap-2">
-          <ThemeControl />
-          <Button asChild variant="outline" size="icon">
-            <a href="/#local-account" aria-label="Account"><UserRound /></a>
-          </Button>
-        </div>
+        {config.hosted ? <AccountControl config={config} session={session} /> : (
+          <div className="flex justify-end gap-2">
+            <ThemeControl />
+            <Button asChild variant="outline" size="icon">
+              <a href="/#local-account" aria-label="Account"><UserRound /></a>
+            </Button>
+          </div>
+        )}
       </header>
       <main id="workspace" tabIndex={-1} className="space-y-5 focus-visible:outline-2 focus-visible:outline-ring">
         {active === "builder" ? (
           <>
-          <section aria-labelledby="inventory-title" className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 id="inventory-title" className="text-2xl font-bold">Inventory</h2>
-              <Button size="icon" aria-label="Search parts" aria-expanded={searching}
-                onClick={() => { location.hash = searching ? "builder" : "catalog" }}>
-                <Search />
-              </Button>
-            </div>
-            {searching && catalog.isPending && <p role="status">Loading parts…</p>}
-            {searching && catalog.isError && (
-              <div className="mt-4 space-y-3">
-                <p role="alert">{catalog.error.message}</p>
-                <Button onClick={() => void catalog.refetch()}>Retry</Button>
+            <section aria-labelledby="inventory-title" className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 id="inventory-title" className="text-2xl font-bold">Inventory</h2>
+                <Button size="icon" aria-label="Search parts" aria-expanded={searching}
+                  onClick={() => { location.hash = searching ? "builder" : "catalog" }}>
+                  <Search />
+                </Button>
               </div>
-            )}
-            {searching && catalog.isSuccess && <Catalog parts={catalog.data.parts} />}
-          </section>
-          <DeckBuilder config={config} />
+              {searching && catalog.isPending && <p role="status">Loading parts…</p>}
+              {searching && catalog.isError && (
+                <div className="mt-4 space-y-3">
+                  <p role="alert">{catalog.error.message}</p>
+                  <Button onClick={() => void catalog.refetch()}>Retry</Button>
+                </div>
+              )}
+              {searching && catalog.isSuccess && <Catalog parts={catalog.data.parts} />}
+            </section>
+            <DeckBuilder queries={queries} />
           </>
         ) : (
-          <Explorer config={config} tab={active} bladeId={bladeId} query={query} />
+          <Explorer queries={queries} tab={active} bladeId={bladeId} query={query} />
         )}
       </main>
       <footer className="space-y-4 border-t border-border py-5 text-sm">

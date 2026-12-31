@@ -57,6 +57,11 @@ def test_preview_header(page, browser_app, width):
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     account.click(trial=True)
     assert (tabs.bounding_box()["y"] > account.bounding_box()["y"]) == (width < 1024)
+    if width >= 1024:
+        assert header.get_by_role("heading").bounding_box()["x"] < tabs.bounding_box()["x"]
+    for link in tabs.get_by_role("link").all():
+        background = link if link.get_attribute("aria-current") else page.locator("body")
+        assert_readable(link, background)
     assert_no_overflow(page)
 
 

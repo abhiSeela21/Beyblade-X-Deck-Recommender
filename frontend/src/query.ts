@@ -16,6 +16,15 @@ export function createQueryClient() {
   })
 }
 
+export function hostedSession(config: Config) {
+  return queryOptions({
+    queryKey: ["hosted", "session"],
+    queryFn: ({ signal }) => createApi(config).session(signal),
+    enabled: config.hosted,
+    networkMode: "always",
+  })
+}
+
 export function workspaceQueries(config: Config, accountId: string | null) {
   const api = createApi(config)
   const scope = { hosted: config.hosted, lanSync: config.lanSync, accountId }

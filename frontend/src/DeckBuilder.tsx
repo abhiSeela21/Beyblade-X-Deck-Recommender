@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
-import type { Config } from "./config"
-import { workspaceQueries } from "./query"
+import type { workspaceQueries } from "./query"
 
-export function DeckBuilder({ config }: { config: Config }) {
-  const evidence = useQuery(workspaceQueries(config, null).evidence)
+export function DeckBuilder({ queries }: { queries: ReturnType<typeof workspaceQueries> }) {
+  const evidence = useQuery(queries.evidence)
   const data = evidence.data
   const partial = data?.last_attempt_status === "partial" || data?.last_attempt_status === "failed"
     || !!data?.coverage?.pending || !!data?.coverage?.upstream_failure

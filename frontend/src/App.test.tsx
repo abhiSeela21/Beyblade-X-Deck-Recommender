@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "./App"
 import { readConfig } from "./config"
-import { createQueryClient, workspaceQueries } from "./query"
+import { createQueryClient, hostedSession, workspaceQueries } from "./query"
 
 function workspace(hosted = false) {
   document.body.toggleAttribute("data-hosted", hosted)
@@ -18,6 +18,11 @@ function workspace(hosted = false) {
   const evidence = workspaceQueries(config, null).evidence
   client.setQueryDefaults(evidence.queryKey, { staleTime: Infinity })
   client.setQueryData(evidence.queryKey, { eligible_events: 1 })
+  if (hosted) {
+    const session = hostedSession(config)
+    client.setQueryDefaults(session.queryKey, { staleTime: Infinity })
+    client.setQueryData(session.queryKey, null)
+  }
   return render(
     <QueryClientProvider client={client}>
       <App config={config} />

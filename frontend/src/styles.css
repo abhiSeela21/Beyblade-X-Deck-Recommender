@@ -65,6 +65,9 @@
   border-radius: 0.625rem;
 }
 
+/* Keep header text legible while the page switches color schemes. */
+header [data-slot="button"] { transition: none; }
+
 [data-slot="button"]:focus-visible, [data-slot="input"]:focus-visible,
 [data-slot="dialog-close"]:focus-visible {
   outline: 2px solid var(--focus);

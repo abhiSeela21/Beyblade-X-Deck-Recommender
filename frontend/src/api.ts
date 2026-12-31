@@ -24,16 +24,33 @@ export class ApiError extends Error {
   }
 }
 
+export type Session = { username: string; csrf_token: string }
+
+function checkedSession(data: Session) {
+  if (typeof data?.username !== "string" || !data.username ||
+    typeof data.csrf_token !== "string" || !data.csrf_token) {
+    throw new ApiError("BeyBuilder returned an invalid session.", 200, null)
+  }
+  return data
+}
+
 export function createApi(config: Config) {
   const prefix = config.hosted ? "/api/guest" : ""
 
-  async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  async function request<T>(
+    path: string, method = "GET", body?: unknown, signal?: AbortSignal, csrf?: string,
+  ): Promise<T> {
+    const account = path.startsWith("/api/account/")
+    const headers: Record<string, string> = {}
+    if (body !== undefined) headers["Content-Type"] = "application/json"
+    if (account) headers["X-Deck-Scout"] = "account"
+    if (csrf) headers["X-CSRF-Token"] = csrf
     let response: Response
     try {
       response = await fetch(path, {
         method, signal,
-        credentials: config.hosted ? "omit" : "same-origin",
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        credentials: config.hosted && !account ? "omit" : "same-origin",
+        headers,
         body: body === undefined ? undefined : JSON.stringify(body),
       })
     } catch (error) {
@@ -48,6 +65,12 @@ export function createApi(config: Config) {
       throw new ApiError("BeyBuilder returned an unreadable response.", response.status, null)
     }
     if (!response.ok) {
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get("Retry-After"))
+        const delay = Number.isSafeInteger(seconds) && seconds > 0
+          ? `in ${seconds} ${seconds === 1 ? "second" : "seconds"}` : "shortly"
+        throw new ApiError(`Too many requests. Try again ${delay}.`, 429, data)
+      }
       const message = typeof data?.detail === "string" && data.detail
       throw new ApiError(message || "BeyBuilder could not complete the request.", response.status, data)
     }
@@ -55,6 +78,23 @@ export function createApi(config: Config) {
   }
 
   return {
+    async session(signal?: AbortSignal) {
+      try {
+        return checkedSession(await request<Session>("/api/account/session", "GET", undefined, signal))
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return null
+        throw error
+      }
+    },
+    async exchangeGoogleToken(id_token: string) {
+      const challenge = await request<{ csrf_token: string }>("/api/account/csrf", "POST")
+      if (typeof challenge?.csrf_token !== "string" || !challenge.csrf_token) {
+        throw new ApiError("Could not confirm sign-in.", 200, null)
+      }
+      return checkedSession(await request<Session>(
+        "/api/account/session", "POST", { id_token }, undefined, challenge.csrf_token,
+      ))
+    },
     async parts(signal?: AbortSignal) {
       const data = await request<{parts: Part[]}>(prefix + "/parts", "GET", undefined, signal)
       if (!Array.isArray(data?.parts) || !data.parts.every(part =>
