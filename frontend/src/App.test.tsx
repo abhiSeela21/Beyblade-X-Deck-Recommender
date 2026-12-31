@@ -6,9 +6,11 @@ import { App } from "./App"
 import { readConfig } from "./config"
 import { createQueryClient, workspaceQueries } from "./query"
 
-function workspace() {
+function workspace(hosted = false) {
+  document.body.toggleAttribute("data-hosted", hosted)
   document.body.innerHTML = `
-    <script id="rules-config" type="application/json">{"id":"default","name":"WBO"}</script>
+    <script id="firebase-config" type="application/json">null</script>
+    <script id="rules-config" type="application/json">{"id":"default","name":"WBO","source_url":"https://example.test/rules"}</script>
     <script id="draft-rules-config" type="application/json">{"id":"draft"}</script>
   `
   const config = readConfig()
@@ -73,6 +75,16 @@ test("reads local LAN mode and both rule profiles", () => {
     draftRules: { id: "draft" },
   })
   delete document.body.dataset.lanSync
+})
+
+test.each([true, false])("links to the correct evidence and rules in hosted=%s", hosted => {
+  const view = workspace(hosted)
+  const evidence = view.getByRole("link", { name: "Browse imported evidence" })
+  expect(evidence.getAttribute("href")).toBe(hosted ? "#meta" : "/events")
+  const rulebook = view.getByRole("link", { name: "WBO rulebook" })
+  expect(rulebook.getAttribute("href")).toBe("https://example.test/rules")
+  expect(rulebook.getAttribute("target")).toBe("_blank")
+  expect(rulebook.getAttribute("rel")).toBe("noopener noreferrer")
 })
 
 test("shows only the three primary destinations in the header", () => {

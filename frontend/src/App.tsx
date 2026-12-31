@@ -101,6 +101,15 @@ export function App({ config }: { config: Config }) {
             Reports show what finishers used and cannot predict wins.
           </p>
         </details>
+        <nav aria-label="Evidence and rules" className="flex flex-wrap gap-x-6">
+          <a className="py-3 underline underline-offset-4" href={config.hosted ? "#meta" : "/events"}>
+            Browse imported evidence
+          </a>
+          <a className="py-3 underline underline-offset-4" href={config.rules.source_url}
+            target="_blank" rel="noopener noreferrer">
+            WBO rulebook
+          </a>
+        </nav>
       </footer>
     </div>
   )

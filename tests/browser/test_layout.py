@@ -114,6 +114,13 @@ def test_preview_ranking_help(page, browser_app):
     expect(explanation).to_be_hidden()
     page.keyboard.press("Enter")
     expect(explanation).to_be_visible()
+    rulebook = page.get_by_role("link", name="WBO rulebook")
+    assert rulebook.get_attribute("href") == page.evaluate(
+        'JSON.parse(document.getElementById("rules-config").textContent).source_url'
+    )
+    page.get_by_role("link", name="Browse imported evidence").click()
+    expect(page.get_by_role("heading", name="Synthetic event — not real evidence")).to_be_visible()
+    assert page.url == browser_app + "/events"
 
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
