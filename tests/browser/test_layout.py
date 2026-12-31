@@ -121,6 +121,10 @@ def test_preview_ranking_help(page, browser_app):
     page.get_by_role("link", name="Browse imported evidence").click()
     expect(page.get_by_role("heading", name="Synthetic event — not real evidence")).to_be_visible()
     assert page.url == browser_app + "/events"
+    expect(page).to_have_title("Imported evidence · BeyBuilder")
+    expect(page.get_by_role("link", name="Back to your collection")).to_have_attribute(
+        "href", "/preview"
+    )
 
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")

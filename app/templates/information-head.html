@@ -1,0 +1,5 @@
+{% if preview %}
+  {% for css in preview %}<link rel="stylesheet" href="/preview/{{ css }}">{% endfor %}
+{% else %}
+  <link rel="stylesheet" href="/static/style.css">
+{% endif %}

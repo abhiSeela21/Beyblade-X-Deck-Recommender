@@ -45,6 +45,7 @@ def load_bundle():
 
 def register_preview(app, templates, context):
     entry, assets = load_bundle()
+    app.state.preview_styles = entry["css"]
 
     @app.get("/preview", include_in_schema=False)
     def preview(request: Request):

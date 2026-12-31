@@ -110,6 +110,16 @@ export function App({ config }: { config: Config }) {
             WBO rulebook
           </a>
         </nav>
+        {config.hosted && (
+          <nav aria-label="Project information" className="flex gap-5">
+            <a className="underline" href="/privacy">Privacy</a>
+            <a className="underline" href="/support">Support</a>
+            <a className="underline" href="/sources">Sources</a>
+          </nav>
+        )}
+        <p className="text-muted-foreground">
+          BeyBuilder is an independent Beyblade X project with no affiliation with WBO, Takara Tomy, or Hasbro.
+        </p>
       </footer>
     </div>
   )
