@@ -47,7 +47,55 @@ test("requires explicit session termination and the correct owner on hosted writ
   vi.stubGlobal("fetch", async () => Response.json({
     format: "deck-scout-account-inventory", version: 1, rows: [null],
   }))
-  await expect(api.exportAccount(session, true, new AbortController().signal)).rejects.toThrow("verify")
+  await expect(api.exportInventory(session, new AbortController().signal)).rejects.toThrow("verify")
+})
+
+test("preserves row versions in snapshots and omits them from replacement writes", async () => {
+  const api = createApi({ hosted: true } as Config)
+  const session = { username: "fixture", csrf_token: "fixture-token" }
+  const row = { part_id: 1, kind: "blade", name: "Test blade", quantity: 0 }
+  const snapshot = { username: session.username, version: 3, rows: [{ ...row, version: 2 }] }
+  const fetch = vi.fn(async () => Response.json(snapshot))
+  vi.stubGlobal("fetch", fetch)
+  const saved = await api.inventory(session)
+  expect(saved.rows[0].version).toBe(2)
+  const updated = await api.saveInventory(session, saved, new AbortController().signal)
+  expect(updated.rows[0].version).toBe(2)
+  expect(fetch).toHaveBeenLastCalledWith("/api/account/inventory", expect.objectContaining({
+    method: "PUT", body: JSON.stringify({ version: 3, rows: [row] }),
+  }))
+})
+
+test("rejects malformed or private fields in downloadable inventory backups", async () => {
+  const api = createApi({ hosted: true } as Config)
+  const session = { username: "fixture", csrf_token: "fixture-token" }
+  const row = { kind: "blade", name: "Test blade", quantity: 2 }
+  const backup = { format: "deck-scout-account-inventory", version: 1, rows: [row] }
+  for (const invalid of [
+    { ...backup, account_id: session.username },
+    ...[{ part_id: 1 }, { version: 2 }, { unresolved: "false" }, { quantity: 0 }].map(fields =>
+      ({ ...backup, rows: [{ ...row, ...fields }] })),
+  ]) {
+    vi.stubGlobal("fetch", async () => Response.json(invalid))
+    await expect(api.exportInventory(session, new AbortController().signal)).rejects.toThrow("verify")
+  }
+})
+
+test("requires complete account data including membership and device information", async () => {
+  const api = createApi({ hosted: true } as Config)
+  const session = { username: "fixture", csrf_token: "fixture-token" }
+  const data = {
+    format: "deck-scout-account-data", version: 1, account_id: session.username, firebase_project: "fixture",
+    firebase_uid: "fixture", accepted: true, suspended: false, inventory: { version: 0, rows: [] },
+    session_expirations: ["2027-01-02T00:00:00Z"],
+  }
+  for (const invalid of [
+    { accepted: undefined }, { suspended: undefined }, { firebase_project: undefined },
+    { session_expirations: [null] }, { csrf_token: "unexpected" },
+  ]) {
+    vi.stubGlobal("fetch", async () => Response.json({ ...data, ...invalid }))
+    await expect(api.exportAccount(session, new AbortController().signal)).rejects.toThrow("verify")
+  }
 })
 
 test.each([

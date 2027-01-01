@@ -141,11 +141,13 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
     })
   }
 
-  function download(inventoryOnly: boolean) {
+  function download(format: "inventory" | "account") {
     action.mutate(async signal => {
-      const data = await api.exportAccount(session, inventoryOnly, signal)
+      const data = format === "inventory"
+        ? await api.exportInventory(session, signal)
+        : await api.exportAccount(session, signal)
       if (!current()) return
-      const json = JSON.stringify(data, null, inventoryOnly ? 0 : 2)
+      const json = JSON.stringify(data, null, format === "inventory" ? 0 : 2)
       const url = URL.createObjectURL(new Blob([json], { type: "application/json" }))
       const link = document.createElement("a")
       link.href = url
@@ -249,7 +251,7 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
                     {!config.lanSync && <Button variant="outline" disabled={busy} onClick={reviewGuest}>Review guest copy</Button>}
                     {config.hosted && (
                       <>
-                        <Button variant="outline" disabled={busy} onClick={() => download(true)}>Export inventory</Button>
+                        <Button variant="outline" disabled={busy} onClick={() => download("inventory")}>Export inventory</Button>
                         <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>Import to account</Button>
                         <input type="file" ref={file} hidden accept=".json,application/json" onChange={event => {
                           const selected = event.target.files?.[0]
@@ -261,7 +263,7 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
                           <p className="text-sm text-muted-foreground">
                             This private JSON includes your identity, inventory and device expiry dates.
                           </p>
-                          <Button variant="outline" disabled={busy} onClick={() => download(false)}>Download account data</Button>
+                          <Button variant="outline" disabled={busy} onClick={() => download("account")}>Download account data</Button>
                           <Button variant="destructive" className="ml-2" disabled={busy} onClick={() => {
                             action.reset()
                             setDeleting(true)
