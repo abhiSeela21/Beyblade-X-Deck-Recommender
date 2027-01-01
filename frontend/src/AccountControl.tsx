@@ -9,6 +9,7 @@ import { accountSession } from "./query"
 import type { Config } from "./config"
 import { googleSignIn } from "./google"
 import { ThemeControl } from "./ThemeControl"
+import { Profile } from "./Profile"
 
 export function AccountControl({ config, session }: {
   config: Config
@@ -39,12 +40,7 @@ export function AccountControl({ config, session }: {
       <div className="flex justify-end gap-2">
         <ThemeControl />
         {session.data ? (
-          <Button asChild variant="outline" size="icon">
-            <a href="/#local-account" aria-label="Profile" title={config.hosted
-              ? `Google account · ${session.data.username.slice(0, 8)}` : session.data.username}>
-              <UserRound />
-            </a>
-          </Button>
+          <Profile config={config} session={session.data} key={session.data.username} />
         ) : config.hosted ? (
           <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"
             aria-label="Sign in with Google" disabled={session.isFetching || login.isPending}

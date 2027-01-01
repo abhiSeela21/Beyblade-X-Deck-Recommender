@@ -83,11 +83,26 @@ def test_preview_local_login(browser_app, page):
     page.get_by_label("Username").fill("browser-owner")
     page.get_by_label("Password").fill("fixture password")
     page.get_by_role("button", name="Sign in", exact=True).click()
-    profile = page.get_by_role("link", name="Profile")
+    profile = page.get_by_role("button", name="Profile")
     expect(profile).to_be_visible()
     page.reload()
     expect(profile).to_be_visible()
     assert not any("firebase" in url for url in requests)
+    page.evaluate("""localStorage.setItem('deck-scout-inventory-v1', JSON.stringify([
+        {kind: 'blade', name: 'Test blade 1', quantity: 3},
+        {kind: 'bit', name: 'Unknown', quantity: 2}
+    ]))""")
+    profile.click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("0 copies")
+    page.get_by_role("button", name="Review guest copy").click()
+    expect(dialog).to_contain_text("Unknown · bit × 2 (unresolved)")
+    assert_no_overflow(page)
+    page.get_by_role("button", name="Save inventory to account").click()
+    expect(dialog).to_contain_text("5 copies")
+    with page.expect_response("**/api/account/inventory"):
+        page.get_by_role("button", name="Reload saved inventory").click()
+    expect(dialog).to_contain_text("5 copies")
 
 
 @pytest.mark.parametrize("factory", ["postgres"], indirect=True)
@@ -126,7 +141,7 @@ def test_preview_google_login(hosted_preview, page, factory):
     page.set_viewport_size({"width": 1440, "height": 900})
     page.evaluate("window.syntheticUid = 'preview-owner'")
     login.click()
-    profile = page.get_by_role("link", name="Profile")
+    profile = page.get_by_role("button", name="Profile")
     expect(profile).to_be_visible()
     expect(page.get_by_role("alert")).to_have_count(0)
     assert page.evaluate("window.active === false && window.deleted")
@@ -135,4 +150,15 @@ def test_preview_google_login(hosted_preview, page, factory):
     page.reload()
     expect(profile).to_be_visible()
     profile.click()
-    expect(page.locator("#account-name")).to_be_visible()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("Google account")
+    expect(dialog).to_contain_text("0 copies")
+    page.evaluate("""localStorage.setItem('deck-scout-guest-inventory-v1', JSON.stringify([
+        {kind: 'blade', name: 'Test blade 1', quantity: 3}
+    ]))""")
+    page.get_by_role("button", name="Review guest copy").click()
+    choice = dialog.get_by_role("combobox")
+    expect(choice).to_have_value("account")
+    choice.select_option("guest")
+    page.get_by_role("button", name="Save choices").click()
+    expect(dialog).to_contain_text("3 copies")

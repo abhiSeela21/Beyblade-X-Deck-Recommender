@@ -1,0 +1,179 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { UserRound } from "lucide-react"
+import { useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { createApi, type Inventory, type InventoryRow, type Session } from "./api"
+import type { Config } from "./config"
+import { compareRows, guestRows } from "./guestInventory"
+import { workspaceQueries } from "./query"
+
+type Review = { source: "guest" | "import"; inventory: Inventory }
+
+function RowList({ rows }: { rows: InventoryRow[] }) {
+  return (
+    <ul className="space-y-1 break-words text-sm">
+      {rows.map((row, index) => (
+        <li key={index}>{row.name} · {row.kind} × {row.quantity}{row.part_id === null && " (unresolved)"}</li>
+      ))}
+    </ul>
+  )
+}
+
+function GuestComparison({ saved, guest, save }: {
+  saved: InventoryRow[]
+  guest: InventoryRow[]
+  save: (rows: InventoryRow[]) => void
+}) {
+  const entries = compareRows(saved, guest)
+  const [choices, setChoices] = useState<Record<number, boolean>>({})
+  const differences = entries.filter(entry => entry.account?.quantity !== entry.guest?.quantity)
+  if (!differences.length) return <p>Both copies match.</p>
+  return (
+    <>
+      <p>Only differences are shown. Your guest copy stays on this device.</p>
+      {entries.map(({ account, guest }, index) => {
+        if (account?.quantity === guest?.quantity) return null
+        const row = account ?? guest!
+        return (
+          <label key={index} className="grid gap-1 break-words">
+            {row.name} · {row.kind}{row.part_id === null && " (unresolved)"}
+            <select className="rounded-md border bg-background p-2" value={choices[index] ? "guest" : "account"}
+              onChange={event => setChoices({ ...choices, [index]: event.target.value === "guest" })}>
+              <option value="account">Account · {account?.quantity ?? "Remove"}</option>
+              <option value="guest">Guest · {guest?.quantity ?? "Remove"}</option>
+            </select>
+          </label>
+        )
+      })}
+      <Button variant="outline" onClick={() => setChoices(Object.fromEntries(entries.map((_, index) => [index, true])))}>
+        Use all guest quantities
+      </Button>
+      <Button disabled={!Object.values(choices).some(Boolean)}
+        onClick={() => save(entries.map((entry, index) => choices[index] ? entry.guest : entry.account)
+          .filter(row => row !== undefined))}>
+        Save choices
+      </Button>
+    </>
+  )
+}
+
+export function Profile({ config, session }: { config: Config; session: Session }) {
+  const client = useQueryClient()
+  const api = createApi(config)
+  const [open, setOpen] = useState(false)
+  const [review, setReview] = useState<Review | null>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const inventoryKey = ["inventory", config.hosted, session.username]
+  const inventory = useQuery({
+    queryKey: inventoryKey,
+    queryFn: ({ signal }) => api.inventory(session, signal),
+    enabled: open,
+    networkMode: "always",
+  })
+  const saved = inventory.data
+  const action = useMutation({
+    mutationFn: (run: () => Promise<void>) => run(),
+    gcTime: 0,
+    onError: () => setReview(null),
+  })
+  const busy = inventory.isFetching || action.isPending
+  const rows = saved?.rows.filter(row => row.quantity || row.part_id === null) ?? []
+
+  function reviewGuest() {
+    if (!saved) return
+    action.mutate(async () => {
+      const { parts } = await client.fetchQuery(workspaceQueries(config, session.username).catalog)
+      setReview({ source: "guest", inventory: { version: saved.version, rows: guestRows(config.hosted, parts) } })
+    })
+  }
+
+  function importBackup(backup: File) {
+    action.mutate(async () => {
+      if (backup.size > 4 * 1024 ** 2 + 192 * 1024) throw new Error("Choose a smaller inventory backup.")
+      const preview = await api.previewBackup(session, JSON.parse(await backup.text()))
+      if (preview.version !== saved?.version) {
+        await inventory.refetch()
+        throw new Error("Your account changed. Review the updated inventory and import again.")
+      }
+      setReview({ source: "import", inventory: preview })
+    })
+  }
+
+  function save(rows: InventoryRow[]) {
+    if (!review) return
+    action.mutate(async () => {
+      try {
+        const result = await api.saveInventory(session, { version: review.inventory.version, rows })
+        client.setQueryData(inventoryKey, result)
+        setReview(null)
+      } catch (error) {
+        await inventory.refetch()
+        throw error
+      }
+    })
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={next => {
+      if (action.isPending) return
+      setOpen(next)
+      setReview(null)
+      action.reset()
+    }}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="icon" aria-label="Profile"><UserRound /></Button>
+      </DialogTrigger>
+      <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)]">
+        <DialogTitle>Profile</DialogTitle>
+        <DialogDescription className="break-words">
+          {config.hosted ? `Google account · ${session.username.slice(0, 8)}` : `Signed in as ${session.username}`}
+        </DialogDescription>
+        {inventory.isFetching && <p role="status">Loading saved inventory…</p>}
+        {(action.error || inventory.error) && <p role="alert">{(action.error || inventory.error)?.message}</p>}
+        {review && saved ? (
+          <fieldset disabled={busy} className="grid min-w-0 gap-3">
+            <legend className="mb-3 font-semibold">{review.source === "guest" ? "Guest copy preview" : "Review account import"}</legend>
+            {config.hosted && review.source === "guest" ? (
+              <GuestComparison saved={rows} guest={review.inventory.rows} save={save} />
+            ) : (
+              <>
+                <p>Replace the saved inventory? Omitted parts will be removed.</p>
+                <RowList rows={review.inventory.rows} />
+                <Button onClick={() => save(review.inventory.rows)}>
+                  {review.source === "guest" ? "Save inventory to account" : "Confirm account import"}
+                </Button>
+              </>
+            )}
+            <Button variant="outline" onClick={() => setReview(null)}>Cancel</Button>
+          </fieldset>
+        ) : (
+          <>
+            {saved && !inventory.isError && (
+              <>
+                <p>Saved account inventory · {rows.reduce((sum, row) => sum + row.quantity, 0)} copies
+                  · {rows.filter(row => row.part_id === null).length} unresolved rows</p>
+                {rows.length > 0 && <details><summary>View inventory rows</summary><RowList rows={rows} /></details>}
+                {!config.lanSync && <Button variant="outline" disabled={busy} onClick={reviewGuest}>Review guest copy</Button>}
+                {config.hosted && (
+                  <>
+                    <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>Import to account</Button>
+                    <input type="file" ref={file} hidden accept=".json,application/json" onChange={event => {
+                      const selected = event.target.files?.[0]
+                      event.target.value = ""
+                      if (selected) importBackup(selected)
+                    }} />
+                  </>
+                )}
+              </>
+            )}
+            <Button variant="outline" disabled={busy} onClick={() => {
+              action.reset()
+              void inventory.refetch()
+            }}>Reload saved inventory</Button>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

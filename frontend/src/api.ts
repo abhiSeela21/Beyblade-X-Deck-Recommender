@@ -25,6 +25,19 @@ export class ApiError extends Error {
 }
 
 export type Session = { username: string; csrf_token: string }
+export type InventoryRow = { part_id: number | null; kind: string; name: string; quantity: number }
+export type Inventory = { version: number; rows: InventoryRow[] }
+
+function checkedInventory(data: Inventory): Inventory {
+  if (!Number.isSafeInteger(data?.version) || data.version < 0 || !Array.isArray(data.rows) ||
+    !data.rows.every(row => row && (row.part_id === null || (Number.isSafeInteger(row.part_id) && row.part_id > 0)) &&
+      typeof row.kind === "string" && typeof row.name === "string" &&
+      Number.isInteger(row.quantity) && row.quantity >= 0 && row.quantity <= 99)) {
+    throw new ApiError("BeyBuilder returned an invalid inventory.", 200, null)
+  }
+  return { version: data.version, rows: data.rows.map(({ part_id, kind, name, quantity }) =>
+    ({ part_id, kind, name, quantity })) }
+}
 
 export type ExplorerPath = "blades" | `blades/${string}` | "parts" | "combos"
 export type Report = { observation_count: number; distinct_events: number }
@@ -112,13 +125,14 @@ export function createApi(config: Config) {
   const prefix = config.hosted ? "/api/guest" : ""
 
   async function request<T>(
-    path: string, method = "GET", body?: unknown, signal?: AbortSignal, csrf?: string,
+    path: string, method = "GET", body?: unknown, signal?: AbortSignal, csrf?: string, owner?: string,
   ): Promise<T> {
-    const account = path.startsWith("/api/account/")
+    const account = path === "/api/account" || path.startsWith("/api/account/")
     const headers: Record<string, string> = {}
     if (body !== undefined) headers["Content-Type"] = "application/json"
     if (account) headers["X-Deck-Scout"] = "account"
     if (csrf) headers["X-CSRF-Token"] = csrf
+    if (owner && config.hosted) headers["X-Account-ID"] = owner
     let response: Response
     try {
       response = await fetch(path, {
@@ -151,7 +165,22 @@ export function createApi(config: Config) {
     return data
   }
 
+  function accountRequest<T>(session: Session, path: string, method = "GET", body?: unknown, signal?: AbortSignal) {
+    return request<T>("/api/account" + path, method, body, signal, session.csrf_token, session.username)
+  }
+
   return {
+    async inventory(session: Session, signal?: AbortSignal) {
+      const data = await accountRequest<Inventory & { username: string }>(session, "/inventory", "GET", undefined, signal)
+      if (data?.username !== session.username) throw new ApiError("The signed-in account changed.", 409, null)
+      return checkedInventory(data)
+    },
+    async previewBackup(session: Session, backup: unknown) {
+      return checkedInventory(await accountRequest<Inventory>(session, "/inventory/preview", "POST", backup))
+    },
+    async saveInventory(session: Session, inventory: Inventory) {
+      return checkedInventory(await accountRequest<Inventory>(session, "/inventory", "PUT", inventory))
+    },
     async session(signal?: AbortSignal) {
       try {
         const data = await request<Session>("/api/account/session", "GET", undefined, signal)
