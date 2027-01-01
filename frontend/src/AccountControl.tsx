@@ -11,12 +11,28 @@ import { googleSignIn } from "./google"
 import { ThemeControl } from "./ThemeControl"
 import { Profile } from "./Profile"
 
+function announceSessionChange() {
+  if (typeof BroadcastChannel === "undefined") return
+  const channel = new BroadcastChannel("deck-scout-session")
+  channel.postMessage("changed")
+  channel.close()
+}
+
 export function AccountControl({ config, session }: {
   config: Config
   session: UseQueryResult<Session | null>
 }) {
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
+  const [notice, setNotice] = useState("")
+  const sessionKey = accountSession(config).queryKey
+  function endSession(message: string) {
+    client.removeQueries({ queryKey: ["inventory"] })
+    client.setQueryData(sessionKey, null)
+    login.reset()
+    setNotice(message)
+    announceSessionChange()
+  }
   const login = useMutation({
     mutationFn: (form?: HTMLFormElement) => {
       if (!form) return googleSignIn(config)
@@ -26,12 +42,9 @@ export function AccountControl({ config, session }: {
     },
     onSuccess: account => {
       setOpen(false)
-      client.setQueryData(accountSession(config).queryKey, account)
-      if (typeof BroadcastChannel !== "undefined") {
-        const channel = new BroadcastChannel("deck-scout-session")
-        channel.postMessage("changed")
-        channel.close()
-      }
+      setNotice("")
+      client.setQueryData(sessionKey, account)
+      announceSessionChange()
     },
   })
   const error = session.data ? null : login.error || session.error
@@ -40,7 +53,7 @@ export function AccountControl({ config, session }: {
       <div className="flex justify-end gap-2">
         <ThemeControl />
         {session.data ? (
-          <Profile config={config} session={session.data} key={session.data.username} />
+          <Profile config={config} session={session.data} key={session.data.username} endSession={endSession} />
         ) : config.hosted ? (
           <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"
             aria-label="Sign in with Google" disabled={session.isFetching || login.isPending}
@@ -75,6 +88,7 @@ export function AccountControl({ config, session }: {
         )}
       </div>
       {error && !open && <p role="alert" className="col-span-full text-right text-sm text-[var(--error)]">{error.message}</p>}
+      {notice && !open && <p role="status" className="col-span-full text-right text-sm">{notice}</p>}
     </>
   )
 }

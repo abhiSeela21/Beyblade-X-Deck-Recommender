@@ -145,6 +145,7 @@ export function createApi(config: Config) {
       if (signal?.aborted) throw error
       throw new ApiError("Could not reach BeyBuilder. Check your connection.", 0, null)
     }
+    if (response.status === 204) return undefined as T
     let data
     try {
       data = await response.json()
@@ -170,6 +171,7 @@ export function createApi(config: Config) {
   }
 
   return {
+    deleteAccount: (session: Session) => accountRequest<void>(session, "", "DELETE"),
     async exportAccount(session: Session, inventoryOnly: boolean) {
       const path = inventoryOnly ? "/inventory/export" : "/export"
       const data = await accountRequest<{ format: string; version: number; account_id?: string }>(session, path)

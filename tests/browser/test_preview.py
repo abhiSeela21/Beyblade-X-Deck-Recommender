@@ -170,7 +170,7 @@ def test_preview_google_login(hosted_preview, page, factory):
     page.locator("input[type=file]").set_input_files(backup.value.path())
     expect(dialog).to_contain_text("Review account import")
     page.get_by_role("button", name="Cancel", exact=True).click()
-    page.get_by_text("Account data", exact=True).click()
+    page.get_by_text("Account data and deletion", exact=True).click()
     with page.expect_download() as download:
         page.get_by_role("button", name="Download account data").click()
     assert download.value.suggested_filename == "deck-scout-account-data.json"
@@ -181,3 +181,23 @@ def test_preview_google_login(hosted_preview, page, factory):
     assert data["inventory"]["rows"][0]["quantity"] == 3
     assert data["session_expirations"]
     assert "csrf_token" not in data
+    deleted = []
+    hosted_preview.app.state.capture_deletion = lambda owner, timestamp: deleted.append(str(owner))
+    guest = page.evaluate("JSON.stringify(localStorage)")
+    delete = page.get_by_role("button", name="Delete account", exact=True)
+    delete.click()
+    confirmation = page.get_by_role("alertdialog")
+    expect(confirmation).to_contain_text("permanently deletes")
+    expect(confirmation.get_by_role("button", name="Cancel")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(dialog).to_contain_text("3 copies")
+    assert deleted == []
+    page.get_by_text("Account data and deletion", exact=True).click()
+    delete.click()
+    confirmation.get_by_role("button", name="Permanently delete account").click()
+    expect(login).to_be_visible()
+    expect(page.get_by_text("Account deleted. All devices signed out.")).to_be_visible()
+    assert deleted == [data["account_id"]]
+    assert page.evaluate("JSON.stringify(localStorage)") == guest
+    page.reload()
+    expect(login).to_be_enabled()

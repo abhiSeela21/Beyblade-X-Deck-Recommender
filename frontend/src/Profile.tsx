@@ -58,10 +58,15 @@ function GuestComparison({ saved, guest, save }: {
   )
 }
 
-export function Profile({ config, session }: { config: Config; session: Session }) {
+export function Profile({ config, session, endSession }: {
+  config: Config
+  session: Session
+  endSession: (message: string) => void
+}) {
   const client = useQueryClient()
   const api = createApi(config)
   const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const inventoryKey = ["inventory", config.hosted, session.username]
@@ -131,67 +136,100 @@ export function Profile({ config, session }: { config: Config; session: Session 
     <Dialog open={open} onOpenChange={next => {
       if (action.isPending) return
       setOpen(next)
+      setDeleting(false)
       setReview(null)
       action.reset()
     }}>
       <DialogTrigger asChild>
         <Button variant="outline" size="icon" aria-label="Profile"><UserRound /></Button>
       </DialogTrigger>
-      <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)]">
-        <DialogTitle>Profile</DialogTitle>
-        <DialogDescription className="break-words">
-          {config.hosted ? `Google account · ${session.username.slice(0, 8)}` : `Signed in as ${session.username}`}
-        </DialogDescription>
-        {inventory.isFetching && <p role="status">Loading saved inventory…</p>}
-        {(action.error || inventory.error) && <p role="alert">{(action.error || inventory.error)?.message}</p>}
-        {review && saved ? (
-          <fieldset disabled={busy} className="grid min-w-0 gap-3">
-            <legend className="mb-3 font-semibold">{review.source === "guest" ? "Guest copy preview" : "Review account import"}</legend>
-            {config.hosted && review.source === "guest" ? (
-              <GuestComparison saved={rows} guest={review.inventory.rows} save={save} />
-            ) : (
-              <>
-                <p>Replace the saved inventory? Omitted parts will be removed.</p>
-                <RowList rows={review.inventory.rows} />
-                <Button onClick={() => save(review.inventory.rows)}>
-                  {review.source === "guest" ? "Save inventory to account" : "Confirm account import"}
-                </Button>
-              </>
-            )}
-            <Button variant="outline" onClick={() => setReview(null)}>Cancel</Button>
-          </fieldset>
+      <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)]" role={deleting ? "alertdialog" : "dialog"}
+        showCloseButton={!deleting} onEscapeKeyDown={event => {
+          if (deleting) {
+            event.preventDefault()
+            if (!busy) setDeleting(false)
+          }
+        }}>
+        {deleting ? (
+          <>
+            <DialogTitle>Delete your BeyBuilder account?</DialogTitle>
+            <DialogDescription>
+              This permanently deletes your saved inventory and account link and signs you out on every device.
+              Signing in again can create an empty account. Your guest copy, downloads, Google account and Firebase
+              profile stay separate. Encrypted backups may retain data for up to seven days.
+            </DialogDescription>
+            {action.error && <p role="alert">{action.error.message}</p>}
+            <Button autoFocus variant="outline" disabled={busy} onClick={() => {
+              action.reset()
+              setDeleting(false)
+            }}>Cancel</Button>
+            <Button variant="destructive" disabled={busy} onClick={() => action.mutate(async () => {
+              await api.deleteAccount(session)
+              endSession("Account deleted. All devices signed out.")
+            })}>{action.isPending ? "Deleting account…" : "Permanently delete account"}</Button>
+          </>
         ) : (
           <>
-            {saved && !inventory.isError && (
-              <>
-                <p>Saved account inventory · {rows.reduce((sum, row) => sum + row.quantity, 0)} copies
-                  · {rows.filter(row => row.part_id === null).length} unresolved rows</p>
-                {rows.length > 0 && <details><summary>View inventory rows</summary><RowList rows={rows} /></details>}
-                {!config.lanSync && <Button variant="outline" disabled={busy} onClick={reviewGuest}>Review guest copy</Button>}
-                {config.hosted && (
+            <DialogTitle>Profile</DialogTitle>
+            <DialogDescription className="break-words">
+              {config.hosted ? `Google account · ${session.username.slice(0, 8)}` : `Signed in as ${session.username}`}
+            </DialogDescription>
+            {inventory.isFetching && <p role="status">Loading saved inventory…</p>}
+            {(action.error || inventory.error) && <p role="alert">{(action.error || inventory.error)?.message}</p>}
+            {review && saved ? (
+              <fieldset disabled={busy} className="grid min-w-0 gap-3">
+                <legend className="mb-3 font-semibold">{review.source === "guest" ? "Guest copy preview" : "Review account import"}</legend>
+                {config.hosted && review.source === "guest" ? (
+                  <GuestComparison saved={rows} guest={review.inventory.rows} save={save} />
+                ) : (
                   <>
-                    <Button variant="outline" disabled={busy} onClick={() => download(true)}>Export inventory</Button>
-                    <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>Import to account</Button>
-                    <input type="file" ref={file} hidden accept=".json,application/json" onChange={event => {
-                      const selected = event.target.files?.[0]
-                      event.target.value = ""
-                      if (selected) importBackup(selected)
-                    }} />
-                    <details className="space-y-3">
-                      <summary className="cursor-pointer font-medium">Account data</summary>
-                      <p className="text-sm text-muted-foreground">
-                        This private JSON includes your identity, inventory and device expiry dates.
-                      </p>
-                      <Button variant="outline" disabled={busy} onClick={() => download(false)}>Download account data</Button>
-                    </details>
+                    <p>Replace the saved inventory? Omitted parts will be removed.</p>
+                    <RowList rows={review.inventory.rows} />
+                    <Button onClick={() => save(review.inventory.rows)}>
+                      {review.source === "guest" ? "Save inventory to account" : "Confirm account import"}
+                    </Button>
                   </>
                 )}
+                <Button variant="outline" onClick={() => setReview(null)}>Cancel</Button>
+              </fieldset>
+            ) : (
+              <>
+                {saved && !inventory.isError && (
+                  <>
+                    <p>Saved account inventory · {rows.reduce((sum, row) => sum + row.quantity, 0)} copies
+                      · {rows.filter(row => row.part_id === null).length} unresolved rows</p>
+                    {rows.length > 0 && <details><summary>View inventory rows</summary><RowList rows={rows} /></details>}
+                    {!config.lanSync && <Button variant="outline" disabled={busy} onClick={reviewGuest}>Review guest copy</Button>}
+                    {config.hosted && (
+                      <>
+                        <Button variant="outline" disabled={busy} onClick={() => download(true)}>Export inventory</Button>
+                        <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>Import to account</Button>
+                        <input type="file" ref={file} hidden accept=".json,application/json" onChange={event => {
+                          const selected = event.target.files?.[0]
+                          event.target.value = ""
+                          if (selected) importBackup(selected)
+                        }} />
+                        <details className="space-y-3">
+                          <summary className="cursor-pointer font-medium">Account data and deletion</summary>
+                          <p className="text-sm text-muted-foreground">
+                            This private JSON includes your identity, inventory and device expiry dates.
+                          </p>
+                          <Button variant="outline" disabled={busy} onClick={() => download(false)}>Download account data</Button>
+                          <Button variant="destructive" className="ml-2" disabled={busy} onClick={() => {
+                            action.reset()
+                            setDeleting(true)
+                          }}>Delete account</Button>
+                        </details>
+                      </>
+                    )}
+                  </>
+                )}
+                <Button variant="outline" disabled={busy} onClick={() => {
+                  action.reset()
+                  void inventory.refetch()
+                }}>Reload saved inventory</Button>
               </>
             )}
-            <Button variant="outline" disabled={busy} onClick={() => {
-              action.reset()
-              void inventory.refetch()
-            }}>Reload saved inventory</Button>
           </>
         )}
       </DialogContent>
