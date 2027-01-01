@@ -1,12 +1,13 @@
-import { render, cleanup } from "@testing-library/react"
+import { act, render, cleanup, waitFor } from "@testing-library/react"
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "./App"
 import { readConfig } from "./config"
 import { createQueryClient, accountSession, workspaceQueries } from "./query"
+import { useWorkspace } from "./workspace"
 
-function workspace(hosted = false) {
+function workspace(hosted = false, account: { username: string; csrf_token: string } | null = null) {
   document.body.toggleAttribute("data-hosted", hosted)
   document.body.innerHTML = `
     <script id="firebase-config" type="application/json">null</script>
@@ -20,13 +21,38 @@ function workspace(hosted = false) {
   client.setQueryData(evidence.queryKey, { eligible_events: 1 })
   const session = accountSession(config)
   client.setQueryDefaults(session.queryKey, { staleTime: Infinity })
-  client.setQueryData(session.queryKey, null)
-  return render(
+  client.setQueryData(session.queryKey, account)
+  return { client, ...render(
     <QueryClientProvider client={client}>
       <App config={config} />
     </QueryClientProvider>,
-  )
+  ) }
 }
+
+test("a delayed inventory response cannot restore private data after sign-out", async () => {
+  const user = userEvent.setup()
+  const account = { username: "fixture", csrf_token: "fixture-token" }
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith("/inventory")) return pending
+    if (url.endsWith("/logout")) return new Response(null, { status: 204 })
+    return Response.json({ eligible_events: 1 })
+  })
+  vi.stubGlobal("fetch", fetch)
+  const view = workspace(true, account)
+  useWorkspace.getState().draftQuantity(1, 4)
+  await user.click(view.getByRole("button", { name: "Profile" }))
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/account/inventory", expect.anything()))
+  await user.click(view.getByRole("button", { name: "Sign out" }))
+  await view.findByRole("button", { name: "Sign in with Google" })
+  await act(async () => finish(Response.json({ username: account.username, version: 1, rows: [
+    { part_id: 1, name: "Private blade", kind: "blade", quantity: 4 },
+  ] })))
+  expect(view.client.getQueriesData({ queryKey: ["inventory"] })).toEqual([])
+  expect(useWorkspace.getState().quantityDrafts).toEqual({})
+  expect(view.queryByRole("dialog")).toBeNull()
+})
 
 afterEach(() => {
   cleanup()

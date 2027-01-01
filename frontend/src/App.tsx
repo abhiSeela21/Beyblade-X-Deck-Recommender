@@ -1,9 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import "./styles.css"
 import type { Config } from "./config"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useWorkspace } from "./workspace"
 import { accountSession, workspaceQueries } from "./query"
 import { Catalog } from "./Catalog"
 import { Brand } from "./Brand"
@@ -35,6 +36,16 @@ export function App({ config }: { config: Config }) {
     method.current.querySelector("summary")?.focus()
   }, [hash])
   const session = useQuery(accountSession(config))
+  const client = useQueryClient()
+  useLayoutEffect(() => {
+    const account = session.data
+    return () => {
+      useWorkspace.getState().reset()
+      if (!account) return
+      client.removeQueries({ queryKey: ["inventory", config.hosted, account.username] })
+      client.removeQueries({ queryKey: [{ accountId: account.username }] })
+    }
+  }, [client, config.hosted, session.data])
   const queries = workspaceQueries(config, session.data?.username ?? null)
   const catalog = useQuery({
     ...queries.catalog,

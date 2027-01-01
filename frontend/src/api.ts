@@ -171,10 +171,13 @@ export function createApi(config: Config) {
   }
 
   return {
+    logout: (session: Session) => accountRequest<void>(session, "/logout", "POST"),
     deleteAccount: (session: Session) => accountRequest<void>(session, "", "DELETE"),
-    async exportAccount(session: Session, inventoryOnly: boolean) {
+    async exportAccount(session: Session, inventoryOnly: boolean, signal: AbortSignal) {
       const path = inventoryOnly ? "/inventory/export" : "/export"
-      const data = await accountRequest<{ format: string; version: number; account_id?: string }>(session, path)
+      const data = await accountRequest<{ format: string; version: number; account_id?: string }>(
+        session, path, "GET", undefined, signal,
+      )
       const format = inventoryOnly ? "deck-scout-account-inventory" : "deck-scout-account-data"
       if (data?.format !== format || data.version !== 1 || (!inventoryOnly && data.account_id !== session.username)) {
         throw new ApiError("Could not verify the account download.", 200, null)
@@ -186,11 +189,11 @@ export function createApi(config: Config) {
       if (data?.username !== session.username) throw new ApiError("The signed-in account changed.", 409, null)
       return checkedInventory(data)
     },
-    async previewBackup(session: Session, backup: unknown) {
-      return checkedInventory(await accountRequest<Inventory>(session, "/inventory/preview", "POST", backup))
+    async previewBackup(session: Session, backup: unknown, signal: AbortSignal) {
+      return checkedInventory(await accountRequest<Inventory>(session, "/inventory/preview", "POST", backup, signal))
     },
-    async saveInventory(session: Session, inventory: Inventory) {
-      return checkedInventory(await accountRequest<Inventory>(session, "/inventory", "PUT", inventory))
+    async saveInventory(session: Session, inventory: Inventory, signal: AbortSignal) {
+      return checkedInventory(await accountRequest<Inventory>(session, "/inventory", "PUT", inventory, signal))
     },
     async session(signal?: AbortSignal) {
       try {

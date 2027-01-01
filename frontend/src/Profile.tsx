@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
-import { useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { createApi, type Inventory, type InventoryRow, type Session } from "./api"
+import { ApiError, createApi, type Inventory, type InventoryRow, type Session } from "./api"
 import type { Config } from "./config"
 import { compareRows, guestRows } from "./guestInventory"
-import { workspaceQueries } from "./query"
+import { accountSession, workspaceQueries } from "./query"
 
 type Review = { source: "guest" | "import"; inventory: Inventory }
 
@@ -58,10 +58,12 @@ function GuestComparison({ saved, guest, save }: {
   )
 }
 
-export function Profile({ config, session, endSession }: {
+export function Profile({ config, session, endSession, logout, signingOut }: {
   config: Config
   session: Session
   endSession: (message: string) => void
+  logout: () => void
+  signingOut: boolean
 }) {
   const client = useQueryClient()
   const api = createApi(config)
@@ -69,34 +71,53 @@ export function Profile({ config, session, endSession }: {
   const [deleting, setDeleting] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  const requests = useRef<AbortController | null>(null)
+  useLayoutEffect(() => {
+    const controller = new AbortController()
+    requests.current = controller
+    return () => controller.abort()
+  }, [session])
+  function current() {
+    return client.getQueryData(accountSession(config).queryKey) === session
+  }
   const inventoryKey = ["inventory", config.hosted, session.username]
   const inventory = useQuery({
     queryKey: inventoryKey,
     queryFn: ({ signal }) => api.inventory(session, signal),
-    enabled: open,
+    enabled: open && !signingOut,
     networkMode: "always",
   })
   const saved = inventory.data
   const action = useMutation({
-    mutationFn: (run: () => Promise<void>) => run(),
+    mutationFn: (run: (signal: AbortSignal) => Promise<void>) => run(requests.current!.signal),
     gcTime: 0,
     onError: () => setReview(null),
   })
-  const busy = inventory.isFetching || action.isPending
+  const error = inventory.error ?? action.error
+  const expired = error instanceof ApiError && (error.status === 401 ||
+    (error.status === 409 && (inventory.isError || error.message.includes("signed-in account changed"))))
+  useLayoutEffect(() => {
+    if (expired && client.getQueryData(accountSession(config).queryKey) === session) {
+      endSession(deleting ? "Session ended. Contact Support to confirm deletion." : "Session ended. Sign in again.")
+    }
+  }, [client, config, deleting, endSession, expired, session])
+  const busy = inventory.isFetching || action.isPending || signingOut
   const rows = saved?.rows.filter(row => row.quantity || row.part_id === null) ?? []
 
   function reviewGuest() {
     if (!saved) return
     action.mutate(async () => {
       const { parts } = await client.fetchQuery(workspaceQueries(config, session.username).catalog)
+      if (!current()) return
       setReview({ source: "guest", inventory: { version: saved.version, rows: guestRows(config.hosted, parts) } })
     })
   }
 
   function importBackup(backup: File) {
-    action.mutate(async () => {
+    action.mutate(async signal => {
       if (backup.size > 4 * 1024 ** 2 + 192 * 1024) throw new Error("Choose a smaller inventory backup.")
-      const preview = await api.previewBackup(session, JSON.parse(await backup.text()))
+      const preview = await api.previewBackup(session, JSON.parse(await backup.text()), signal)
+      if (!current()) return
       if (preview.version !== saved?.version) {
         await inventory.refetch()
         throw new Error("Your account changed. Review the updated inventory and import again.")
@@ -106,8 +127,9 @@ export function Profile({ config, session, endSession }: {
   }
 
   function download(inventoryOnly: boolean) {
-    action.mutate(async () => {
-      const data = await api.exportAccount(session, inventoryOnly)
+    action.mutate(async signal => {
+      const data = await api.exportAccount(session, inventoryOnly, signal)
+      if (!current()) return
       const json = JSON.stringify(data, null, inventoryOnly ? 0 : 2)
       const url = URL.createObjectURL(new Blob([json], { type: "application/json" }))
       const link = document.createElement("a")
@@ -120,21 +142,23 @@ export function Profile({ config, session, endSession }: {
 
   function save(rows: InventoryRow[]) {
     if (!review) return
-    action.mutate(async () => {
+    action.mutate(async signal => {
       try {
-        const result = await api.saveInventory(session, { version: review.inventory.version, rows })
+        const result = await api.saveInventory(session, { version: review.inventory.version, rows }, signal)
+        if (!current()) return
         client.setQueryData(inventoryKey, result)
         setReview(null)
       } catch (error) {
-        await inventory.refetch()
+        if (current() && !(error instanceof ApiError && error.status === 401)) await inventory.refetch()
         throw error
       }
     })
   }
 
+  if (expired) return null
   return (
     <Dialog open={open} onOpenChange={next => {
-      if (action.isPending) return
+      if (action.isPending || signingOut) return
       setOpen(next)
       setDeleting(false)
       setReview(null)
@@ -165,7 +189,7 @@ export function Profile({ config, session, endSession }: {
             }}>Cancel</Button>
             <Button variant="destructive" disabled={busy} onClick={() => action.mutate(async () => {
               await api.deleteAccount(session)
-              endSession("Account deleted. All devices signed out.")
+              if (current()) endSession("Account deleted. All devices signed out.")
             })}>{action.isPending ? "Deleting account…" : "Permanently delete account"}</Button>
           </>
         ) : (
@@ -228,6 +252,9 @@ export function Profile({ config, session, endSession }: {
                   action.reset()
                   void inventory.refetch()
                 }}>Reload saved inventory</Button>
+                <Button variant="outline" disabled={action.isPending || signingOut} onClick={logout}>
+                  {signingOut ? "Signing out…" : "Sign out"}
+                </Button>
               </>
             )}
           </>

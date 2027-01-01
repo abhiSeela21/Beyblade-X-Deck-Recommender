@@ -105,6 +105,34 @@ def test_preview_local_login(browser_app, page):
     with page.expect_response("**/api/account/inventory"):
         page.get_by_role("button", name="Reload saved inventory").click()
     expect(dialog).to_contain_text("5 copies")
+    second = page.context.new_page()
+    second.goto(browser_app + "/preview")
+    second.get_by_role("button", name="Profile").click()
+    expect(second.get_by_role("dialog")).to_contain_text("5 copies")
+    page.get_by_role("button", name="Sign out").click()
+    expect(second.get_by_role("dialog")).to_have_count(0)
+    expect(second.get_by_role("button", name="Account", exact=True)).to_be_enabled()
+    second.close()
+    expect(page.get_by_role("button", name="Account", exact=True)).to_be_visible()
+    expect(dialog).to_have_count(0)
+    page.reload()
+    expect(page.get_by_role("button", name="Account", exact=True)).to_be_enabled()
+
+
+@pytest.mark.parametrize("browser_app", ["preview_accounts"], indirect=True)
+def test_preview_session_expiry(browser_app, page):
+    page.goto(browser_app + "/preview")
+    page.get_by_role("button", name="Account", exact=True).click()
+    page.get_by_label("Username").fill("browser-owner")
+    page.get_by_label("Password").fill("fixture password")
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    page.get_by_role("button", name="Profile").click()
+    expect(page.get_by_role("dialog")).to_contain_text("0 copies")
+    page.context.clear_cookies()
+    page.get_by_role("button", name="Reload saved inventory").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page.get_by_text("Session ended. Sign in again.")).to_be_visible()
+    expect(page.get_by_role("button", name="Account", exact=True)).to_be_enabled()
 
 
 @pytest.mark.parametrize("factory", ["postgres"], indirect=True)
@@ -181,6 +209,13 @@ def test_preview_google_login(hosted_preview, page, factory):
     assert data["inventory"]["rows"][0]["quantity"] == 3
     assert data["session_expirations"]
     assert "csrf_token" not in data
+    page.get_by_role("button", name="Sign out").click()
+    expect(login).to_be_enabled()
+    page.evaluate("window.syntheticUid = 'preview-owner'")
+    login.click()
+    profile.click()
+    expect(dialog).to_contain_text("3 copies")
+    page.get_by_text("Account data and deletion", exact=True).click()
     deleted = []
     hosted_preview.app.state.capture_deletion = lambda owner, timestamp: deleted.append(str(owner))
     guest = page.evaluate("JSON.stringify(localStorage)")
