@@ -9,6 +9,12 @@ import { compareRows, guestRows } from "./guestInventory"
 import { accountSession, inventoryKey, workspaceQueries } from "./query"
 
 type Review = { source: "guest" | "import"; inventory: Inventory }
+type ProfileAction =
+  | { type: "reviewGuest" }
+  | { type: "import"; file: File }
+  | { type: "download"; format: "inventory" | "account" }
+  | { type: "save"; inventory: Inventory }
+  | { type: "delete" }
 
 function RowList({ rows }: { rows: InventoryRow[] }) {
   return (
@@ -27,13 +33,12 @@ function GuestComparison({ saved, guest, save }: {
 }) {
   const entries = compareRows(saved, guest)
   const [choices, setChoices] = useState<Record<number, boolean>>({})
-  const differences = entries.filter(entry => entry.account?.quantity !== entry.guest?.quantity)
-  if (!differences.length) return <p>Both copies match.</p>
+  if (!entries.some(entry => entry.differs)) return <p>Both copies match.</p>
   return (
     <>
       <p>Only differences are shown. Your guest copy stays on this device.</p>
-      {entries.map(({ account, guest }, index) => {
-        if (account?.quantity === guest?.quantity) return null
+      {entries.map(({ account, guest, differs }, index) => {
+        if (!differs) return null
         const row = account ?? guest!
         return (
           <label key={index} className="grid gap-1 break-words">
@@ -47,7 +52,7 @@ function GuestComparison({ saved, guest, save }: {
         )
       })}
       <Button variant="outline" onClick={() => setChoices(Object.fromEntries(
-        entries.map((entry, index) => [index, entry.account?.quantity !== entry.guest?.quantity]),
+        entries.map((entry, index) => [index, entry.differs]),
       ))}>
         Use all guest quantities
       </Button>
@@ -92,10 +97,22 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
   })
   const saved = needsReload ? undefined : inventory.data
   const action = useMutation({
-    mutationFn: (run: (signal: AbortSignal) => Promise<void>) => run(requests.current!.signal),
+    mutationFn: async (operation: ProfileAction) => {
+      const signal = requests.current?.signal
+      if (!signal || signal.aborted || !current()) return
+      switch (operation.type) {
+        case "reviewGuest": return reviewGuest()
+        case "import": return importBackup(operation.file, signal)
+        case "download": return download(operation.format, signal)
+        case "save": return save(operation.inventory, signal)
+        case "delete":
+          await api.deleteAccount(session)
+          if (current()) endSession("Account deleted. All devices signed out.")
+      }
+    },
     gcTime: 0,
-    onError: error => {
-      if (!(error instanceof ApiError && error.status === 429)) setReview(null)
+    onError: (error, operation) => {
+      if (operation.type === "save" && !(error instanceof ApiError && error.status === 429)) setReview(null)
     },
   })
   const expired = [inventory.error, action.error].some(error =>
@@ -117,65 +134,56 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
   }, [open, busy, review, deleting, needsReload, refetch])
   const rows = saved?.rows.filter(row => row.quantity || row.part_id === null) ?? []
 
-  function reviewGuest() {
+  async function reviewGuest() {
     if (!saved) return
-    action.mutate(async () => {
-      const { parts } = await client.fetchQuery(workspaceQueries(config, session.username).catalog)
-      if (!current()) return
-      setReview({ source: "guest", inventory: { version: saved.version, rows: guestRows(config.hosted, parts) } })
-    })
+    const { parts } = await client.fetchQuery(workspaceQueries(config, session.username).catalog)
+    if (!current()) return
+    setReview({ source: "guest", inventory: { version: saved.version, rows: guestRows(config.hosted, parts) } })
   }
 
-  function importBackup(backup: File) {
-    action.mutate(async signal => {
-      if (backup.size > 4 * 1024 ** 2 + 192 * 1024) throw new Error("Choose a smaller inventory backup.")
-      const text = await backup.text()
-      if (!current() || signal.aborted) return
-      const preview = await api.previewBackup(session, JSON.parse(text), signal)
+  async function importBackup(backup: File, signal: AbortSignal) {
+    if (backup.size > 4 * 1024 ** 2 + 192 * 1024) throw new Error("Choose a smaller inventory backup.")
+    const text = await backup.text()
+    if (!current() || signal.aborted) return
+    const preview = await api.previewBackup(session, JSON.parse(text), signal)
+    if (!current()) return
+    if (preview.version !== saved?.version) {
+      await inventory.refetch()
+      throw new Error("Your account changed. Review the updated inventory and import again.")
+    }
+    setReview({ source: "import", inventory: preview })
+  }
+
+  async function download(format: "inventory" | "account", signal: AbortSignal) {
+    const data = format === "inventory"
+      ? await api.exportInventory(session, signal)
+      : await api.exportAccount(session, signal)
+    if (!current()) return
+    const json = JSON.stringify(data, null, format === "inventory" ? 0 : 2)
+    const url = URL.createObjectURL(new Blob([json], { type: "application/json" }))
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `${data.format}.json`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  async function save(replacement: Inventory, signal: AbortSignal) {
+    try {
+      const result = await api.saveInventory(session, replacement, signal)
       if (!current()) return
-      if (preview.version !== saved?.version) {
-        await inventory.refetch()
-        throw new Error("Your account changed. Review the updated inventory and import again.")
+      client.setQueryData(key, result)
+      setReview(null)
+    } catch (error) {
+      if (!current() || error instanceof AccountChanged ||
+        (error instanceof ApiError && [401, 429].includes(error.status))) throw error
+      if (error instanceof ApiError && (error.status < 400 || error.status >= 500 || error.status === 408)) {
+        setNeedsReload(true)
+        throw new Error("Replacement unconfirmed. Reload saved inventory before trying again.")
       }
-      setReview({ source: "import", inventory: preview })
-    })
-  }
-
-  function download(format: "inventory" | "account") {
-    action.mutate(async signal => {
-      const data = format === "inventory"
-        ? await api.exportInventory(session, signal)
-        : await api.exportAccount(session, signal)
-      if (!current()) return
-      const json = JSON.stringify(data, null, format === "inventory" ? 0 : 2)
-      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }))
-      const link = document.createElement("a")
-      link.href = url
-      link.download = `${data.format}.json`
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-    })
-  }
-
-  function save(rows: InventoryRow[]) {
-    if (!review) return
-    action.mutate(async signal => {
-      try {
-        const result = await api.saveInventory(session, { version: review.inventory.version, rows }, signal)
-        if (!current()) return
-        client.setQueryData(key, result)
-        setReview(null)
-      } catch (error) {
-        if (!current() || error instanceof AccountChanged ||
-          (error instanceof ApiError && [401, 429].includes(error.status))) throw error
-        if (error instanceof ApiError && (error.status < 400 || error.status >= 500 || error.status === 408)) {
-          setNeedsReload(true)
-          throw new Error("Replacement unconfirmed. Reload saved inventory before trying again.")
-        }
-        await inventory.refetch()
-        throw error
-      }
-    })
+      await inventory.refetch()
+      throw error
+    }
   }
 
   if (expired) return null
@@ -211,10 +219,9 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
               action.reset()
               setDeleting(false)
             }}>Cancel</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => action.mutate(async () => {
-              await api.deleteAccount(session)
-              if (current()) endSession("Account deleted. All devices signed out.")
-            })}>{action.isPending ? "Deleting account…" : "Permanently delete account"}</Button>
+            <Button variant="destructive" disabled={busy} onClick={() => action.mutate({ type: "delete" })}>
+              {action.isPending ? "Deleting account…" : "Permanently delete account"}
+            </Button>
           </>
         ) : (
           <>
@@ -229,12 +236,13 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
               <fieldset disabled={busy} className="grid min-w-0 gap-3">
                 <legend className="mb-3 font-semibold">{review.source === "guest" ? "Guest copy preview" : "Review account import"}</legend>
                 {config.hosted && review.source === "guest" ? (
-                  <GuestComparison saved={rows} guest={review.inventory.rows} save={save} />
+                  <GuestComparison saved={rows} guest={review.inventory.rows}
+                    save={rows => action.mutate({ type: "save", inventory: { version: review.inventory.version, rows } })} />
                 ) : (
                   <>
                     <p>Replace the saved inventory? Omitted parts will be removed.</p>
                     <RowList rows={review.inventory.rows} />
-                    <Button onClick={() => save(review.inventory.rows)}>
+                    <Button onClick={() => action.mutate({ type: "save", inventory: review.inventory })}>
                       {review.source === "guest" ? "Save inventory to account" : "Confirm account import"}
                     </Button>
                   </>
@@ -248,22 +256,25 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
                     <p>Saved account inventory · {rows.reduce((sum, row) => sum + row.quantity, 0)} copies
                       · {rows.filter(row => row.part_id === null).length} unresolved rows</p>
                     {rows.length > 0 && <details><summary>View inventory rows</summary><RowList rows={rows} /></details>}
-                    {!config.lanSync && <Button variant="outline" disabled={busy} onClick={reviewGuest}>Review guest copy</Button>}
+                    {!config.lanSync && <Button variant="outline" disabled={busy}
+                      onClick={() => action.mutate({ type: "reviewGuest" })}>Review guest copy</Button>}
                     {config.hosted && (
                       <>
-                        <Button variant="outline" disabled={busy} onClick={() => download("inventory")}>Export inventory</Button>
+                        <Button variant="outline" disabled={busy}
+                          onClick={() => action.mutate({ type: "download", format: "inventory" })}>Export inventory</Button>
                         <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>Import to account</Button>
                         <input type="file" ref={file} hidden accept=".json,application/json" onChange={event => {
                           const selected = event.target.files?.[0]
                           event.target.value = ""
-                          if (selected) importBackup(selected)
+                          if (selected) action.mutate({ type: "import", file: selected })
                         }} />
                         <details className="space-y-3">
                           <summary className="cursor-pointer font-medium">Account data and deletion</summary>
                           <p className="text-sm text-muted-foreground">
                             This private JSON includes your identity, inventory and device expiry dates.
                           </p>
-                          <Button variant="outline" disabled={busy} onClick={() => download("account")}>Download account data</Button>
+                          <Button variant="outline" disabled={busy}
+                            onClick={() => action.mutate({ type: "download", format: "account" })}>Download account data</Button>
                           <Button variant="destructive" className="ml-2" disabled={busy} onClick={() => {
                             action.reset()
                             setDeleting(true)

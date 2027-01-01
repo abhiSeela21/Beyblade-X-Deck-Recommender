@@ -5,6 +5,13 @@ export function guestRows(hosted: boolean, parts: Part[]): InventoryRow[] {
   const key = hosted ? "deck-scout-guest-inventory-v1" : "deck-scout-inventory-v1"
   const rows = JSON.parse(localStorage.getItem(key) ?? "[]")
   if (!Array.isArray(rows)) throw new Error("Could not read the guest inventory.")
+  const candidates = new Map<string, Part[]>()
+  for (const part of parts) {
+    const identity = `${part.kind}:${normalize(part.name)}`
+    const group = candidates.get(identity) ?? []
+    group.push(part)
+    candidates.set(identity, group)
+  }
   const matches = new Map<number, number>()
   const resolved = rows.map(row => {
     const { name, kind, quantity } = row ?? {}
@@ -12,9 +19,10 @@ export function guestRows(hosted: boolean, parts: Part[]): InventoryRow[] {
       !Number.isInteger(quantity) || quantity < 0 || quantity > 99) {
       throw new Error("Check the guest inventory before copying it.")
     }
-    const candidates = parts.filter(part => part.kind === kind && normalize(part.name) === normalize(name))
-    const exact = candidates.filter(part => part.name === name)
-    const options = exact.length ? exact : normalize(name) ? candidates : []
+    const normalized = normalize(name)
+    const group = candidates.get(`${kind}:${normalized}`) ?? []
+    const exact = group.filter(part => part.name === name)
+    const options = exact.length ? exact : normalized ? group : []
     const part = !row.unresolved && options.length === 1 ? options[0] : null
     if (part) matches.set(part.id, (matches.get(part.id) ?? 0) + 1)
     return { name, kind, quantity, part }
@@ -38,5 +46,8 @@ export function compareRows(account: InventoryRow[], guest: InventoryRow[]) {
       entries.set(key, { ...entries.get(key), [source]: row })
     }
   }
-  return Array.from(entries.values())
+  return Array.from(entries.values(), entry => ({
+    ...entry,
+    differs: entry.account?.quantity !== entry.guest?.quantity,
+  }))
 }
