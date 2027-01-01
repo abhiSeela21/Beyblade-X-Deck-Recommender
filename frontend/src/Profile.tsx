@@ -98,9 +98,8 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
       if (!(error instanceof ApiError && error.status === 429)) setReview(null)
     },
   })
-  const error = inventory.error ?? action.error
-  const expired = error instanceof ApiError && (error.status === 401 ||
-    error instanceof AccountChanged || (error.status === 409 && inventory.isError))
+  const expired = [inventory.error, action.error].some(error =>
+    error instanceof AccountChanged || (error instanceof ApiError && error.status === 401))
   useLayoutEffect(() => {
     if (expired && client.getQueryData(accountSession(config).queryKey) === session) {
       endSession(deleting ? "Session ended. Contact Support to confirm deletion." : "Session ended. Sign in again.")
@@ -130,7 +129,9 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
   function importBackup(backup: File) {
     action.mutate(async signal => {
       if (backup.size > 4 * 1024 ** 2 + 192 * 1024) throw new Error("Choose a smaller inventory backup.")
-      const preview = await api.previewBackup(session, JSON.parse(await backup.text()), signal)
+      const text = await backup.text()
+      if (!current() || signal.aborted) return
+      const preview = await api.previewBackup(session, JSON.parse(text), signal)
       if (!current()) return
       if (preview.version !== saved?.version) {
         await inventory.refetch()

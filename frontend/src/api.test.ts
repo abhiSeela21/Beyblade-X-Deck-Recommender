@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { createApi } from "./api"
+import { AccountChanged, createApi } from "./api"
 import type { Config } from "./config"
 
 afterEach(() => vi.unstubAllGlobals())
@@ -25,6 +25,16 @@ test.each([true, false])("routes the catalog and explicit actions in hosted=%s",
 })
 
 const blade = { name: "Blade", part_id: 1, observation_count: 1, distinct_events: 1 }
+
+test("a stale inventory replacement retains its version conflict", async () => {
+  const api = createApi({ hosted: true } as Config)
+  vi.stubGlobal("fetch", async () => Response.json({ detail: "Reload before saving." }, { status: 409 }))
+  const save = api.saveInventory(
+    { username: "fixture", csrf_token: "fixture-token" }, { version: 1, rows: [] }, new AbortController().signal,
+  )
+  await expect(save).rejects.not.toBeInstanceOf(AccountChanged)
+  await expect(save).rejects.toMatchObject({ status: 409, message: "Reload before saving." })
+})
 
 test("requires explicit session termination and the correct owner on hosted writes", async () => {
   const api = createApi({ hosted: true } as Config)

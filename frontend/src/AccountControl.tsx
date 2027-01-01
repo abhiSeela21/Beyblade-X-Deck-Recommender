@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ApiError, createApi, type Session } from "./api"
@@ -11,9 +11,11 @@ import { googleSignIn } from "./google"
 import { ThemeControl } from "./ThemeControl"
 import { Profile } from "./Profile"
 
+const sessionChannel = "deck-scout-session"
+
 function announceSessionChange() {
   if (typeof BroadcastChannel === "undefined") return
-  const channel = new BroadcastChannel("deck-scout-session")
+  const channel = new BroadcastChannel(sessionChannel)
   channel.postMessage("changed")
   channel.close()
 }
@@ -25,29 +27,43 @@ export function AccountControl({ config, session }: {
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState("")
-  const [retryLogout, setRetryLogout] = useState(false)
+  const [retryOwner, setRetryOwner] = useState<string | null>(null)
   const generation = useRef(0)
   const sessionKey = accountSession(config).queryKey
-  function endSession(message: string, retry = false) {
+  const clearSession = useCallback(() => {
     generation.current++
-    void client.cancelQueries({ queryKey: sessionKey })
-    client.setQueryData<Session | null>(sessionKey, null)
+    const key = accountSession(config).queryKey
+    void client.cancelQueries({ queryKey: key })
+    client.setQueryData<Session | null>(key, null)
+  }, [client, config])
+  function endSession(message: string, retry: string | null = null) {
+    clearSession()
     login.reset()
-    setRetryLogout(retry)
+    setRetryOwner(retry)
     setNotice(message)
     announceSessionChange()
   }
   const logout = useMutation({
-    mutationFn: async (account?: Session) => {
+    mutationFn: async (owner: string) => {
       const api = createApi(config)
-      const active = account ?? await api.session()
+      const active = retryOwner ? await api.session() : session.data
+      if (active && active.username !== owner) return active
       if (active) await api.logout(active)
+      return null
     },
     gcTime: 0,
-    onSuccess: () => endSession("Signed out."),
-    onError: error => {
+    onSuccess: active => {
+      if (active) {
+        setRetryOwner(null)
+        setNotice("")
+        client.setQueryData(sessionKey, active)
+        return
+      }
+      endSession("Signed out.")
+    },
+    onError: (error, owner) => {
       if (error instanceof ApiError && error.status === 401) endSession("Session ended.")
-      else endSession("Sign-out unconfirmed. Retry before leaving this device.", true)
+      else endSession("Sign-out unconfirmed. Retry before leaving this device.", owner)
     },
   })
   const login = useMutation({
@@ -76,13 +92,10 @@ export function AccountControl({ config, session }: {
   })
   const { refetch } = session
   useEffect(() => {
-    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("deck-scout-session")
+    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(sessionChannel)
     function refresh() {
-      if (retryLogout) return
-      generation.current++
-      const key = accountSession(config).queryKey
-      void client.cancelQueries({ queryKey: key })
-      client.setQueryData<Session | null>(key, null)
+      if (retryOwner) return
+      clearSession()
       setNotice("")
       void refetch()
     }
@@ -100,17 +113,17 @@ export function AccountControl({ config, session }: {
       window.removeEventListener("pageshow", onPageShow)
       document.removeEventListener("visibilitychange", onVisibility)
     }
-  }, [client, config, refetch, session.data, retryLogout, logout.isPending])
+  }, [clearSession, refetch, session.data, retryOwner, logout.isPending])
   const error = session.data ? null : login.error || session.error
   return (
     <>
       <div className="flex justify-end gap-2">
         <ThemeControl />
-        {retryLogout ? (
-          <Button disabled={logout.isPending} onClick={() => logout.mutate()}>Retry sign-out</Button>
+        {retryOwner ? (
+          <Button disabled={logout.isPending} onClick={() => logout.mutate(retryOwner)}>Retry sign-out</Button>
         ) : session.data ? (
           <Profile config={config} session={session.data} key={session.data.csrf_token}
-            endSession={endSession} logout={() => logout.mutate(session.data!)} signingOut={logout.isPending} />
+            endSession={endSession} logout={() => logout.mutate(session.data!.username)} signingOut={logout.isPending} />
         ) : config.hosted ? (
           <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"
             aria-label="Sign in with Google" disabled={session.isFetching || login.isPending}

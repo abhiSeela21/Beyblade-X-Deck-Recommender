@@ -54,6 +54,48 @@ test("a delayed inventory response cannot restore private data after sign-out", 
   expect(view.queryByRole("dialog")).toBeNull()
 })
 
+test.each([true, false])("retrying an unconfirmed sign-out checks the original owner (changed=%s)", async changed => {
+  const user = userEvent.setup()
+  const original = { username: "first", csrf_token: "first-token" }
+  const replacement = changed ? { username: "second", csrf_token: "second-token" } : original
+  const logout = vi.fn()
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/logout")) return logout()
+    if (url.endsWith("/session")) return Response.json(replacement)
+    if (url.endsWith("/inventory")) return Response.json({ username: original.username, version: 0, rows: [] })
+    return Response.json({ eligible_events: 1 })
+  })
+  const view = workspace(true, original)
+  await user.click(view.getByRole("button", { name: "Profile" }))
+  await user.click(view.getByRole("button", { name: "Sign out" }))
+  await user.click(await view.findByRole("button", { name: "Retry sign-out" }))
+  await view.findByRole("button", { name: changed ? "Profile" : "Sign in with Google" })
+  expect(logout).toHaveBeenCalledTimes(changed ? 1 : 2)
+  expect(view.client.getQueryData(["hosted", "session"])).toEqual(changed ? replacement : null)
+})
+
+test.each(["Export inventory", "Download account data"])("%s clears private state after an account mismatch", async name => {
+  const user = userEvent.setup()
+  const account = { username: "first", csrf_token: "first-token" }
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/export")) return Response.json({ detail: "Account changed" }, { status: 409 })
+    if (url.endsWith("/inventory")) return Response.json({ username: account.username, version: 1, rows: [
+      { part_id: 1, name: "Private blade", kind: "blade", quantity: 4, version: 1 },
+    ] })
+    return Response.json({ eligible_events: 1 })
+  })
+  const view = workspace(true, account)
+  await user.click(view.getByRole("button", { name: "Profile" }))
+  await view.findByText(/4 copies/)
+  if (name === "Download account data") await user.click(view.getByText("Account data and deletion"))
+  await user.click(view.getByRole("button", { name }))
+  await view.findByRole("button", { name: "Sign in with Google" })
+  expect(view.client.getQueriesData({ queryKey: ["inventory"] })).toEqual([])
+  expect(view.queryByRole("dialog")).toBeNull()
+})
+
 test("a session refresh that started during login cannot overwrite the newer account", async () => {
   const user = userEvent.setup()
   let finish!: (response: Response) => void

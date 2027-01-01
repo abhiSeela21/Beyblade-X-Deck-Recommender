@@ -180,6 +180,13 @@ export function createApi(config: Config) {
 
   function accountRequest<T>(session: Session, path: string, method = "GET", body?: unknown, signal?: AbortSignal) {
     return request<T>("/api/account" + path, method, body, signal, session.csrf_token, session.username)
+      .catch(error => {
+        // Only inventory replacement uses 409 for a version conflict.
+        if (config.hosted && method !== "PUT" && error instanceof ApiError && error.status === 409) {
+          throw new AccountChanged()
+        }
+        throw error
+      })
   }
 
   return {
