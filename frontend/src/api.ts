@@ -170,6 +170,15 @@ export function createApi(config: Config) {
   }
 
   return {
+    async exportAccount(session: Session, inventoryOnly: boolean) {
+      const path = inventoryOnly ? "/inventory/export" : "/export"
+      const data = await accountRequest<{ format: string; version: number; account_id?: string }>(session, path)
+      const format = inventoryOnly ? "deck-scout-account-inventory" : "deck-scout-account-data"
+      if (data?.format !== format || data.version !== 1 || (!inventoryOnly && data.account_id !== session.username)) {
+        throw new ApiError("Could not verify the account download.", 200, null)
+      }
+      return data
+    },
     async inventory(session: Session, signal?: AbortSignal) {
       const data = await accountRequest<Inventory & { username: string }>(session, "/inventory", "GET", undefined, signal)
       if (data?.username !== session.username) throw new ApiError("The signed-in account changed.", 409, null)

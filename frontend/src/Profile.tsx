@@ -100,6 +100,19 @@ export function Profile({ config, session }: { config: Config; session: Session 
     })
   }
 
+  function download(inventoryOnly: boolean) {
+    action.mutate(async () => {
+      const data = await api.exportAccount(session, inventoryOnly)
+      const json = JSON.stringify(data, null, inventoryOnly ? 0 : 2)
+      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }))
+      const link = document.createElement("a")
+      link.href = url
+      link.download = `${data.format}.json`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+  }
+
   function save(rows: InventoryRow[]) {
     if (!review) return
     action.mutate(async () => {
@@ -157,12 +170,20 @@ export function Profile({ config, session }: { config: Config; session: Session 
                 {!config.lanSync && <Button variant="outline" disabled={busy} onClick={reviewGuest}>Review guest copy</Button>}
                 {config.hosted && (
                   <>
+                    <Button variant="outline" disabled={busy} onClick={() => download(true)}>Export inventory</Button>
                     <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>Import to account</Button>
                     <input type="file" ref={file} hidden accept=".json,application/json" onChange={event => {
                       const selected = event.target.files?.[0]
                       event.target.value = ""
                       if (selected) importBackup(selected)
                     }} />
+                    <details className="space-y-3">
+                      <summary className="cursor-pointer font-medium">Account data</summary>
+                      <p className="text-sm text-muted-foreground">
+                        This private JSON includes your identity, inventory and device expiry dates.
+                      </p>
+                      <Button variant="outline" disabled={busy} onClick={() => download(false)}>Download account data</Button>
+                    </details>
                   </>
                 )}
               </>

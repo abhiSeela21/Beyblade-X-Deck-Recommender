@@ -1,5 +1,7 @@
 """Exercise the compiled hosted preview with synthetic data and same-origin assets."""
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import expect
@@ -162,3 +164,20 @@ def test_preview_google_login(hosted_preview, page, factory):
     choice.select_option("guest")
     page.get_by_role("button", name="Save choices").click()
     expect(dialog).to_contain_text("3 copies")
+    with page.expect_download() as backup:
+        page.get_by_role("button", name="Export inventory").click()
+    assert backup.value.suggested_filename == "deck-scout-account-inventory.json"
+    page.locator("input[type=file]").set_input_files(backup.value.path())
+    expect(dialog).to_contain_text("Review account import")
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    page.get_by_text("Account data", exact=True).click()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download account data").click()
+    assert download.value.suggested_filename == "deck-scout-account-data.json"
+    data = json.loads(download.value.path().read_text())
+    assert data["format"] == "deck-scout-account-data"
+    assert data["version"] == 1
+    assert data["firebase_uid"] == "preview-owner"
+    assert data["inventory"]["rows"][0]["quantity"] == 3
+    assert data["session_expirations"]
+    assert "csrf_token" not in data
