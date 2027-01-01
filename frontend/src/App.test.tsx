@@ -70,10 +70,35 @@ test.each([true, false])("retrying an unconfirmed sign-out checks the original o
   const view = workspace(true, original)
   await user.click(view.getByRole("button", { name: "Profile" }))
   await user.click(view.getByRole("button", { name: "Sign out" }))
+  expect(logout).toHaveBeenCalledTimes(1)
   await user.click(await view.findByRole("button", { name: "Retry sign-out" }))
   await view.findByRole("button", { name: changed ? "Profile" : "Sign in with Google" })
   expect(logout).toHaveBeenCalledTimes(changed ? 1 : 2)
   expect(view.client.getQueryData(["hosted", "session"])).toEqual(changed ? replacement : null)
+})
+
+test.each([204, 503])("a delayed sign-out response (%s) cannot clear a newer session", async status => {
+  const user = userEvent.setup()
+  const original = { username: "first", csrf_token: "first-token" }
+  const replacement = { username: "second", csrf_token: "second-token" }
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/logout")) return pending
+    if (url.endsWith("/session")) return Response.json(replacement)
+    if (url.endsWith("/inventory")) return Response.json({ username: original.username, version: 0, rows: [] })
+    return Response.json({ eligible_events: 1 })
+  })
+  const view = workspace(true, original)
+  await user.click(view.getByRole("button", { name: "Profile" }))
+  await user.click(view.getByRole("button", { name: "Sign out" }))
+  const channel = new BroadcastChannel("deck-scout-session")
+  channel.postMessage("changed")
+  await waitFor(() => expect(view.client.getQueryData(["hosted", "session"])).toEqual(replacement))
+  channel.close()
+  await act(async () => finish(status === 204 ? new Response(null, { status }) : Response.json({}, { status })))
+  expect(view.client.getQueryData(["hosted", "session"])).toEqual(replacement)
+  expect(view.queryByRole("button", { name: "Retry sign-out" })).toBeNull()
 })
 
 test.each(["Export inventory", "Download account data"])("%s clears private state after an account mismatch", async name => {

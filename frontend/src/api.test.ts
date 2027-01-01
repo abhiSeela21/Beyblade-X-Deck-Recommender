@@ -84,6 +84,17 @@ test("rejects unconfirmed replacements and invalid hosted snapshots", async () =
   }
 })
 
+test("rejects import previews that omit, change or resolve uploaded rows", async () => {
+  const api = createApi({ hosted: true } as Config)
+  const session = { username: "fixture", csrf_token: "fixture-token" }
+  const row = { kind: "bit", name: "Unknown", quantity: 2 }
+  const backup = { format: "deck-scout-account-inventory", version: 1, rows: [{ ...row, unresolved: true }] }
+  for (const rows of [[], [{ ...row, part_id: 1 }], [{ ...row, part_id: null, quantity: 1 }]]) {
+    vi.stubGlobal("fetch", async () => Response.json({ version: 1, rows }))
+    await expect(api.previewBackup(session, backup, new AbortController().signal)).rejects.toThrow("invalid inventory")
+  }
+})
+
 test("rejects malformed or private fields in downloadable inventory backups", async () => {
   const api = createApi({ hosted: true } as Config)
   const session = { username: "fixture", csrf_token: "fixture-token" }

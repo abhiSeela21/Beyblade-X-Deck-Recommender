@@ -1,10 +1,15 @@
 import type { InventoryRow, Part } from "./api"
 import { normalize } from "./partSearch"
 
-export function guestRows(hosted: boolean, parts: Part[]): InventoryRow[] {
+export function readGuestRows(hosted: boolean) {
   const key = hosted ? "deck-scout-guest-inventory-v1" : "deck-scout-inventory-v1"
   const rows = JSON.parse(localStorage.getItem(key) ?? "[]")
   if (!Array.isArray(rows)) throw new Error("Could not read the guest inventory.")
+  return rows
+}
+
+export function guestRows(hosted: boolean, parts: Part[]): InventoryRow[] {
+  const rows = readGuestRows(hosted)
   const candidates = new Map<string, Part[]>()
   for (const part of parts) {
     const identity = `${part.kind}:${normalize(part.name)}`

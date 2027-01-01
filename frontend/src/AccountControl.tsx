@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ApiError, createApi, type Session } from "./api"
@@ -13,13 +13,6 @@ import { Profile } from "./Profile"
 
 const sessionChannel = "deck-scout-session"
 
-function announceSessionChange() {
-  if (typeof BroadcastChannel === "undefined") return
-  const channel = new BroadcastChannel(sessionChannel)
-  channel.postMessage("changed")
-  channel.close()
-}
-
 export function AccountControl({ config, session }: {
   config: Config
   session: UseQueryResult<Session | null>
@@ -28,10 +21,14 @@ export function AccountControl({ config, session }: {
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState("")
   const [retryOwner, setRetryOwner] = useState<string | null>(null)
+  const channel = useRef<BroadcastChannel | null>(null)
+  const [reviewGuest, setReviewGuest] = useState(false)
+  const controls = useRef<HTMLDivElement>(null)
   const generation = useRef(0)
   const sessionKey = accountSession(config).queryKey
   const clearSession = useCallback(() => {
     generation.current++
+    setReviewGuest(false)
     const key = accountSession(config).queryKey
     void client.cancelQueries({ queryKey: key })
     client.setQueryData<Session | null>(key, null)
@@ -41,11 +38,10 @@ export function AccountControl({ config, session }: {
     login.reset()
     setRetryOwner(retry)
     setNotice(message)
-    announceSessionChange()
+    channel.current?.postMessage("changed")
   }
   const logout = useMutation({
-    mutationFn: async (owner: string) => {
-      const started = generation.current
+    mutationFn: async ({ owner, started }: { owner: string; started: number }) => {
       const api = createApi(config)
       const active = retryOwner ? await api.session() : session.data
       if (started !== generation.current) return
@@ -54,8 +50,8 @@ export function AccountControl({ config, session }: {
       return null
     },
     gcTime: 0,
-    onSuccess: active => {
-      if (active === undefined) return
+    onSuccess: (active, { started }) => {
+      if (started !== generation.current || active === undefined) return
       if (active) {
         setRetryOwner(null)
         setNotice("")
@@ -64,11 +60,15 @@ export function AccountControl({ config, session }: {
       }
       endSession("Signed out.")
     },
-    onError: (error, owner) => {
+    onError: (error, { owner, started }) => {
+      if (started !== generation.current) return
       if (error instanceof ApiError && error.status === 401) endSession("Session ended.")
       else endSession("Sign-out unconfirmed. Retry before leaving this device.", owner)
     },
   })
+  function signOut(owner: string) {
+    logout.mutate({ owner, started: generation.current })
+  }
   const login = useMutation({
     gcTime: 0,
     mutationFn: async (form?: HTMLFormElement) => {
@@ -83,24 +83,30 @@ export function AccountControl({ config, session }: {
       void client.cancelQueries({ queryKey: sessionKey })
       setOpen(false)
       setNotice("")
-      announceSessionChange()
+      channel.current?.postMessage("changed")
       if (started !== generation.current) {
         login.reset()
         void session.refetch()
         return
       }
+      setReviewGuest(config.hosted)
       client.setQueryData(sessionKey, account)
       login.reset()
     },
   })
   const { refetch } = session
+  const previousControl = useRef(session.data)
+  useLayoutEffect(() => {
+    if (previousControl.current !== session.data && document.activeElement === document.body) {
+      controls.current?.querySelector<HTMLButtonElement>("button")?.focus()
+    }
+    previousControl.current = session.data
+  }, [session.data])
   useEffect(() => {
-    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(sessionChannel)
+    channel.current = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(sessionChannel)
     function refresh() {
-      if (retryOwner) {
-        generation.current++
-        return
-      }
+      if (retryOwner && !logout.isPending) return
+      setRetryOwner(null)
       clearSession()
       setNotice("")
       void refetch()
@@ -111,11 +117,12 @@ export function AccountControl({ config, session }: {
     function onVisibility() {
       if (!document.hidden && session.data && !logout.isPending) void refetch()
     }
-    if (channel) channel.onmessage = refresh
+    if (channel.current) channel.current.onmessage = refresh
     window.addEventListener("pageshow", onPageShow)
     document.addEventListener("visibilitychange", onVisibility)
     return () => {
-      channel?.close()
+      channel.current?.close()
+      channel.current = null
       window.removeEventListener("pageshow", onPageShow)
       document.removeEventListener("visibilitychange", onVisibility)
     }
@@ -125,43 +132,46 @@ export function AccountControl({ config, session }: {
     <>
       <div className="flex justify-end gap-2">
         <ThemeControl />
-        {retryOwner ? (
-          <Button disabled={logout.isPending} onClick={() => logout.mutate(retryOwner)}>Retry sign-out</Button>
-        ) : session.data ? (
-          <Profile config={config} session={session.data} key={session.data.csrf_token}
-            endSession={endSession} logout={() => logout.mutate(session.data!.username)} signingOut={logout.isPending} />
-        ) : config.hosted ? (
-          <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"
-            aria-label="Sign in with Google" disabled={session.isFetching || login.isPending}
-            onClick={() => login.mutate()}>
-            <UserRound />
-            <span className="hidden sm:inline">{login.isPending ? "Signing in…" : "Sign in with Google"}</span>
-          </Button>
-        ) : (
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="Account" disabled={session.isFetching}>
-                <UserRound />
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogTitle>Local account inventory</DialogTitle>
-              <DialogDescription>Sign in to use your saved account inventory in the Builder.</DialogDescription>
-              <form className="grid gap-3" onSubmit={event => {
-                event.preventDefault()
-                login.mutate(event.currentTarget)
-              }}>
-                <label htmlFor="account-username">Username</label>
-                <Input id="account-username" name="username" autoComplete="username" maxLength={64} required />
-                <label htmlFor="account-password">Password</label>
-                <Input id="account-password" name="password" type="password" autoComplete="current-password"
-                  maxLength={256} required />
-                {error && <p role="alert">{error.message}</p>}
-                <Button disabled={login.isPending || session.isFetching}>{login.isPending ? "Signing in…" : "Sign in"}</Button>
-              </form>
-            </DialogContent>
-          </Dialog>
-        )}
+        <div ref={controls}>
+          {retryOwner ? (
+            <Button disabled={logout.isPending} onClick={() => signOut(retryOwner)}>Retry sign-out</Button>
+          ) : session.data ? (
+            <Profile config={config} session={session.data} key={session.data.csrf_token}
+              reviewOnLogin={reviewGuest} endSession={endSession}
+              logout={() => signOut(session.data!.username)} signingOut={logout.isPending} />
+          ) : config.hosted ? (
+            <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"
+              aria-label="Sign in with Google" disabled={session.isFetching || login.isPending}
+              onClick={() => login.mutate()}>
+              <UserRound />
+              <span className="hidden sm:inline">{login.isPending ? "Signing in…" : "Sign in with Google"}</span>
+            </Button>
+          ) : (
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="Account" disabled={session.isFetching}>
+                  <UserRound />
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogTitle>Local account inventory</DialogTitle>
+                <DialogDescription>Sign in to use your saved account inventory in the Builder.</DialogDescription>
+                <form className="grid gap-3" onSubmit={event => {
+                  event.preventDefault()
+                  login.mutate(event.currentTarget)
+                }}>
+                  <label htmlFor="account-username">Username</label>
+                  <Input id="account-username" name="username" autoComplete="username" maxLength={64} required />
+                  <label htmlFor="account-password">Password</label>
+                  <Input id="account-password" name="password" type="password" autoComplete="current-password"
+                    maxLength={256} required />
+                  {error && <p role="alert">{error.message}</p>}
+                  <Button disabled={login.isPending || session.isFetching}>{login.isPending ? "Signing in…" : "Sign in"}</Button>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )}
+        </div>
       </div>
       {error && !open && <p role="alert" className="col-span-full text-right text-sm text-[var(--error)]">{error.message}</p>}
       {notice && !open && <p role="status" className="col-span-full text-right text-sm">{notice}</p>}

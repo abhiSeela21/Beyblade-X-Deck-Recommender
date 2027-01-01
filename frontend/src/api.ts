@@ -238,7 +238,8 @@ export function createApi(config: Config) {
     return request<T>("/api/account" + path, { ...options, session })
       .catch(error => {
         // Only inventory replacement uses 409 for a version conflict.
-        if (config.hosted && options.method !== "PUT" && error instanceof ApiError && error.status === 409) {
+        const replacement = path === "/inventory" && options.method === "PUT"
+        if (config.hosted && !replacement && error instanceof ApiError && error.status === 409) {
           throw new AccountChanged()
         }
         throw error
@@ -267,7 +268,15 @@ export function createApi(config: Config) {
     },
     async previewBackup(session: Session, backup: unknown, signal: AbortSignal) {
       const data = await accountRequest<Inventory>(session, "/inventory/preview", { method: "POST", body: backup, signal })
-      if (!validInventory(data, true)) throw new ApiError("BeyBuilder returned an invalid inventory preview.", 200, null)
+      const source = backup as InventoryBackup
+      if (!validInventory(data, true) || !Array.isArray(source?.rows) || data.rows.length !== source.rows.length ||
+        !data.rows.every((row, index) => {
+          const original = source.rows[index]
+          return row.kind === original?.kind && row.name === original.name && row.quantity === original.quantity &&
+            (!original.unresolved || row.part_id === null)
+        })) {
+        throw new ApiError("BeyBuilder returned an invalid inventory preview.", 200, null)
+      }
       return data
     },
     async saveInventory(session: Session, inventory: Inventory, signal: AbortSignal) {

@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { AccountChanged, ApiError, createApi, type Inventory, type InventoryRow, type Session } from "./api"
 import type { Config } from "./config"
-import { compareRows, guestRows } from "./guestInventory"
+import { compareRows, guestRows, readGuestRows } from "./guestInventory"
 import { accountSession, inventoryKey, workspaceQueries } from "./query"
 
 type Review = { source: "guest" | "import"; inventory: Inventory }
@@ -65,16 +65,20 @@ function GuestComparison({ saved, guest, save }: {
   )
 }
 
-export function Profile({ config, session, endSession, logout, signingOut }: {
+export function Profile({ config, session, endSession, logout, signingOut, reviewOnLogin }: {
   config: Config
   session: Session
   endSession: (message: string) => void
   logout: () => void
   signingOut: boolean
+  reviewOnLogin: boolean
 }) {
   const client = useQueryClient()
   const api = createApi(config)
   const [open, setOpen] = useState(false)
+  const [promptGuest, setPromptGuest] = useState(reviewOnLogin)
+  const restoreDeleteFocus = useRef(false)
+  const deleteButton = useRef<HTMLButtonElement>(null)
   const [deleting, setDeleting] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -84,9 +88,9 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
     requests.current = controller
     return () => controller.abort()
   }, [session])
-  function current() {
+  const current = useCallback(() => {
     return client.getQueryData(accountSession(config).queryKey) === session
-  }
+  }, [client, config, session])
   const key = inventoryKey(config, session.username)
   const [needsReload, setNeedsReload] = useState(false)
   const inventory = useQuery({
@@ -118,11 +122,38 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
   const expired = [inventory.error, action.error].some(error =>
     error instanceof AccountChanged || (error instanceof ApiError && error.status === 401))
   useLayoutEffect(() => {
-    if (expired && client.getQueryData(accountSession(config).queryKey) === session) {
+    if (expired && current()) {
       endSession(deleting ? "Session ended. Contact Support to confirm deletion." : "Session ended. Sign in again.")
     }
-  }, [client, config, deleting, endSession, expired, session])
+  }, [current, deleting, endSession, expired])
   const busy = inventory.isFetching || action.isPending || signingOut
+  const { mutate } = action
+  useEffect(() => {
+    if (!promptGuest) return
+    if (!open) {
+      try {
+        if (readGuestRows(true).length) setOpen(true)
+        else setPromptGuest(false)
+      } catch {
+        setPromptGuest(false)
+      }
+    } else if (saved && !busy) {
+      setPromptGuest(false)
+      mutate({ type: "reviewGuest" })
+    }
+  }, [promptGuest, open, saved, busy, mutate])
+  useLayoutEffect(() => {
+    if (!deleting && restoreDeleteFocus.current) {
+      restoreDeleteFocus.current = false
+      deleteButton.current?.focus()
+    }
+  }, [deleting])
+
+  function cancelDeletion() {
+    restoreDeleteFocus.current = true
+    action.reset()
+    setDeleting(false)
+  }
   const { refetch } = inventory
   useEffect(() => {
     if (!open || busy || review || deleting || needsReload) return
@@ -191,6 +222,7 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
   return (
     <Dialog open={open} onOpenChange={next => {
       if (action.isPending || signingOut) return
+      setPromptGuest(false)
       setOpen(next)
       setDeleting(false)
       setReview(null)
@@ -203,7 +235,7 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
         showCloseButton={!deleting} onEscapeKeyDown={event => {
           if (deleting) {
             event.preventDefault()
-            if (!busy) setDeleting(false)
+            if (!busy) cancelDeletion()
           }
         }}>
         {deleting ? (
@@ -216,10 +248,7 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
             </DialogDescription>
             {action.error && <p role="alert">{action.error instanceof ApiError && action.error.status >= 400
               ? action.error.message : "Deletion unconfirmed. Reload to check your session or contact Support."}</p>}
-            <Button autoFocus variant="outline" disabled={busy} onClick={() => {
-              action.reset()
-              setDeleting(false)
-            }}>Cancel</Button>
+            <Button autoFocus variant="outline" disabled={busy} onClick={cancelDeletion}>Cancel</Button>
             <Button variant="destructive" disabled={busy} onClick={() => action.mutate({ type: "delete" })}>
               {action.isPending ? "Deleting account…" : "Permanently delete account"}
             </Button>
@@ -269,14 +298,14 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
                           event.target.value = ""
                           if (selected) action.mutate({ type: "import", file: selected })
                         }} />
-                        <details className="space-y-3">
+                        <details open={restoreDeleteFocus.current} className="space-y-3">
                           <summary className="cursor-pointer font-medium">Account data and deletion</summary>
                           <p className="text-sm text-muted-foreground">
                             This private JSON includes your identity, inventory and device expiry dates.
                           </p>
                           <Button variant="outline" disabled={busy}
                             onClick={() => action.mutate({ type: "download", format: "account" })}>Download account data</Button>
-                          <Button variant="destructive" className="ml-2" disabled={busy} onClick={() => {
+                          <Button ref={deleteButton} variant="destructive" className="ml-2" disabled={busy} onClick={() => {
                             action.reset()
                             setDeleting(true)
                           }}>Delete account</Button>
