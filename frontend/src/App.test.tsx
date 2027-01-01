@@ -47,7 +47,7 @@ test("a delayed inventory response cannot restore private data after sign-out", 
   await user.click(view.getByRole("button", { name: "Sign out" }))
   await view.findByRole("button", { name: "Sign in with Google" })
   await act(async () => finish(Response.json({ username: account.username, version: 1, rows: [
-    { part_id: 1, name: "Private blade", kind: "blade", quantity: 4 },
+    { part_id: 1, name: "Private blade", kind: "blade", quantity: 4, version: 1 },
   ] })))
   expect(view.client.getQueriesData({ queryKey: ["inventory"] })).toEqual([])
   expect(useWorkspace.getState().quantityDrafts).toEqual({})
@@ -96,6 +96,26 @@ test.each(["Export inventory", "Download account data"])("%s clears private stat
   expect(view.queryByRole("dialog")).toBeNull()
 })
 
+test("an unconfirmed replacement requires a fresh inventory read before another save", async () => {
+  const user = userEvent.setup()
+  const account = { username: "fixture", csrf_token: "fixture-token" }
+  const snapshot = { username: account.username, version: 1, rows: [] }
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/inventory")) return Response.json(snapshot)
+    if (url.endsWith("/parts")) return Response.json({ parts: [] })
+    return Response.json({ eligible_events: 1 })
+  })
+  localStorage.setItem("deck-scout-inventory-v1", JSON.stringify([{ kind: "bit", name: "Fixture", quantity: 2 }]))
+  const view = workspace(false, account)
+  await user.click(view.getByRole("button", { name: "Profile" }))
+  await user.click(await view.findByRole("button", { name: "Review guest copy" }))
+  await user.click(await view.findByRole("button", { name: "Save inventory to account" }))
+  await view.findByText(/Replacement unconfirmed/)
+  expect(view.queryByRole("button", { name: "Review guest copy" })).toBeNull()
+  await user.click(view.getByRole("button", { name: "Reload saved inventory" }))
+  await view.findByRole("button", { name: "Review guest copy" })
+})
+
 test("a session refresh that started during login cannot overwrite the newer account", async () => {
   const user = userEvent.setup()
   let finish!: (response: Response) => void
@@ -130,6 +150,7 @@ afterEach(() => {
   history.replaceState(null, "", "/")
   delete document.documentElement.dataset.theme
   localStorage.removeItem("beybuilder-theme")
+  localStorage.removeItem("deck-scout-inventory-v1")
   vi.unstubAllGlobals()
 })
 

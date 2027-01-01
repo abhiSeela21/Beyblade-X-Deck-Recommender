@@ -55,15 +55,33 @@ test("preserves row versions in snapshots and omits them from replacement writes
   const session = { username: "fixture", csrf_token: "fixture-token" }
   const row = { part_id: 1, kind: "blade", name: "Test blade", quantity: 0 }
   const snapshot = { username: session.username, version: 3, rows: [{ ...row, version: 2 }] }
-  const fetch = vi.fn(async () => Response.json(snapshot))
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json(snapshot))
+    .mockResolvedValueOnce(Response.json({ ...snapshot, version: 4 }))
   vi.stubGlobal("fetch", fetch)
   const saved = await api.inventory(session)
   expect(saved.rows[0].version).toBe(2)
   const updated = await api.saveInventory(session, saved, new AbortController().signal)
   expect(updated.rows[0].version).toBe(2)
+  expect(updated.version).toBe(4)
   expect(fetch).toHaveBeenLastCalledWith("/api/account/inventory", expect.objectContaining({
     method: "PUT", body: JSON.stringify({ version: 3, rows: [row] }),
   }))
+})
+
+test("rejects unconfirmed replacements and invalid hosted snapshots", async () => {
+  const api = createApi({ hosted: true } as Config)
+  const session = { username: "fixture", csrf_token: "fixture-token" }
+  const row = { part_id: 1, name: "Test blade", kind: "blade", quantity: 1, version: 1 }
+  const inventory = { version: 1, rows: [row] }
+  const signal = new AbortController().signal
+  vi.stubGlobal("fetch", async () => Response.json({ ...inventory, username: session.username }))
+  await expect(api.saveInventory(session, inventory, signal)).rejects.toThrow("unconfirmed")
+  for (const rows of [[row, row], Array(10001).fill({ ...row, part_id: null })]) {
+    vi.stubGlobal("fetch", async () => Response.json({ username: session.username, version: 2, rows }))
+    await expect(api.saveInventory(session, inventory, signal)).rejects.toThrow("invalid inventory")
+    await expect(api.previewBackup(session, {}, signal)).rejects.toThrow("invalid inventory")
+  }
 })
 
 test("rejects malformed or private fields in downloadable inventory backups", async () => {

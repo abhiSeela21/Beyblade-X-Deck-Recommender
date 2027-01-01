@@ -45,14 +45,17 @@ export function AccountControl({ config, session }: {
   }
   const logout = useMutation({
     mutationFn: async (owner: string) => {
+      const started = generation.current
       const api = createApi(config)
       const active = retryOwner ? await api.session() : session.data
+      if (started !== generation.current) return
       if (active && active.username !== owner) return active
       if (active) await api.logout(active)
       return null
     },
     gcTime: 0,
     onSuccess: active => {
+      if (active === undefined) return
       if (active) {
         setRetryOwner(null)
         setNotice("")
@@ -94,7 +97,10 @@ export function AccountControl({ config, session }: {
   useEffect(() => {
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(sessionChannel)
     function refresh() {
-      if (retryOwner) return
+      if (retryOwner) {
+        generation.current++
+        return
+      }
       clearSession()
       setNotice("")
       void refetch()

@@ -181,7 +181,8 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
         setNeedsReload(true)
         throw new Error("Replacement unconfirmed. Reload saved inventory before trying again.")
       }
-      await inventory.refetch()
+      const refreshed = await inventory.refetch()
+      if (current() && !refreshed.isSuccess) setNeedsReload(true)
       throw error
     }
   }
