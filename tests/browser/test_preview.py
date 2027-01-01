@@ -190,6 +190,16 @@ def test_preview_google_login(hosted_preview, page, factory):
     choice = dialog.get_by_role("combobox")
     expect(choice).to_have_value("account")
     choice.select_option("guest")
+    page.route(
+        "**/api/account/inventory",
+        lambda route: route.fulfill(
+            status=429, headers={"Retry-After": "5"}, json={"detail": "Retry later"}
+        ),
+        times=1,
+    )
+    page.get_by_role("button", name="Save choices").click()
+    expect(dialog.get_by_role("alert")).to_contain_text("5 seconds")
+    expect(choice).to_have_value("guest")
     page.get_by_role("button", name="Save choices").click()
     expect(dialog).to_contain_text("3 copies")
     with page.expect_download() as backup:
@@ -197,6 +207,9 @@ def test_preview_google_login(hosted_preview, page, factory):
     assert backup.value.suggested_filename == "deck-scout-account-inventory.json"
     page.locator("input[type=file]").set_input_files(backup.value.path())
     expect(dialog).to_contain_text("Review account import")
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    page.get_by_role("button", name="Review guest copy").click()
+    expect(dialog).to_contain_text("Both copies match")
     page.get_by_role("button", name="Cancel", exact=True).click()
     page.get_by_text("Account data and deletion", exact=True).click()
     with page.expect_download() as download:

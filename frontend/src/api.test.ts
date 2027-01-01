@@ -26,6 +26,20 @@ test.each([true, false])("routes the catalog and explicit actions in hosted=%s",
 
 const blade = { name: "Blade", part_id: 1, observation_count: 1, distinct_events: 1 }
 
+test("requires explicit session termination and the correct owner on hosted writes", async () => {
+  const api = createApi({ hosted: true } as Config)
+  const session = { username: "fixture", csrf_token: "fixture-token" }
+  const inventory = { version: 1, rows: [] }
+  vi.stubGlobal("fetch", async () => Response.json({ ...inventory, username: "other" }))
+  await expect(api.deleteAccount(session)).rejects.toThrow("unconfirmed")
+  await expect(api.logout(session)).rejects.toThrow("unconfirmed")
+  await expect(api.saveInventory(session, inventory, new AbortController().signal)).rejects.toThrow("changed")
+  vi.stubGlobal("fetch", async () => Response.json({
+    format: "deck-scout-account-inventory", version: 1, rows: [null],
+  }))
+  await expect(api.exportAccount(session, true, new AbortController().signal)).rejects.toThrow("verify")
+})
+
 test.each([
   ["blades", { blades: [null] }],
   ["blades", {}],

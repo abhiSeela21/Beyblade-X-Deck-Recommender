@@ -24,6 +24,10 @@ export function accountSession(config: Config) {
   })
 }
 
+export function inventoryKey(config: Config, username: string) {
+  return ["inventory", config.hosted, username] as const
+}
+
 export function workspaceQueries(config: Config, accountId: string | null) {
   const api = createApi(config)
   const scope = { hosted: config.hosted, lanSync: config.lanSync, accountId }

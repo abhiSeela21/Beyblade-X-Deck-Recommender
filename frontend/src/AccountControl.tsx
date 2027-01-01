@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ApiError, createApi, type Session } from "./api"
@@ -25,9 +25,11 @@ export function AccountControl({ config, session }: {
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState("")
-  const [retryLogout, setRetryLogout] = useState<Session | null>(null)
+  const [retryLogout, setRetryLogout] = useState(false)
+  const generation = useRef(0)
   const sessionKey = accountSession(config).queryKey
-  function endSession(message: string, retry: Session | null = null) {
+  function endSession(message: string, retry = false) {
+    generation.current++
     void client.cancelQueries({ queryKey: sessionKey })
     client.setQueryData<Session | null>(sessionKey, null)
     login.reset()
@@ -36,27 +38,39 @@ export function AccountControl({ config, session }: {
     announceSessionChange()
   }
   const logout = useMutation({
-    mutationFn: (account: Session) => createApi(config).logout(account),
+    mutationFn: async (account?: Session) => {
+      const api = createApi(config)
+      const active = account ?? await api.session()
+      if (active) await api.logout(active)
+    },
     gcTime: 0,
     onSuccess: () => endSession("Signed out."),
-    onError: (error, account) => {
+    onError: error => {
       if (error instanceof ApiError && error.status === 401) endSession("Session ended.")
-      else endSession("Sign-out unconfirmed. Retry before leaving this device.", account)
+      else endSession("Sign-out unconfirmed. Retry before leaving this device.", true)
     },
   })
   const login = useMutation({
     gcTime: 0,
-    mutationFn: (form?: HTMLFormElement) => {
-      if (!form) return googleSignIn(config)
+    mutationFn: async (form?: HTMLFormElement) => {
+      const started = generation.current
+      if (!form) return { account: await googleSignIn(config), started }
       const fields = new FormData(form)
       form.reset()
-      return createApi(config).localLogin(String(fields.get("username")), String(fields.get("password")))
+      const account = await createApi(config).localLogin(String(fields.get("username")), String(fields.get("password")))
+      return { account, started }
     },
-    onSuccess: account => {
+    onSuccess: ({ account, started }) => {
+      void client.cancelQueries({ queryKey: sessionKey })
       setOpen(false)
       setNotice("")
-      client.setQueryData(sessionKey, account)
       announceSessionChange()
+      if (started !== generation.current) {
+        login.reset()
+        void session.refetch()
+        return
+      }
+      client.setQueryData(sessionKey, account)
       login.reset()
     },
   })
@@ -65,6 +79,7 @@ export function AccountControl({ config, session }: {
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("deck-scout-session")
     function refresh() {
       if (retryLogout) return
+      generation.current++
       const key = accountSession(config).queryKey
       void client.cancelQueries({ queryKey: key })
       client.setQueryData<Session | null>(key, null)
@@ -92,9 +107,9 @@ export function AccountControl({ config, session }: {
       <div className="flex justify-end gap-2">
         <ThemeControl />
         {retryLogout ? (
-          <Button disabled={logout.isPending} onClick={() => logout.mutate(retryLogout)}>Retry sign-out</Button>
+          <Button disabled={logout.isPending} onClick={() => logout.mutate()}>Retry sign-out</Button>
         ) : session.data ? (
-          <Profile config={config} session={session.data} key={session.data.username}
+          <Profile config={config} session={session.data} key={session.data.csrf_token}
             endSession={endSession} logout={() => logout.mutate(session.data!)} signingOut={logout.isPending} />
         ) : config.hosted ? (
           <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"
@@ -123,7 +138,7 @@ export function AccountControl({ config, session }: {
                 <Input id="account-password" name="password" type="password" autoComplete="current-password"
                   maxLength={256} required />
                 {error && <p role="alert">{error.message}</p>}
-                <Button disabled={login.isPending}>{login.isPending ? "Signing in…" : "Sign in"}</Button>
+                <Button disabled={login.isPending || session.isFetching}>{login.isPending ? "Signing in…" : "Sign in"}</Button>
               </form>
             </DialogContent>
           </Dialog>

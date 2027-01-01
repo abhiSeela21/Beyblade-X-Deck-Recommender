@@ -54,6 +54,34 @@ test("a delayed inventory response cannot restore private data after sign-out", 
   expect(view.queryByRole("dialog")).toBeNull()
 })
 
+test("a session refresh that started during login cannot overwrite the newer account", async () => {
+  const user = userEvent.setup()
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  let reads = 0
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith("/login")) return pending
+    if (url.endsWith("/session")) {
+      if (++reads === 1) return new Promise<Response>(() => {})
+      return Response.json({ username: "new", csrf_token: "new-token" })
+    }
+    return Response.json({ eligible_events: 1 })
+  })
+  vi.stubGlobal("fetch", fetch)
+  const view = workspace()
+  await user.click(view.getByRole("button", { name: "Account" }))
+  await user.type(view.getByLabelText("Username"), "old")
+  await user.type(view.getByLabelText("Password"), "fixture")
+  await user.click(view.getByRole("button", { name: "Sign in" }))
+  const channel = new BroadcastChannel("deck-scout-session")
+  channel.postMessage("changed")
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/account/session", expect.anything()))
+  channel.close()
+  await act(async () => finish(Response.json({ username: "old", csrf_token: "old-token" })))
+  await view.findByRole("button", { name: "Profile" })
+  expect(view.client.getQueryData(["local", "session"])).toMatchObject({ username: "new" })
+})
+
 afterEach(() => {
   cleanup()
   onlineManager.setOnline(true)

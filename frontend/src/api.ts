@@ -24,15 +24,25 @@ export class ApiError extends Error {
   }
 }
 
+export class AccountChanged extends ApiError {
+  constructor() {
+    super("The signed-in account changed.", 409, null)
+  }
+}
+
 export type Session = { username: string; csrf_token: string }
 export type InventoryRow = { part_id: number | null; kind: string; name: string; quantity: number }
 export type Inventory = { version: number; rows: InventoryRow[] }
 
+function validInventoryRow(row: InventoryRow) {
+  return row && typeof row.kind === "string" && row.kind.trim() && typeof row.name === "string" && row.name.trim() &&
+    Number.isInteger(row.quantity) && row.quantity >= 0 && row.quantity <= 99
+}
+
 function checkedInventory(data: Inventory): Inventory {
   if (!Number.isSafeInteger(data?.version) || data.version < 0 || !Array.isArray(data.rows) ||
-    !data.rows.every(row => row && (row.part_id === null || (Number.isSafeInteger(row.part_id) && row.part_id > 0)) &&
-      typeof row.kind === "string" && typeof row.name === "string" &&
-      Number.isInteger(row.quantity) && row.quantity >= 0 && row.quantity <= 99)) {
+    !data.rows.every(row => validInventoryRow(row) &&
+      (row.part_id === null || (Number.isSafeInteger(row.part_id) && row.part_id > 0)))) {
     throw new ApiError("BeyBuilder returned an invalid inventory.", 200, null)
   }
   return { version: data.version, rows: data.rows.map(({ part_id, kind, name, quantity }) =>
@@ -145,7 +155,9 @@ export function createApi(config: Config) {
       if (signal?.aborted) throw error
       throw new ApiError("Could not reach BeyBuilder. Check your connection.", 0, null)
     }
-    if (response.status === 204) return undefined as T
+    const endsSession = path === "/api/account/logout" || path === "/api/account"
+    if (endsSession && response.status === 204) return undefined as T
+    if (endsSession && response.ok) throw new ApiError("Session change unconfirmed.", response.status, null)
     let data
     try {
       data = await response.json()
@@ -175,25 +187,36 @@ export function createApi(config: Config) {
     deleteAccount: (session: Session) => accountRequest<void>(session, "", "DELETE"),
     async exportAccount(session: Session, inventoryOnly: boolean, signal: AbortSignal) {
       const path = inventoryOnly ? "/inventory/export" : "/export"
-      const data = await accountRequest<{ format: string; version: number; account_id?: string }>(
+      const data = await accountRequest<{
+        format: string; version: number; account_id?: string; rows?: InventoryRow[]; inventory?: Inventory
+        session_expirations?: string[]; firebase_uid?: string
+      }>(
         session, path, "GET", undefined, signal,
       )
       const format = inventoryOnly ? "deck-scout-account-inventory" : "deck-scout-account-data"
-      if (data?.format !== format || data.version !== 1 || (!inventoryOnly && data.account_id !== session.username)) {
+      if (data?.format !== format || data.version !== 1 || (inventoryOnly
+        ? !Array.isArray(data.rows) || !data.rows.every(validInventoryRow)
+        : data.account_id !== session.username || typeof data.firebase_uid !== "string" ||
+          !Array.isArray(data.session_expirations) || !data.inventory)) {
         throw new ApiError("Could not verify the account download.", 200, null)
       }
+      if (data.inventory) checkedInventory(data.inventory)
       return data
     },
     async inventory(session: Session, signal?: AbortSignal) {
       const data = await accountRequest<Inventory & { username: string }>(session, "/inventory", "GET", undefined, signal)
-      if (data?.username !== session.username) throw new ApiError("The signed-in account changed.", 409, null)
+      if (data?.username !== session.username) throw new AccountChanged()
       return checkedInventory(data)
     },
     async previewBackup(session: Session, backup: unknown, signal: AbortSignal) {
       return checkedInventory(await accountRequest<Inventory>(session, "/inventory/preview", "POST", backup, signal))
     },
     async saveInventory(session: Session, inventory: Inventory, signal: AbortSignal) {
-      return checkedInventory(await accountRequest<Inventory>(session, "/inventory", "PUT", inventory, signal))
+      const data = await accountRequest<Inventory & { username?: string }>(session, "/inventory", "PUT", inventory, signal)
+      if (config.hosted && data?.username !== session.username) {
+        throw new AccountChanged()
+      }
+      return checkedInventory(data)
     },
     async session(signal?: AbortSignal) {
       try {

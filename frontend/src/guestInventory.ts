@@ -7,7 +7,7 @@ export function guestRows(hosted: boolean, parts: Part[]): InventoryRow[] {
   if (!Array.isArray(rows)) throw new Error("Could not read the guest inventory.")
   const matches = new Map<number, number>()
   const resolved = rows.map(row => {
-    const { name, kind, quantity } = row
+    const { name, kind, quantity } = row ?? {}
     if (typeof name !== "string" || !name.trim() || typeof kind !== "string" || !kind.trim() ||
       !Number.isInteger(quantity) || quantity < 0 || quantity > 99) {
       throw new Error("Check the guest inventory before copying it.")
@@ -15,13 +15,13 @@ export function guestRows(hosted: boolean, parts: Part[]): InventoryRow[] {
     const candidates = parts.filter(part => part.kind === kind && normalize(part.name) === normalize(name))
     const exact = candidates.filter(part => part.name === name)
     const options = exact.length ? exact : normalize(name) ? candidates : []
-    const part_id = !row.unresolved && options.length === 1 ? options[0].id : null
-    if (part_id !== null) matches.set(part_id, (matches.get(part_id) ?? 0) + 1)
-    return { name, kind, quantity, part_id }
+    const part = !row.unresolved && options.length === 1 ? options[0] : null
+    if (part) matches.set(part.id, (matches.get(part.id) ?? 0) + 1)
+    return { name, kind, quantity, part }
   })
-  return resolved.filter(row => {
-    if (row.part_id !== null && matches.get(row.part_id) !== 1) row.part_id = null
-    return row.part_id === null || row.quantity > 0
+  return resolved.flatMap(({ part, kind, name, quantity }): InventoryRow[] => {
+    if (!part || matches.get(part.id) !== 1) return [{ part_id: null, kind, name, quantity }]
+    return quantity ? [{ part_id: part.id, kind: part.kind, name: part.name, quantity }] : []
   })
 }
 

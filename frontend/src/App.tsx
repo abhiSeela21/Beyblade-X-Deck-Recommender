@@ -5,7 +5,7 @@ import "./styles.css"
 import type { Config } from "./config"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useWorkspace } from "./workspace"
-import { accountSession, workspaceQueries } from "./query"
+import { accountSession, inventoryKey, workspaceQueries } from "./query"
 import { Catalog } from "./Catalog"
 import { Brand } from "./Brand"
 import { Explorer } from "./Explorer"
@@ -42,10 +42,10 @@ export function App({ config }: { config: Config }) {
     return () => {
       useWorkspace.getState().reset()
       if (!account) return
-      client.removeQueries({ queryKey: ["inventory", config.hosted, account.username] })
+      client.removeQueries({ queryKey: inventoryKey(config, account.username) })
       client.removeQueries({ queryKey: [{ accountId: account.username }] })
     }
-  }, [client, config.hosted, session.data])
+  }, [client, config, session.data])
   const queries = workspaceQueries(config, session.data?.username ?? null)
   const catalog = useQuery({
     ...queries.catalog,

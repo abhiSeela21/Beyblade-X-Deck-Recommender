@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { ApiError, createApi, type Inventory, type InventoryRow, type Session } from "./api"
+import { AccountChanged, ApiError, createApi, type Inventory, type InventoryRow, type Session } from "./api"
 import type { Config } from "./config"
 import { compareRows, guestRows } from "./guestInventory"
-import { accountSession, workspaceQueries } from "./query"
+import { accountSession, inventoryKey, workspaceQueries } from "./query"
 
 type Review = { source: "guest" | "import"; inventory: Inventory }
 
@@ -46,7 +46,9 @@ function GuestComparison({ saved, guest, save }: {
           </label>
         )
       })}
-      <Button variant="outline" onClick={() => setChoices(Object.fromEntries(entries.map((_, index) => [index, true])))}>
+      <Button variant="outline" onClick={() => setChoices(Object.fromEntries(
+        entries.map((entry, index) => [index, entry.account?.quantity !== entry.guest?.quantity]),
+      ))}>
         Use all guest quantities
       </Button>
       <Button disabled={!Object.values(choices).some(Boolean)}
@@ -80,28 +82,40 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
   function current() {
     return client.getQueryData(accountSession(config).queryKey) === session
   }
-  const inventoryKey = ["inventory", config.hosted, session.username]
+  const key = inventoryKey(config, session.username)
+  const [needsReload, setNeedsReload] = useState(false)
   const inventory = useQuery({
-    queryKey: inventoryKey,
+    queryKey: key,
     queryFn: ({ signal }) => api.inventory(session, signal),
     enabled: open && !signingOut,
     networkMode: "always",
   })
-  const saved = inventory.data
+  const saved = needsReload ? undefined : inventory.data
   const action = useMutation({
     mutationFn: (run: (signal: AbortSignal) => Promise<void>) => run(requests.current!.signal),
     gcTime: 0,
-    onError: () => setReview(null),
+    onError: error => {
+      if (!(error instanceof ApiError && error.status === 429)) setReview(null)
+    },
   })
   const error = inventory.error ?? action.error
   const expired = error instanceof ApiError && (error.status === 401 ||
-    (error.status === 409 && (inventory.isError || error.message.includes("signed-in account changed"))))
+    error instanceof AccountChanged || (error.status === 409 && inventory.isError))
   useLayoutEffect(() => {
     if (expired && client.getQueryData(accountSession(config).queryKey) === session) {
       endSession(deleting ? "Session ended. Contact Support to confirm deletion." : "Session ended. Sign in again.")
     }
   }, [client, config, deleting, endSession, expired, session])
   const busy = inventory.isFetching || action.isPending || signingOut
+  const { refetch } = inventory
+  useEffect(() => {
+    if (!open || busy || review || deleting || needsReload) return
+    function refresh() {
+      if (!document.hidden) void refetch()
+    }
+    document.addEventListener("visibilitychange", refresh)
+    return () => document.removeEventListener("visibilitychange", refresh)
+  }, [open, busy, review, deleting, needsReload, refetch])
   const rows = saved?.rows.filter(row => row.quantity || row.part_id === null) ?? []
 
   function reviewGuest() {
@@ -146,10 +160,16 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
       try {
         const result = await api.saveInventory(session, { version: review.inventory.version, rows }, signal)
         if (!current()) return
-        client.setQueryData(inventoryKey, result)
+        client.setQueryData(key, result)
         setReview(null)
       } catch (error) {
-        if (current() && !(error instanceof ApiError && error.status === 401)) await inventory.refetch()
+        if (!current() || error instanceof AccountChanged ||
+          (error instanceof ApiError && [401, 429].includes(error.status))) throw error
+        if (error instanceof ApiError && (error.status < 400 || error.status >= 500 || error.status === 408)) {
+          setNeedsReload(true)
+          throw new Error("Replacement unconfirmed. Reload saved inventory before trying again.")
+        }
+        await inventory.refetch()
         throw error
       }
     })
@@ -182,7 +202,8 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
               Signing in again can create an empty account. Your guest copy, downloads, Google account and Firebase
               profile stay separate. Encrypted backups may retain data for up to seven days.
             </DialogDescription>
-            {action.error && <p role="alert">{action.error.message}</p>}
+            {action.error && <p role="alert">{action.error instanceof ApiError && action.error.status >= 400
+              ? action.error.message : "Deletion unconfirmed. Reload to check your session or contact Support."}</p>}
             <Button autoFocus variant="outline" disabled={busy} onClick={() => {
               action.reset()
               setDeleting(false)
@@ -199,6 +220,7 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
               {config.hosted ? `Google account · ${session.username.slice(0, 8)}` : `Signed in as ${session.username}`}
             </DialogDescription>
             {inventory.isFetching && <p role="status">Loading saved inventory…</p>}
+            {needsReload && !action.error && <p role="alert">Reload saved inventory before trying again.</p>}
             {(action.error || inventory.error) && <p role="alert">{(action.error || inventory.error)?.message}</p>}
             {review && saved ? (
               <fieldset disabled={busy} className="grid min-w-0 gap-3">
@@ -248,9 +270,10 @@ export function Profile({ config, session, endSession, logout, signingOut }: {
                     )}
                   </>
                 )}
-                <Button variant="outline" disabled={busy} onClick={() => {
+                <Button variant="outline" disabled={busy} onClick={async () => {
                   action.reset()
-                  void inventory.refetch()
+                  const result = await inventory.refetch()
+                  if (result.isSuccess && current()) setNeedsReload(false)
                 }}>Reload saved inventory</Button>
                 <Button variant="outline" disabled={action.isPending || signingOut} onClick={logout}>
                   {signingOut ? "Signing out…" : "Sign out"}
