@@ -67,6 +67,29 @@ def test_preview_information(hosted_preview, page, scheme):
     expect(page.get_by_role("heading", name="Inventory")).to_be_visible()
 
 
+@pytest.mark.parametrize("browser_app", ["preview_accounts"], indirect=True)
+def test_preview_local_login(browser_app, page):
+    page.set_viewport_size({"width": 320, "height": 800})
+    requests = []
+    page.on("request", lambda req: requests.append(req.url))
+    page.goto(browser_app + "/preview")
+    page.get_by_role("button", name="Account", exact=True).click()
+    assert_no_overflow(page)
+    page.get_by_label("Username").fill("browser-owner")
+    page.get_by_label("Password").fill("wrong")
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("Invalid username or password")
+    expect(page.get_by_label("Password")).to_have_value("")
+    page.get_by_label("Username").fill("browser-owner")
+    page.get_by_label("Password").fill("fixture password")
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    profile = page.get_by_role("link", name="Profile")
+    expect(profile).to_be_visible()
+    page.reload()
+    expect(profile).to_be_visible()
+    assert not any("firebase" in url for url in requests)
+
+
 @pytest.mark.parametrize("factory", ["postgres"], indirect=True)
 def test_preview_google_login(hosted_preview, page, factory):
     with factory.begin() as session:

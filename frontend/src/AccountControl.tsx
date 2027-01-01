@@ -1,8 +1,11 @@
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { Session } from "./api"
-import { hostedSession } from "./query"
+import { useState } from "react"
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { createApi, type Session } from "./api"
+import { accountSession } from "./query"
 import type { Config } from "./config"
 import { googleSignIn } from "./google"
 import { ThemeControl } from "./ThemeControl"
@@ -12,10 +15,17 @@ export function AccountControl({ config, session }: {
   session: UseQueryResult<Session | null>
 }) {
   const client = useQueryClient()
+  const [open, setOpen] = useState(false)
   const login = useMutation({
-    mutationFn: () => googleSignIn(config),
+    mutationFn: (form?: HTMLFormElement) => {
+      if (!form) return googleSignIn(config)
+      const fields = new FormData(form)
+      form.reset()
+      return createApi(config).localLogin(String(fields.get("username")), String(fields.get("password")))
+    },
     onSuccess: account => {
-      client.setQueryData(hostedSession(config).queryKey, account)
+      setOpen(false)
+      client.setQueryData(accountSession(config).queryKey, account)
       if (typeof BroadcastChannel !== "undefined") {
         const channel = new BroadcastChannel("deck-scout-session")
         channel.postMessage("changed")
@@ -30,20 +40,45 @@ export function AccountControl({ config, session }: {
         <ThemeControl />
         {session.data ? (
           <Button asChild variant="outline" size="icon">
-            <a href="/#local-account" aria-label="Profile" title={`Google account · ${session.data.username.slice(0, 8)}`}>
+            <a href="/#local-account" aria-label="Profile" title={config.hosted
+              ? `Google account · ${session.data.username.slice(0, 8)}` : session.data.username}>
               <UserRound />
             </a>
           </Button>
-        ) : (
+        ) : config.hosted ? (
           <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"
             aria-label="Sign in with Google" disabled={session.isFetching || login.isPending}
             onClick={() => login.mutate()}>
             <UserRound />
             <span className="hidden sm:inline">{login.isPending ? "Signing in…" : "Sign in with Google"}</span>
           </Button>
+        ) : (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="icon" aria-label="Account" disabled={session.isFetching}>
+                <UserRound />
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogTitle>Local account inventory</DialogTitle>
+              <DialogDescription>Sign in to use your saved account inventory in the Builder.</DialogDescription>
+              <form className="grid gap-3" onSubmit={event => {
+                event.preventDefault()
+                login.mutate(event.currentTarget)
+              }}>
+                <label htmlFor="account-username">Username</label>
+                <Input id="account-username" name="username" autoComplete="username" maxLength={64} required />
+                <label htmlFor="account-password">Password</label>
+                <Input id="account-password" name="password" type="password" autoComplete="current-password"
+                  maxLength={256} required />
+                {error && <p role="alert">{error.message}</p>}
+                <Button disabled={login.isPending}>{login.isPending ? "Signing in…" : "Sign in"}</Button>
+              </form>
+            </DialogContent>
+          </Dialog>
         )}
       </div>
-      {error && <p role="alert" className="col-span-full text-right text-sm text-[var(--error)]">{error.message}</p>}
+      {error && !open && <p role="alert" className="col-span-full text-right text-sm text-[var(--error)]">{error.message}</p>}
     </>
   )
 }

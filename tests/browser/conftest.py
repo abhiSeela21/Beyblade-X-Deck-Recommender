@@ -42,7 +42,7 @@ def browser_app(tmp_path, snapshot, request):
     factory = sessionmaker(engine, expire_on_commit=False)
     with factory.begin() as session:
         import_inventory(session, read_inventory(SAMPLE.read_text()))
-        if getattr(request, "param", "") == "accounts":
+        if getattr(request, "param", "") in {"accounts", "preview_accounts"}:
             session.add(
                 LocalAccount(
                     username="browser-owner", password_hash=password_hash("fixture password")
@@ -61,7 +61,7 @@ def browser_app(tmp_path, snapshot, request):
             for number in range(1, (len(snapshot["events"][0]["observations"]) if broad else 3) + 1)
         ]
     import_snapshot(factory, snapshot, allow_synthetic=True)
-    preview = getattr(request, "param", "") == "preview"
+    preview = getattr(request, "param", "") in {"preview", "preview_accounts"}
     server = uvicorn.Server(uvicorn.Config(create_app(factory, preview=preview), log_level="error"))
     # Bind before starting the thread so another process cannot steal the selected port.
     with socket.socket() as sock:

@@ -16,11 +16,10 @@ export function createQueryClient() {
   })
 }
 
-export function hostedSession(config: Config) {
+export function accountSession(config: Config) {
   return queryOptions({
-    queryKey: ["hosted", "session"],
+    queryKey: [config.hosted ? "hosted" : "local", "session"],
     queryFn: ({ signal }) => createApi(config).session(signal),
-    enabled: config.hosted,
     networkMode: "always",
   })
 }

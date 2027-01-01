@@ -1,13 +1,12 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import { Search, UserRound } from "lucide-react"
+import { Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import "./styles.css"
 import type { Config } from "./config"
 import { useQuery } from "@tanstack/react-query"
-import { hostedSession, workspaceQueries } from "./query"
+import { accountSession, workspaceQueries } from "./query"
 import { Catalog } from "./Catalog"
 import { Brand } from "./Brand"
-import { ThemeControl } from "./ThemeControl"
 import { Explorer } from "./Explorer"
 import { DeckBuilder } from "./DeckBuilder"
 import { AccountControl } from "./AccountControl"
@@ -35,7 +34,7 @@ export function App({ config }: { config: Config }) {
     method.current.open = true
     method.current.querySelector("summary")?.focus()
   }, [hash])
-  const session = useQuery(hostedSession(config))
+  const session = useQuery(accountSession(config))
   const queries = workspaceQueries(config, session.data?.username ?? null)
   const catalog = useQuery({
     ...queries.catalog,
@@ -61,14 +60,7 @@ export function App({ config }: { config: Config }) {
             </Button>
           ))}
         </nav>
-        {config.hosted ? <AccountControl config={config} session={session} /> : (
-          <div className="flex justify-end gap-2">
-            <ThemeControl />
-            <Button asChild variant="outline" size="icon">
-              <a href="/#local-account" aria-label="Account"><UserRound /></a>
-            </Button>
-          </div>
-        )}
+        <AccountControl config={config} session={session} />
       </header>
       <main id="workspace" tabIndex={-1} className="space-y-5 focus-visible:outline-2 focus-visible:outline-ring">
         {active === "builder" ? (

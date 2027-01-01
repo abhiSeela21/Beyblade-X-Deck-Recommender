@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "./App"
 import { readConfig } from "./config"
-import { createQueryClient, hostedSession, workspaceQueries } from "./query"
+import { createQueryClient, accountSession, workspaceQueries } from "./query"
 
 function workspace(hosted = false) {
   document.body.toggleAttribute("data-hosted", hosted)
@@ -18,11 +18,9 @@ function workspace(hosted = false) {
   const evidence = workspaceQueries(config, null).evidence
   client.setQueryDefaults(evidence.queryKey, { staleTime: Infinity })
   client.setQueryData(evidence.queryKey, { eligible_events: 1 })
-  if (hosted) {
-    const session = hostedSession(config)
-    client.setQueryDefaults(session.queryKey, { staleTime: Infinity })
-    client.setQueryData(session.queryKey, null)
-  }
+  const session = accountSession(config)
+  client.setQueryDefaults(session.queryKey, { staleTime: Infinity })
+  client.setQueryData(session.queryKey, null)
   return render(
     <QueryClientProvider client={client}>
       <App config={config} />
@@ -97,7 +95,7 @@ test("shows only the three primary destinations in the header", () => {
   const links = view.getByRole("navigation", { name: "Primary sections" }).querySelectorAll("a")
   expect(Array.from(links, link => link.textContent)).toEqual(["Builder", "Blade Meta", "Combo Finder"])
   expect(links[0].getAttribute("aria-current")).toBe("page")
-  expect(view.getByRole("link", { name: "Account" })).toBeTruthy()
+  expect(view.getByRole("button", { name: "Account" })).toBeTruthy()
 })
 
 test("opens part search by keyboard", async () => {

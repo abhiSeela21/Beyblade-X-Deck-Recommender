@@ -154,11 +154,15 @@ export function createApi(config: Config) {
   return {
     async session(signal?: AbortSignal) {
       try {
-        return checkedSession(await request<Session>("/api/account/session", "GET", undefined, signal))
+        const data = await request<Session>("/api/account/session", "GET", undefined, signal)
+        return !config.hosted && data?.username === null ? null : checkedSession(data)
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) return null
         throw error
       }
+    },
+    async localLogin(username: string, password: string) {
+      return checkedSession(await request<Session>("/api/account/login", "POST", { username, password }))
     },
     async exchangeGoogleToken(id_token: string) {
       const challenge = await request<{ csrf_token: string }>("/api/account/csrf", "POST")
