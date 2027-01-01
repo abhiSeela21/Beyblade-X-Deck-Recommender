@@ -3,7 +3,7 @@ const lowerE = "M42 33H114Q119 33 122 37L128 45Q131 49 128 57L119 85L105 96H40L3
 
 export function Brand() {
   return (
-    <h1 className="flex w-44 items-center gap-[2%] sm:w-60">
+    <h1 className="flex w-44 max-w-full items-center gap-[2%] sm:w-60">
       <span className="sr-only">BeyBuilder</span>
       <img src="/static/mark.svg" alt="" className="w-[16.5%]" />
       <svg viewBox="257 0 1123 228" className="w-[81.5%]" aria-hidden="true" fill="currentColor" fillRule="evenodd">

@@ -28,7 +28,9 @@ test("isolates cached catalogs by mode and account", async () => {
 
 test("keeps Explorer responses tied to the original filters and identity", async () => {
   const client = createQueryClient()
-  const fetch = vi.fn(async (url: string) => Response.json({ url }))
+  const fetch = vi.fn(async (url: string) => Response.json({
+    part: { name: url, part_id: 1 }, combos: [],
+  }))
   vi.stubGlobal("fetch", fetch)
   const queries = workspaceQueries(hosted, "alice")
   const filters = new URLSearchParams({ role: "blade", page: "1" })
@@ -37,8 +39,8 @@ test("keeps Explorer responses tied to the original filters and identity", async
   const second = queries.explorer("combos", filters)
   await client.fetchQuery(first)
   await client.fetchQuery(second)
-  expect(client.getQueryData(first.queryKey)).toEqual({ url: "/api/meta/combos?role=blade&page=1" })
-  expect(client.getQueryData(second.queryKey)).toEqual({ url: "/api/meta/combos?role=blade&page=2" })
+  expect(client.getQueryData(first.queryKey)).toMatchObject({ part: { name: "/api/meta/combos?role=blade&page=1" } })
+  expect(client.getQueryData(second.queryKey)).toMatchObject({ part: { name: "/api/meta/combos?role=blade&page=2" } })
   const other = workspaceQueries(hosted, "bob").explorer("combos", filters)
   expect(client.getQueryData(other.queryKey)).toBeUndefined()
 })

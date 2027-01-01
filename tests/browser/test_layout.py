@@ -42,6 +42,166 @@ def unsupported_colors(route):
 
 @pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
 @pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+@pytest.mark.parametrize("width", [320, 375, 640, 768, 1024, 1440])
+def test_preview_header(page, browser_app, width):
+    page.set_viewport_size({"width": width, "height": 900})
+    page.goto(browser_app + "/preview")
+    header = page.get_by_role("banner")
+    tabs = header.get_by_role("navigation", name="Primary sections")
+    expect(tabs.get_by_role("link")).to_have_text(["Builder", "Blade Meta", "Combo Finder"])
+    theme = header.get_by_role("combobox", name="Theme")
+    account = header.get_by_role("link", name="Account")
+    expect(theme).to_be_in_viewport(ratio=1)
+    expect(account).to_be_in_viewport(ratio=1)
+    theme.select_option("dark")
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    account.click(trial=True)
+    assert (tabs.bounding_box()["y"] > account.bounding_box()["y"]) == (width < 1024)
+    if width >= 1024:
+        assert header.get_by_role("heading").bounding_box()["x"] < tabs.bounding_box()["x"]
+    for link in tabs.get_by_role("link").all():
+        background = link if link.get_attribute("aria-current") else page.locator("body")
+        assert_readable(link, background)
+    assert_no_overflow(page)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_invalid_explorer_response_recovers(page, browser_app):
+    page.route(
+        "**/api/meta/blades?*", lambda route: route.fulfill(json={"blades": [None]}), times=1
+    )
+    page.goto(browser_app + "/preview#meta?window=all")
+    expect(page.get_by_role("alert")).to_contain_text("invalid Explorer data")
+    page.get_by_role("button", name="Retry").click()
+    expect(page.get_by_role("link", name="Test blade 1")).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_picker_ignores_blade_expansion_fields(page, browser_app):
+    part = {
+        "part_id": 1,
+        "name": "Fixture",
+        "role": "blade",
+        "observation_count": 1,
+        "distinct_events": 1,
+        "top_combos": None,
+    }
+    page.route(
+        "**/api/meta/parts?*",
+        lambda route: route.fulfill(json={"role": "blade", "parts": [part]}),
+    )
+    page.goto(browser_app + "/preview#combos?blade_id=1")
+    link = page.get_by_role("link", name="Fixture")
+    expect(link).to_have_attribute("href", "#combos?part_id=1")
+    expect(page.get_by_text("Top complete reported builds")).to_have_count(0)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_navigation(page, browser_app):
+    page.goto(browser_app + "/preview#meta?window=all")
+    expect(page.get_by_role("link", name="Blade Meta")).to_have_attribute("aria-current", "page")
+    page.get_by_role("link", name="Test blade 1").click()
+    expect(page.get_by_role("heading", name="Blade Details")).to_be_visible()
+    expect(page.get_by_role("link", name="Blade Meta")).to_have_attribute("aria-current", "page")
+    page.get_by_role("link", name="Combo Finder").click()
+    page.get_by_role("link", name="Test blade 1").click()
+    expect(page.get_by_role("heading", name="Test blade 1")).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("heading", name="Test blade 1")).to_be_visible()
+    page.get_by_role("link", name="Builder").click()
+    expect(page.get_by_role("button", name="Search parts")).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("heading", name="Test blade 1")).to_be_visible()
+    page.go_forward()
+    expect(page.get_by_role("link", name="Builder")).to_have_attribute("aria-current", "page")
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+@pytest.mark.parametrize("route", ["#builder", "#meta?window=all", "#combos"])
+def test_preview_skip_link(page, browser_app, route):
+    page.goto(browser_app + "/preview" + route)
+    page.keyboard.press("Tab")
+    skip = page.get_by_role("link", name="Skip to workspace")
+    expect(skip).to_be_focused()
+    expect(skip).to_be_in_viewport()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("main")).to_be_focused()
+    assert page.url.endswith(route)
+    if route == "#builder":
+        expect(page.get_by_role("main").get_by_role("heading").first).to_have_text("Inventory")
+        page.keyboard.press("Tab")
+        expect(page.get_by_role("button", name="Search parts")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("searchbox")).to_be_visible()
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_ranking_help(page, browser_app):
+    page.goto(browser_app + "/preview#method")
+    help_text = page.get_by_role("contentinfo").locator("summary")
+    expect(help_text).to_have_text("How ranking works")
+    expect(help_text).to_be_focused()
+    explanation = page.get_by_text("Decks with more combos", exact=False)
+    expect(explanation).to_be_visible()
+    page.keyboard.press("Space")
+    expect(explanation).to_be_hidden()
+    page.keyboard.press("Enter")
+    expect(explanation).to_be_visible()
+    rulebook = page.get_by_role("link", name="WBO rulebook")
+    assert rulebook.get_attribute("href") == page.evaluate(
+        'JSON.parse(document.getElementById("rules-config").textContent).source_url'
+    )
+    page.get_by_role("link", name="Browse imported evidence").click()
+    expect(page.get_by_role("heading", name="Synthetic event — not real evidence")).to_be_visible()
+    assert page.url == browser_app + "/events"
+    expect(page).to_have_title("Imported evidence · BeyBuilder")
+    expect(page.get_by_role("link", name="Back to your collection")).to_have_attribute(
+        "href", "/preview"
+    )
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_evidence_recovery(page, browser_app):
+    page.route("**/evidence", lambda route: route.fulfill(json={"eligible_events": 0}))
+    page.route("**/evidence", lambda route: route.fulfill(json={"eligible_events": -1}), times=1)
+    page.route("**/evidence", lambda route: route.abort(), times=1)
+    page.goto(browser_app + "/preview")
+    expect(page.get_by_role("alert")).to_contain_text("Evidence unavailable")
+    retry = page.get_by_role("button", name="Retry evidence")
+    retry.click()
+    expect(page.get_by_role("alert")).to_contain_text("invalid evidence")
+    retry.click()
+    expect(page.get_by_role("link", name="Build lineups")).to_be_visible()
+    expect(page.get_by_text("No eligible reports", exact=False)).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
+def test_preview_hides_aggregate_totals(page, browser_app):
+    page.route(
+        "**/evidence",
+        lambda route: route.fulfill(json={"eligible_events": 987654, "broader_events": 987655}),
+    )
+    page.goto(browser_app + "/preview")
+    expect(page.get_by_role("link", name="Rank my lineups")).to_be_visible()
+    for route in ["#builder", "#meta?window=all", "#combos?window=all"]:
+        page.goto(browser_app + "/preview" + route)
+        if route != "#builder":
+            expect(page.get_by_role("link", name="Test blade 1")).to_be_visible()
+        assert "98765" not in page.locator("body").inner_text()
+        assert "98765" not in page.locator("body").aria_snapshot()
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("browser_app", ["preview"], indirect=True)
 def test_preview_without_light_dark_support(page, browser_app):
     page.route("**/preview/assets/*.css", unsupported_colors)
     page.emulate_media(color_scheme="light", reduced_motion="reduce")

@@ -1,0 +1,115 @@
+"""Exercise the compiled hosted preview with synthetic data and same-origin assets."""
+
+import pytest
+from fastapi.testclient import TestClient
+from playwright.sync_api import expect
+
+from app.frontend import DIST
+from app.hosted import create_hosted_app
+from scripts.hosted_session_admin import open_registration
+from tests.browser.test_hosted_sync import APP, AUTH, claims
+from tests.browser.test_layout import assert_no_overflow, assert_readable
+
+pytestmark = [
+    pytest.mark.browser,
+    pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first"),
+]
+
+
+@pytest.fixture
+def hosted_preview(page, guest_app, hosted_environment, monkeypatch):
+    monkeypatch.setenv("FIREBASE_WEB_API_KEY", "fixture-key")
+    monkeypatch.setenv("FIREBASE_WEB_APP_ID", "fixture-app")
+    with TestClient(create_hosted_app(preview=True), base_url=hosted_environment) as client:
+
+        def serve(route):
+            request = route.request
+            client.cookies.clear()
+            response = client.request(
+                request.method,
+                request.url,
+                headers=request.all_headers(),
+                content=request.post_data_buffer,
+            )
+            headers = dict(response.headers)
+            if "set-cookie" in headers:
+                headers["set-cookie"] = "\n".join(response.headers.get_list("set-cookie"))
+            route.fulfill(status=response.status_code, headers=headers, body=response.content)
+
+        page.route(hosted_environment + "/**", serve)
+        page.set_viewport_size({"width": 320, "height": 800})
+        page.goto(hosted_environment + "/preview")
+        yield client
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_preview_information(hosted_preview, page, scheme):
+    page.get_by_role("combobox", name="Theme").select_option(scheme)
+    expect(page.locator("html")).to_have_attribute("data-theme", scheme)
+    canvas = "rgb(12, 14, 19)" if scheme == "dark" else "rgb(247, 248, 251)"
+    page.get_by_role("link", name="Browse imported evidence").click()
+    expect(page.get_by_role("heading", name="Blade Meta")).to_be_visible()
+    for title in ("Privacy", "Support", "Sources"):
+        page.get_by_role("link", name=title, exact=True).first.click()
+        expect(page).to_have_title(f"{title} · BeyBuilder")
+        expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        expect(page.locator("html")).to_have_attribute("data-theme", scheme)
+        expect(page.locator("body")).to_have_css("background-color", canvas)
+        assert_readable(page.locator("main p").first, page.locator("body"))
+        assert_no_overflow(page)
+        if title == "Support":
+            expect(page.locator("a[href^='mailto:']")).to_have_attribute(
+                "href", "mailto:support@example.test"
+            )
+    expect(page.locator("main")).to_contain_text("Takara Tomy and Hasbro")
+    expect(page.locator("main")).to_contain_text("no affiliation")
+    page.get_by_role("link", name="Return to BeyBuilder").click()
+    expect(page.get_by_role("heading", name="Inventory")).to_be_visible()
+
+
+@pytest.mark.parametrize("factory", ["postgres"], indirect=True)
+def test_preview_google_login(hosted_preview, page, factory):
+    with factory.begin() as session:
+        open_registration(session, project_id="deck-scout-fixture")
+    hosted_preview.app.state.verify_id_token = claims
+    auth = AUTH.replace(
+        "window.active = true;",
+        """
+        if (!window.syntheticUid) {
+          throw Object.assign(new Error("closed"), {code: "auth/popup-closed-by-user"});
+        }
+        window.active = true;
+        """,
+    )
+
+    def sdk(route):
+        route.fulfill(
+            content_type="text/javascript",
+            headers={"Access-Control-Allow-Origin": "*"},
+            body=APP if route.request.url.endswith("firebase-app.js") else auth,
+        )
+
+    page.route("https://www.gstatic.com/firebasejs/**", sdk)
+    posts = []
+    page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+    login = page.get_by_role("button", name="Sign in with Google")
+    login.click()
+    expect(page.get_by_role("alert")).to_contain_text("Sign-in canceled")
+    expect(login).to_be_enabled()
+    assert page.evaluate("window.deleted")
+    assert posts == []
+    assert_no_overflow(page)
+
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.evaluate("window.syntheticUid = 'preview-owner'")
+    login.click()
+    profile = page.get_by_role("link", name="Profile")
+    expect(profile).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)
+    assert page.evaluate("window.active === false && window.deleted")
+    assert [url.rsplit("/", 1)[1] for url in posts] == ["csrf", "session"]
+    assert page.evaluate("localStorage.length") == 0
+    page.reload()
+    expect(profile).to_be_visible()
+    profile.click()
+    expect(page.locator("#account-name")).to_be_visible()

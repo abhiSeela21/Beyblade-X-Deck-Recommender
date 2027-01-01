@@ -65,6 +65,9 @@
   border-radius: 0.625rem;
 }
 
+/* Keep header text legible while the page switches color schemes. */
+header [data-slot="button"] { transition: none; }
+
 [data-slot="button"]:focus-visible, [data-slot="input"]:focus-visible,
 [data-slot="dialog-close"]:focus-visible {
   outline: 2px solid var(--focus);
@@ -114,3 +117,37 @@ h1, h2, h3, h4, h5, h6 {
   background: var(--accent);
   color: var(--on-accent);
 }
+
+.preview-info {
+  margin: auto;
+  max-width: 52rem;
+  padding: 1.25rem;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.preview-info :is(header, nav, footer, .component-list, .brand) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.preview-info :is(header, footer) {
+  justify-content: space-between;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--divider);
+}
+
+.preview-info .brand { font-weight: bold; font-size: 1.25rem; }
+.preview-info a { text-decoration: underline; text-underline-offset: 0.2em; }
+.preview-info a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.preview-info nav [aria-current] { font-weight: bold; }
+.preview-info h1 { font-size: 2.25rem; font-weight: bold; margin-top: 1.5rem; }
+.preview-info h2 { font-size: 1.5rem; font-weight: bold; margin-top: 1.5rem; }
+.preview-info p { color: var(--muted); margin-block: 0.75rem; }
+.preview-info .panel { background: var(--surface); border: 1px solid var(--divider); padding: 1rem; margin-block: 1rem; border-radius: 0.75rem; }
+.preview-info .reported-combo { border-top: 1px solid var(--divider); padding-top: 1rem; margin-top: 1rem; }
+.preview-info .component-list small { display: block; color: var(--muted); }
+.preview-info .skip-link { position: absolute; top: -5rem; }
+.preview-info .skip-link:focus { top: 0.5rem; background: var(--surface); padding: 0.75rem; }

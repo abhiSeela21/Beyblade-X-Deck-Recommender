@@ -3,6 +3,7 @@ import { Search } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import { Input } from "@/components/ui/input"
 import type { Part, Role } from "./api"
+import { filterParts } from "./partSearch"
 
 const roleLabels: Record<Role, string> = {
   blade: "Blade",
@@ -13,19 +14,10 @@ const roleLabels: Record<Role, string> = {
   overBlade: "Overblade",
 }
 
-function normalize(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, "")
-}
-
 export function Catalog({ parts }: { parts: Part[] }) {
   const reducedMotion = useReducedMotion()
   const [search, setSearch] = useState("")
-  const query = normalize(search)
-  const matches = parts.filter(part =>
-    [part.name, part.catalog_name, ...(part.aliases ?? [])].some(
-      name => name && normalize(name).includes(query),
-    ),
-  )
+  const matches = filterParts(parts, search)
 
   return (
     <motion.section

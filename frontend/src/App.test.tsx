@@ -4,16 +4,28 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "./App"
 import { readConfig } from "./config"
-import { createQueryClient } from "./query"
+import { createQueryClient, hostedSession, workspaceQueries } from "./query"
 
-function workspace() {
+function workspace(hosted = false) {
+  document.body.toggleAttribute("data-hosted", hosted)
   document.body.innerHTML = `
-    <script id="rules-config" type="application/json">{"id":"default","name":"WBO"}</script>
+    <script id="firebase-config" type="application/json">null</script>
+    <script id="rules-config" type="application/json">{"id":"default","name":"WBO","source_url":"https://example.test/rules"}</script>
     <script id="draft-rules-config" type="application/json">{"id":"draft"}</script>
   `
+  const config = readConfig()
+  const client = createQueryClient()
+  const evidence = workspaceQueries(config, null).evidence
+  client.setQueryDefaults(evidence.queryKey, { staleTime: Infinity })
+  client.setQueryData(evidence.queryKey, { eligible_events: 1 })
+  if (hosted) {
+    const session = hostedSession(config)
+    client.setQueryDefaults(session.queryKey, { staleTime: Infinity })
+    client.setQueryData(session.queryKey, null)
+  }
   return render(
-    <QueryClientProvider client={createQueryClient()}>
-      <App config={readConfig()} />
+    <QueryClientProvider client={client}>
+      <App config={config} />
     </QueryClientProvider>,
   )
 }
@@ -70,10 +82,30 @@ test("reads local LAN mode and both rule profiles", () => {
   delete document.body.dataset.lanSync
 })
 
+test.each([true, false])("links to the correct evidence and rules in hosted=%s", hosted => {
+  const view = workspace(hosted)
+  const evidence = view.getByRole("link", { name: "Browse imported evidence" })
+  expect(evidence.getAttribute("href")).toBe(hosted ? "#meta" : "/events")
+  const rulebook = view.getByRole("link", { name: "WBO rulebook" })
+  expect(rulebook.getAttribute("href")).toBe("https://example.test/rules")
+  expect(rulebook.getAttribute("target")).toBe("_blank")
+  expect(rulebook.getAttribute("rel")).toBe("noopener noreferrer")
+})
+
+test("shows only the three primary destinations in the header", () => {
+  const view = workspace()
+  const links = view.getByRole("navigation", { name: "Primary sections" }).querySelectorAll("a")
+  expect(Array.from(links, link => link.textContent)).toEqual(["Builder", "Blade Meta", "Combo Finder"])
+  expect(links[0].getAttribute("aria-current")).toBe("page")
+  expect(view.getByRole("link", { name: "Account" })).toBeTruthy()
+})
+
 test("opens part search by keyboard", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ parts: [] }))
   const user = userEvent.setup()
   const view = workspace()
+  await user.tab()
+  await user.keyboard("{Enter}")
   await user.tab()
   expect(document.activeElement).toBe(view.getByRole("button", { name: "Search parts" }))
   await user.keyboard("{Enter}")
@@ -144,5 +176,5 @@ test.each([
 test("identifies the workspace with the approved brand name", () => {
   const view = workspace()
   expect(view.getByRole("heading", { name: "BeyBuilder" })).toBeTruthy()
-  expect(view.getByRole("heading").querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+  expect(view.getByRole("heading", { name: "BeyBuilder" }).querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
 })

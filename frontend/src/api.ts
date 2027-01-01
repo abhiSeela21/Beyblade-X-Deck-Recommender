@@ -24,16 +24,107 @@ export class ApiError extends Error {
   }
 }
 
+export type Session = { username: string; csrf_token: string }
+
+export type ExplorerPath = "blades" | `blades/${string}` | "parts" | "combos"
+export type Report = { observation_count: number; distinct_events: number }
+type NamedPart = { name: string; part_id: number; aliases?: string[] }
+type Build = Report & { combo_id: number; components: { name: string; role: Role }[] }
+type Blade = Report & NamedPart & { top_combos: Build[] }
+type PickerPart = Report & NamedPart & { role: Role }
+type Combo = Report & { combo_id: number; label: string }
+
+type ExplorerPayload = {
+  role?: Role
+  blades?: Blade[]
+  parts?: PickerPart[]
+  combos?: Combo[]
+  blade?: NamedPart
+  window_stats?: Report
+  part?: NamedPart
+}
+
+type ExplorerResults =
+  | { kind: "blades"; blades: Blade[] }
+  | { kind: "parts"; parts: PickerPart[] }
+  | { kind: "combos"; part: NamedPart; combos: Combo[] }
+  | { kind: "details"; blade: NamedPart; window_stats: Report }
+
+function validCount(value: number) {
+  return Number.isSafeInteger(value) && value >= 0
+}
+
+function validReport(row: Report) {
+  return validCount(row?.observation_count) && validCount(row?.distinct_events)
+}
+
+function validAliases(aliases: string[] | undefined) {
+  return aliases === undefined || (Array.isArray(aliases) && aliases.every(alias => typeof alias === "string"))
+}
+
+function validPart(part: NamedPart) {
+  return typeof part?.name === "string" && Number.isSafeInteger(part.part_id) && part.part_id > 0
+    && validAliases(part.aliases)
+}
+
+function validBuild(build: Build) {
+  return validReport(build) && Number.isSafeInteger(build.combo_id)
+    && Array.isArray(build.components)
+    && build.components.every(part => typeof part?.name === "string" && part.name.trim() && roles.includes(part.role))
+    && build.components.some(part => part.role === "blade")
+    && build.components.some(part => part.role === "bit")
+}
+
+function checkedExplorer(path: ExplorerPath, params: URLSearchParams, data: ExplorerPayload): ExplorerResults {
+  if (path === "blades" && Array.isArray(data?.blades) && data.blades.every(blade =>
+    validPart(blade) && validReport(blade) && Array.isArray(blade.top_combos)
+    && blade.top_combos.every(validBuild)
+  )) return { kind: "blades", blades: data.blades }
+
+  const role = params.get("role") ?? "blade"
+  if (path === "parts" && data?.role === role && roles.includes(data.role)
+    && Array.isArray(data.parts) && data.parts.every(part =>
+      validPart(part) && validReport(part) && part.role === role
+    )
+  ) return { kind: "parts", parts: data.parts }
+
+  if (path === "combos" && data?.part && validPart(data.part) && Array.isArray(data.combos)
+    && data.combos.every(combo => validReport(combo) && Number.isSafeInteger(combo.combo_id)
+      && typeof combo.label === "string")
+  ) return { kind: "combos", part: data.part, combos: data.combos }
+
+  if (path.startsWith("blades/") && data?.blade && validPart(data.blade)
+    && data.window_stats && validReport(data.window_stats)
+  ) return { kind: "details", blade: data.blade, window_stats: data.window_stats }
+
+  throw new ApiError("BeyBuilder returned invalid Explorer data.", 200, null)
+}
+
+function checkedSession(data: Session) {
+  if (typeof data?.username !== "string" || !data.username ||
+    typeof data.csrf_token !== "string" || !data.csrf_token) {
+    throw new ApiError("BeyBuilder returned an invalid session.", 200, null)
+  }
+  return data
+}
+
 export function createApi(config: Config) {
   const prefix = config.hosted ? "/api/guest" : ""
 
-  async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  async function request<T>(
+    path: string, method = "GET", body?: unknown, signal?: AbortSignal, csrf?: string,
+  ): Promise<T> {
+    const account = path.startsWith("/api/account/")
+    const headers: Record<string, string> = {}
+    if (body !== undefined) headers["Content-Type"] = "application/json"
+    if (account) headers["X-Deck-Scout"] = "account"
+    if (csrf) headers["X-CSRF-Token"] = csrf
     let response: Response
     try {
       response = await fetch(path, {
         method, signal,
-        credentials: config.hosted ? "omit" : "same-origin",
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        credentials: config.hosted && !account ? "omit" : "same-origin",
+        headers,
         body: body === undefined ? undefined : JSON.stringify(body),
       })
     } catch (error) {
@@ -48,6 +139,12 @@ export function createApi(config: Config) {
       throw new ApiError("BeyBuilder returned an unreadable response.", response.status, null)
     }
     if (!response.ok) {
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get("Retry-After"))
+        const delay = Number.isSafeInteger(seconds) && seconds > 0
+          ? `in ${seconds} ${seconds === 1 ? "second" : "seconds"}` : "shortly"
+        throw new ApiError(`Too many requests. Try again ${delay}.`, 429, data)
+      }
       const message = typeof data?.detail === "string" && data.detail
       throw new ApiError(message || "BeyBuilder could not complete the request.", response.status, data)
     }
@@ -55,23 +152,52 @@ export function createApi(config: Config) {
   }
 
   return {
+    async session(signal?: AbortSignal) {
+      try {
+        return checkedSession(await request<Session>("/api/account/session", "GET", undefined, signal))
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return null
+        throw error
+      }
+    },
+    async exchangeGoogleToken(id_token: string) {
+      const challenge = await request<{ csrf_token: string }>("/api/account/csrf", "POST")
+      if (typeof challenge?.csrf_token !== "string" || !challenge.csrf_token) {
+        throw new ApiError("Could not confirm sign-in.", 200, null)
+      }
+      return checkedSession(await request<Session>(
+        "/api/account/session", "POST", { id_token }, undefined, challenge.csrf_token,
+      ))
+    },
     async parts(signal?: AbortSignal) {
       const data = await request<{parts: Part[]}>(prefix + "/parts", "GET", undefined, signal)
       if (!Array.isArray(data?.parts) || !data.parts.every(part =>
         Number.isSafeInteger(part?.id) && part.id > 0 && roles.includes(part.kind) &&
         typeof part.name === "string" && (part.catalog_name == null || typeof part.catalog_name === "string") &&
-        (part.aliases === undefined ||
-          (Array.isArray(part.aliases) && part.aliases.every(alias => typeof alias === "string")))
+        validAliases(part.aliases)
       )) {
         throw new ApiError("BeyBuilder returned an invalid part catalog.", 200, null)
       }
       return data
     },
-    evidence: (signal?: AbortSignal) => request<{eligible_events: number}>(prefix + "/evidence", "GET", undefined, signal),
+    async evidence(signal?: AbortSignal) {
+      const data = await request<{
+        eligible_events: number
+        last_attempt_status?: string | null
+        coverage?: { pending?: number; upstream_failure?: number }
+      }>(prefix + "/evidence", "GET", undefined, signal)
+      if (!Number.isSafeInteger(data?.eligible_events) || data.eligible_events < 0) {
+        throw new ApiError("BeyBuilder returned invalid evidence data.", 200, null)
+      }
+      return data
+    },
     csv: (csv_text: string) => request<unknown>(config.hosted ? "/api/guest/csv-preview" : "/inventory/import", "POST", { csv_text }),
     build: (body: BuildRequest) => request<unknown>(prefix + "/recommendations", "POST", body),
-    explorer: <T>(path: string, params: URLSearchParams, signal?: AbortSignal) =>
-      request<T>(`/api/meta/${path}?${params}`, "GET", undefined, signal),
+    async explorer(path: ExplorerPath, params: URLSearchParams, signal?: AbortSignal) {
+      const filters = new URLSearchParams(params)
+      const data = await request<ExplorerPayload>(`/api/meta/${path}?${filters}`, "GET", undefined, signal)
+      return checkedExplorer(path, filters, data)
+    },
   }
 }
 

@@ -13,6 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import Base, ComboRecord, Component, Event, Observation
 from app.domain.inventory import read_inventory
+from app.frontend import DIST
 from app.main import SAMPLE, create_app
 from app.repository import catalog_part, import_inventory
 from tests.browser.test_layout import assert_no_overflow
@@ -60,7 +61,7 @@ def _add_combo(session, key: str, role_parts: list[tuple[str, object]]) -> Combo
 
 
 @pytest.fixture
-def combo_browser_app(tmp_path):
+def combo_browser_app(tmp_path, request):
     engine = create_engine(
         f"sqlite:///{tmp_path / 'combo_browser.sqlite'}",
         connect_args={"check_same_thread": False},
@@ -187,7 +188,8 @@ def combo_browser_app(tmp_path):
         # Ensure b_zero stays in catalog with 0 observations
         assert b_zero.id is not None
 
-    server = uvicorn.Server(uvicorn.Config(create_app(factory), log_level="error"))
+    preview = getattr(request, "param", "") == "preview"
+    server = uvicorn.Server(uvicorn.Config(create_app(factory, preview=preview), log_level="error"))
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         sock.listen()
@@ -204,6 +206,40 @@ def combo_browser_app(tmp_path):
             thread.join(timeout=10)
             engine.dispose()
             assert not thread.is_alive(), "Isolated browser application did not stop."
+
+
+@pytest.mark.skipif(not (DIST / ".vite/manifest.json").exists(), reason="Build frontend first")
+@pytest.mark.parametrize("combo_browser_app", ["preview"], indirect=True)
+def test_preview_explorer_bookmarks(page, combo_browser_app):
+    preview = combo_browser_app + "/preview"
+    page.route("**/api/meta/parts?role=overBlade", lambda route: route.abort(), times=1)
+    page.goto(preview + "#combos?role=cx&window=all")
+    expect(page.get_by_role("alert")).to_contain_text("Check your connection")
+    page.get_by_role("button", name="Retry").click()
+    picker = page.get_by_role("main").get_by_role("link")
+    expect(picker).to_have_count(2)
+    expect(page.get_by_role("link", name="Pegasus")).to_be_visible()
+    wheel = page.get_by_role("link", name="Wheel")
+    wheel.click()
+    expect(page.get_by_role("heading", name="Wheel")).to_be_visible()
+    assert "role=assistBlade" in page.url
+    expect(page.get_by_role("main")).to_contain_text("Blast Pegasus Wheel")
+    page.go_back()
+    expect(wheel).to_be_visible()
+    page.go_forward()
+    expect(page.get_by_role("heading", name="Wheel")).to_be_visible()
+
+    page.goto(preview + "#combos?q=Wand-Wizard")
+    expect(picker).to_have_count(1)
+    expect(picker).to_contain_text("Wizard Rod")
+    blade_id = parse_qs(picker.get_attribute("href").split("?")[1])["part_id"][0]
+    page.goto(preview + f"#meta?window=all&blade_id={blade_id}")
+    drawer = page.get_by_role("region", name="Reported builds for Wizard Rod")
+    expect(drawer).to_contain_text("1-60")
+    page.get_by_role("link", name="Hide builds").click()
+    expect(drawer).to_have_count(0)
+    page.go_back()
+    expect(drawer).to_be_visible()
 
 
 def test_combo_finder_picker_filters_pagination_and_layouts(page, combo_browser_app):
