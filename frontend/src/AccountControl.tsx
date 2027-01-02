@@ -139,13 +139,14 @@ export function AccountControl({ config, session }: {
     },
   })
   const { refetch } = session
-  const previousControl = useRef(session.data)
+  const control = retryOwner ? "retry-logout" : session.isError ? "retry-session" : session.data?.csrf_token ?? "login"
+  const previousControl = useRef(control)
   useLayoutEffect(() => {
-    if (previousControl.current !== session.data && document.activeElement === document.body) {
+    if (previousControl.current !== control && document.activeElement === document.body) {
       controls.current?.querySelector<HTMLButtonElement>("button")?.focus()
     }
-    if (!session.isFetching) previousControl.current = session.data
-  }, [session.data, session.isFetching])
+    if (!session.isFetching) previousControl.current = control
+  }, [control, session.isFetching])
   useEffect(() => {
     channel.current = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(sessionChannel)
     function refresh() {

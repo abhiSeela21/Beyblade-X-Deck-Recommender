@@ -40,7 +40,8 @@ test("a failed session read shows a retry and restores the profile after recover
   const retry = await view.findByRole("button", { name: "Retry session" })
   expect(view.getByRole("alert").textContent).toBe("Unavailable")
   await user.click(retry)
-  await view.findByRole("button", { name: "Profile" })
+  const profile = await view.findByRole("button", { name: "Profile" })
+  expect(document.activeElement).toBe(profile)
   expect(view.queryByRole("alert")).toBeNull()
 })
 
