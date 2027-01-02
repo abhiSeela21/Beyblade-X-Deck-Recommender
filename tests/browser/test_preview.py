@@ -115,6 +115,7 @@ def test_preview_local_login(browser_app, page):
     page.get_by_role("button", name="Sign out").click()
     expect(second.get_by_role("dialog")).to_have_count(0)
     expect(second.get_by_role("button", name="Account", exact=True)).to_be_enabled()
+    expect(second.get_by_role("button", name="Account", exact=True)).to_be_focused()
     second.close()
     expect(page.get_by_role("button", name="Account", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Account", exact=True)).to_be_focused()

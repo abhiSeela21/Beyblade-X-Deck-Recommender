@@ -51,12 +51,15 @@ export function AccountControl({ config, session }: {
   function matchesSession(attempt: LogoutAttempt) {
     return attempt.sessionGeneration === generation.current && client.getQueryData(sessionKey) === attempt.initiatingSession
   }
-  function reconcileSessionEnd(original: Session, message: string) {
+  function reconcileSessionEnd(original: Session, message: string, deleted = false) {
     const current = client.getQueryData<Session | null>(sessionKey)
-    if (current && current.csrf_token !== original.csrf_token) return
+    // A late Set-Cookie can clear a newer login. Deletion also revokes every device for this owner.
+    const changed = current && current.csrf_token !== original.csrf_token
     endSession(message)
-    // A refresh may have started before the server expired the cookie.
-    if (!current) void session.refetch()
+    if (!current || changed) {
+      if (changed && (!deleted || current.username !== original.username)) setNotice("")
+      void session.refetch()
+    }
   }
   const logout = useMutation({
     mutationFn: async (attempt: LogoutAttempt) => {
@@ -65,24 +68,34 @@ export function AccountControl({ config, session }: {
       if (!matchesSession(attempt)) return
       if (active && active.username !== attempt.owner) return active
       // Let the write settle so an intervening refresh can be reconciled with the server result.
-      if (active) await api.logout(active)
+      if (active) {
+        try {
+          await api.logout(active)
+        } catch (error) {
+          return { failed: active, error }
+        }
+      }
       return { signedOut: active }
     },
     gcTime: 0,
     onSuccess: (result, attempt) => {
       if (!result) return
-      if ("signedOut" in result) {
+      if ("failed" in result && result.failed) {
+        const current = client.getQueryData<Session | null>(sessionKey)
+        if (current && current.csrf_token !== result.failed.csrf_token) return
+        if (result.error instanceof ApiError && result.error.status === 401) endSession("Session ended.")
+        else endSession("Sign-out unconfirmed. Retry before leaving this device.", result.failed.username)
+      } else if ("signedOut" in result) {
         if (matchesSession(attempt)) endSession("Signed out.")
         else if (result.signedOut) reconcileSessionEnd(result.signedOut, "Signed out.")
-      } else if (matchesSession(attempt)) {
+      } else if ("username" in result && matchesSession(attempt)) {
         setRetryOwner(null)
         setNotice("")
         client.setQueryData(sessionKey, result)
       }
     },
     onError: (error, attempt) => {
-      const current = client.getQueryData<Session | null>(sessionKey)
-      if (!matchesSession(attempt) && (!current || current.csrf_token !== attempt.initiatingSession?.csrf_token)) return
+      if (!matchesSession(attempt)) return
       if (error instanceof ApiError && error.status === 401) endSession("Session ended.")
       else endSession("Sign-out unconfirmed. Retry before leaving this device.", attempt.owner)
     },
@@ -123,8 +136,8 @@ export function AccountControl({ config, session }: {
     if (previousControl.current !== session.data && document.activeElement === document.body) {
       controls.current?.querySelector<HTMLButtonElement>("button")?.focus()
     }
-    previousControl.current = session.data
-  }, [session.data])
+    if (!session.isFetching) previousControl.current = session.data
+  }, [session.data, session.isFetching])
   useEffect(() => {
     channel.current = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(sessionChannel)
     function refresh() {
@@ -161,7 +174,7 @@ export function AccountControl({ config, session }: {
           ) : session.data ? (
             <Profile config={config} session={session.data} key={session.data.csrf_token}
               reviewOnLogin={reviewGuest} endSession={endSession}
-              onDeleted={reconcileSessionEnd}
+              onDeleted={(original, message) => reconcileSessionEnd(original, message, true)}
               logout={() => signOut(session.data!.username)} signingOut={logout.isPending} />
           ) : config.hosted ? (
             <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"

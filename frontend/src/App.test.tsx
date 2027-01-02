@@ -79,8 +79,9 @@ test.each([true, false])("retrying an unconfirmed sign-out checks the original o
 })
 
 test.each([
-  [204, "broadcast"], [503, "broadcast"], [204, "visibility"], [503, "visibility"],
-] as const)("a delayed sign-out response (%s) cannot clear a newer session after %s", async (status, source) => {
+  [204, "broadcast", true], [503, "broadcast", true], [204, "visibility", true], [503, "visibility", true],
+  [204, "broadcast", false],
+] as const)("delayed sign-out (%s) after %s respects the replacement cookie (valid=%s)", async (status, source, valid) => {
   const user = userEvent.setup()
   const original = { username: "first", csrf_token: "first-token" }
   const replacement = { username: "second", csrf_token: "second-token" }
@@ -88,9 +89,13 @@ test.each([
   const pending = new Promise<Response>(resolve => { finish = resolve })
   let refresh!: (response: Response) => void
   const reading = new Promise<Response>(resolve => { refresh = resolve })
+  let settled = false
   vi.stubGlobal("fetch", async (url: string) => {
     if (url.endsWith("/logout")) return pending
-    if (url.endsWith("/session")) return reading
+    if (url.endsWith("/session")) {
+      if (settled) return valid ? Response.json(replacement) : Response.json({}, { status: 401 })
+      return reading
+    }
     if (url.endsWith("/inventory")) return Response.json({ username: original.username, version: 0, rows: [] })
     return Response.json({ eligible_events: 1 })
   })
@@ -108,9 +113,36 @@ test.each([
   }
   await act(async () => refresh(Response.json(replacement)))
   await waitFor(() => expect(view.client.getQueryData(["hosted", "session"])).toEqual(replacement))
+  settled = true
   await act(async () => finish(status === 204 ? new Response(null, { status }) : Response.json({}, { status })))
-  expect(view.client.getQueryData(["hosted", "session"])).toEqual(replacement)
+  await waitFor(() => expect(view.client.getQueryData(["hosted", "session"])).toEqual(valid ? replacement : null))
   expect(view.queryByRole("button", { name: "Retry sign-out" })).toBeNull()
+})
+
+test("a failed sign-out retry still prompts after a refresh restores the original account", async () => {
+  const user = userEvent.setup()
+  const original = { username: "first", csrf_token: "first-token" }
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  const logout = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 })).mockReturnValueOnce(pending)
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/logout")) return logout()
+    if (url.endsWith("/session")) return Response.json(original)
+    if (url.endsWith("/inventory")) return Response.json({ username: original.username, version: 0, rows: [] })
+    return Response.json({ eligible_events: 1 })
+  })
+  const view = workspace(true, original)
+  await user.click(view.getByRole("button", { name: "Profile" }))
+  await user.click(view.getByRole("button", { name: "Sign out" }))
+  await user.click(await view.findByRole("button", { name: "Retry sign-out" }))
+  await waitFor(() => expect(logout).toHaveBeenCalledTimes(2))
+  const channel = new BroadcastChannel("deck-scout-session")
+  channel.postMessage("changed")
+  await waitFor(() => expect(view.client.getQueryData(["hosted", "session"])).toEqual(original))
+  channel.close()
+  await act(async () => finish(Response.json({}, { status: 503 })))
+  await view.findByRole("button", { name: "Retry sign-out" })
+  expect(view.client.getQueryData(["hosted", "session"])).toBeNull()
 })
 
 test("a refresh that returns the same account during sign-out cannot restore it after confirmation", async () => {
