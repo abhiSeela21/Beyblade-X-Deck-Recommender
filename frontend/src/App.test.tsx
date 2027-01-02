@@ -45,6 +45,26 @@ test("a failed session read shows a retry and restores the profile after recover
   expect(view.queryByRole("alert")).toBeNull()
 })
 
+test("repeated session failures keep keyboard focus and prevent duplicate retry requests", async () => {
+  const user = userEvent.setup()
+  const account = { username: "fixture", csrf_token: "fixture-token" }
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  const responses = vi.fn().mockResolvedValueOnce(Response.json({ detail: "Unavailable" }, { status: 503 }))
+    .mockReturnValueOnce(pending)
+  vi.stubGlobal("fetch", async (url: string) => url.endsWith("/session") ? responses() : Response.json({ eligible_events: 1 }))
+  const view = workspace(true, account)
+  document.dispatchEvent(new Event("visibilitychange"))
+  const retry = await view.findByRole("button", { name: "Retry session" })
+  await user.click(retry)
+  await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"))
+  await user.keyboard("{Enter}")
+  expect(responses).toHaveBeenCalledTimes(2)
+  await act(async () => finish(Response.json({ detail: "Still unavailable" }, { status: 503 })))
+  await view.findByText("Still unavailable")
+  expect(document.activeElement).toBe(retry)
+})
+
 test("a rejected deletion rechecks the cookie and removes the old account inventory", async () => {
   const user = userEvent.setup()
   const account = { username: "first", csrf_token: "first-token" }
@@ -177,7 +197,8 @@ test("a failed sign-out retry still prompts after a refresh restores the origina
   await waitFor(() => expect(view.client.getQueryData(["hosted", "session"])).toEqual(original))
   channel.close()
   await act(async () => finish(Response.json({}, { status: 503 })))
-  await view.findByRole("button", { name: "Retry sign-out" })
+  const retry = await view.findByRole("button", { name: "Retry sign-out" })
+  expect(document.activeElement).toBe(retry)
   expect(view.client.getQueryData(["hosted", "session"])).toBeNull()
 })
 

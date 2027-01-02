@@ -179,9 +179,11 @@ export function AccountControl({ config, session }: {
         <ThemeControl />
         <div ref={controls}>
           {retryOwner ? (
-            <Button disabled={logout.isPending} onClick={() => signOut(retryOwner)}>Retry sign-out</Button>
+            <Button aria-disabled={logout.isPending} className="aria-disabled:opacity-50"
+              onClick={() => { if (!logout.isPending) signOut(retryOwner) }}>Retry sign-out</Button>
           ) : session.isError ? (
-            <Button variant="outline" disabled={session.isFetching} onClick={() => void refetch()}>Retry session</Button>
+            <Button variant="outline" aria-disabled={session.isFetching} className="aria-disabled:opacity-50"
+              onClick={() => { if (!session.isFetching) void refetch() }}>Retry session</Button>
           ) : session.data ? (
             <Profile config={config} session={session.data} key={session.data.csrf_token}
               reviewOnLogin={reviewGuest} endSession={endSession}
