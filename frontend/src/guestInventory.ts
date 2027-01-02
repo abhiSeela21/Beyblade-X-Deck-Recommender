@@ -1,4 +1,4 @@
-import type { InventoryRow, Part } from "./api"
+import { validQuantity, type InventoryRow, type Part } from "./api"
 import { normalize } from "./partSearch"
 
 type GuestRow = { name: string; kind: string; quantity: number; unresolved?: boolean }
@@ -7,7 +7,7 @@ function validGuestRow(value: unknown): value is GuestRow {
   if (!value || typeof value !== "object") return false
   const row = value as Partial<GuestRow>
   return typeof row.name === "string" && !!row.name.trim() && typeof row.kind === "string" && !!row.kind.trim() &&
-    typeof row.quantity === "number" && Number.isInteger(row.quantity) && row.quantity >= 0 && row.quantity <= 99 &&
+    validQuantity(row.quantity) &&
     (row.unresolved === undefined || typeof row.unresolved === "boolean")
 }
 

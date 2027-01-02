@@ -19,6 +19,11 @@ type LogoutAttempt = {
   initiatingSession: Session | null | undefined
 }
 
+type LogoutResult =
+  | { type: "failed"; session: Session; error: unknown }
+  | { type: "signedOut"; session: Session | null | undefined }
+  | { type: "replacement"; session: Session }
+
 export function AccountControl({ config, session }: {
   config: Config
   session: UseQueryResult<Session | null>
@@ -37,6 +42,7 @@ export function AccountControl({ config, session }: {
   }, [client, sessionKey])
   const clearSession = useCallback(() => {
     generation.current++
+    setOpen(false)
     setReviewGuest(false)
     cancelSessionRead()
     client.setQueryData<Session | null>(sessionKey, null)
@@ -61,43 +67,45 @@ export function AccountControl({ config, session }: {
       void session.refetch()
     }
   }
+  function handleLogoutFailure(error: unknown, owner: string) {
+    if (error instanceof ApiError && error.status === 401) endSession("Session ended.")
+    else endSession("Sign-out unconfirmed. Retry before leaving this device.", owner)
+  }
   const logout = useMutation({
-    mutationFn: async (attempt: LogoutAttempt) => {
+    mutationFn: async (attempt: LogoutAttempt): Promise<LogoutResult | undefined> => {
       const api = createApi(config)
       const active = retryOwner ? await api.session() : attempt.initiatingSession
       if (!matchesSession(attempt)) return
-      if (active && active.username !== attempt.owner) return active
+      if (active && active.username !== attempt.owner) return { type: "replacement", session: active }
       // Let the write settle so an intervening refresh can be reconciled with the server result.
       if (active) {
         try {
           await api.logout(active)
         } catch (error) {
-          return { failed: active, error }
+          return { type: "failed", session: active, error }
         }
       }
-      return { signedOut: active }
+      return { type: "signedOut", session: active }
     },
     gcTime: 0,
     onSuccess: (result, attempt) => {
       if (!result) return
-      if ("failed" in result && result.failed) {
+      if (result.type === "failed") {
         const current = client.getQueryData<Session | null>(sessionKey)
-        if (current && current.csrf_token !== result.failed.csrf_token) return
-        if (result.error instanceof ApiError && result.error.status === 401) endSession("Session ended.")
-        else endSession("Sign-out unconfirmed. Retry before leaving this device.", result.failed.username)
-      } else if ("signedOut" in result) {
+        if (current && current.csrf_token !== result.session.csrf_token) return
+        handleLogoutFailure(result.error, result.session.username)
+      } else if (result.type === "signedOut") {
         if (matchesSession(attempt)) endSession("Signed out.")
-        else if (result.signedOut) reconcileSessionEnd(result.signedOut, "Signed out.")
-      } else if ("username" in result && matchesSession(attempt)) {
+        else if (result.session) reconcileSessionEnd(result.session, "Signed out.")
+      } else if (matchesSession(attempt)) {
         setRetryOwner(null)
         setNotice("")
-        client.setQueryData(sessionKey, result)
+        client.setQueryData(sessionKey, result.session)
       }
     },
     onError: (error, attempt) => {
       if (!matchesSession(attempt)) return
-      if (error instanceof ApiError && error.status === 401) endSession("Session ended.")
-      else endSession("Sign-out unconfirmed. Retry before leaving this device.", attempt.owner)
+      handleLogoutFailure(error, attempt.owner)
     },
     onSettled: (): void => logout.reset(),
   })
@@ -163,7 +171,7 @@ export function AccountControl({ config, session }: {
       document.removeEventListener("visibilitychange", onVisibility)
     }
   }, [clearSession, refetch, session.data, retryOwner, logout.isPending])
-  const error = session.data ? null : login.error || session.error
+  const error = session.data ? null : login.error
   return (
     <>
       <div className="flex justify-end gap-2">
@@ -171,9 +179,16 @@ export function AccountControl({ config, session }: {
         <div ref={controls}>
           {retryOwner ? (
             <Button disabled={logout.isPending} onClick={() => signOut(retryOwner)}>Retry sign-out</Button>
+          ) : session.isError ? (
+            <Button variant="outline" disabled={session.isFetching} onClick={() => void refetch()}>Retry session</Button>
           ) : session.data ? (
             <Profile config={config} session={session.data} key={session.data.csrf_token}
               reviewOnLogin={reviewGuest} endSession={endSession}
+              recheckSession={() => {
+                clearSession()
+                setNotice("Account request denied. Check your session before trying again.")
+                void refetch()
+              }}
               onDeleted={(original, message) => reconcileSessionEnd(original, message, true)}
               logout={() => signOut(session.data!.username)} signingOut={logout.isPending} />
           ) : config.hosted ? (
@@ -198,9 +213,9 @@ export function AccountControl({ config, session }: {
                   login.mutate(event.currentTarget)
                 }}>
                   <label htmlFor="account-username">Username</label>
-                  <Input id="account-username" name="username" autoComplete="username" maxLength={64} required />
+                  <Input className="h-11" id="account-username" name="username" autoComplete="username" maxLength={64} required />
                   <label htmlFor="account-password">Password</label>
-                  <Input id="account-password" name="password" type="password" autoComplete="current-password"
+                  <Input className="h-11" id="account-password" name="password" type="password" autoComplete="current-password"
                     maxLength={256} required />
                   {error && <p role="alert">{error.message}</p>}
                   <Button disabled={login.isPending || session.isFetching}>{login.isPending ? "Signing in…" : "Sign in"}</Button>
@@ -210,7 +225,11 @@ export function AccountControl({ config, session }: {
           )}
         </div>
       </div>
-      {error && !open && <p role="alert" className="col-span-full text-right text-sm text-[var(--error)]">{error.message}</p>}
+      {(session.error || (error && !open)) && (
+        <p role="alert" className="col-span-full text-right text-sm text-[var(--error)]">
+          {(session.error || error)?.message}
+        </p>
+      )}
       {notice && !open && <p role="status" className="col-span-full text-right text-sm">{notice}</p>}
     </>
   )

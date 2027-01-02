@@ -43,7 +43,7 @@ function GuestComparison({ saved, guest, save }: {
         return (
           <label key={index} className="grid gap-1 break-words">
             {row.name} · {row.kind}{row.part_id === null && " (unresolved)"}
-            <select className="rounded-md border bg-background p-2" value={choices[index] ? "guest" : "account"}
+            <select className="min-h-11 rounded-md border bg-background p-2" value={choices[index] ? "guest" : "account"}
               onChange={event => setChoices({ ...choices, [index]: event.target.value === "guest" })}>
               <option value="account">Account · {account?.quantity ?? "Remove"}</option>
               <option value="guest">Guest · {guest?.quantity ?? "Remove"}</option>
@@ -121,10 +121,11 @@ function DeleteConfirmation({ busy, error, cancel, confirm }: {
   )
 }
 
-export function Profile({ config, session, endSession, onDeleted, logout, signingOut, reviewOnLogin }: {
+export function Profile({ config, session, endSession, recheckSession, onDeleted, logout, signingOut, reviewOnLogin }: {
   config: Config
   session: Session
   endSession: (message: string) => void
+  recheckSession: () => void
   onDeleted: (session: Session, message: string) => void
   logout: () => void
   signingOut: boolean
@@ -178,6 +179,7 @@ export function Profile({ config, session, endSession, onDeleted, logout, signin
     },
     gcTime: 0,
     onError: (error, operation) => {
+      if (error instanceof ApiError && error.status === 403 && current()) recheckSession()
       if (operation.type === "save" && !(error instanceof ApiError && error.status === 429)) setReview(null)
     },
   })
@@ -287,7 +289,7 @@ export function Profile({ config, session, endSession, onDeleted, logout, signin
       setReview(null)
     } catch (error) {
       if (!current() || error instanceof AccountChanged ||
-        (error instanceof ApiError && [401, 429].includes(error.status))) throw error
+        (error instanceof ApiError && [401, 403, 429].includes(error.status))) throw error
       if (error instanceof ApiError && (error.status < 400 || error.status >= 500 || error.status === 408)) {
         setNeedsReload(true)
         throw new Error("Replacement unconfirmed. Reload saved inventory before trying again.")

@@ -26,6 +26,14 @@ test.each([true, false])("routes the catalog and explicit actions in hosted=%s",
 
 const blade = { name: "Blade", part_id: 1, observation_count: 1, distinct_events: 1 }
 
+test("preserves local unresolved rows with legacy labels and rejects them for hosted snapshots", async () => {
+  const session = { username: "fixture", csrf_token: "fixture-token" }
+  const inventory = { version: 1, rows: [{ part_id: null, kind: " ", name: "Unknown\0", quantity: 1, version: 1 }] }
+  vi.stubGlobal("fetch", async () => Response.json({ ...inventory, username: session.username }))
+  await expect(createApi({ hosted: false } as Config).inventory(session)).resolves.toEqual(inventory)
+  await expect(createApi({ hosted: true } as Config).inventory(session)).rejects.toThrow("invalid inventory")
+})
+
 test("a stale inventory replacement retains its version conflict", async () => {
   const api = createApi({ hosted: true } as Config)
   vi.stubGlobal("fetch", async () => Response.json({ detail: "Reload before saving." }, { status: 409 }))

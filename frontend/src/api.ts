@@ -48,17 +48,21 @@ type AccountData = {
   session_expirations: string[]
 }
 
-function validInventoryRow(row: BackupRow) {
-  return row && typeof row.kind === "string" && row.kind.trim() && !row.kind.includes("\0") &&
-    typeof row.name === "string" && row.name.trim() && !row.name.includes("\0") &&
-    Number.isInteger(row.quantity) && row.quantity >= 0 && row.quantity <= 99
+export function validQuantity(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 99
+}
+
+function validInventoryRow(row: BackupRow, hosted = true) {
+  if (!row || typeof row.kind !== "string" || !row.kind || typeof row.name !== "string" || !row.name ||
+    !validQuantity(row.quantity)) return false
+  return !hosted || (!!row.kind.trim() && !row.kind.includes("\0") && !!row.name.trim() && !row.name.includes("\0"))
 }
 
 function validInventory(data: Inventory, hosted: boolean) {
   const ids = new Set<number>()
   return Number.isSafeInteger(data?.version) && data.version >= 0 && Array.isArray(data.rows) &&
     (!hosted || data.rows.length <= 10000) && data.rows.every(row => {
-      if (!validInventoryRow(row)) return false
+      if (!validInventoryRow(row, hosted)) return false
       if (row.part_id === null) return true
       if (!Number.isSafeInteger(row.part_id) || row.part_id <= 0 || ids.has(row.part_id)) return false
       ids.add(row.part_id)

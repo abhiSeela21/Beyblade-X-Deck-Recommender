@@ -29,6 +29,41 @@ function workspace(hosted = false, account: { username: string; csrf_token: stri
   ) }
 }
 
+test("a failed session read shows a retry and restores the profile after recovery", async () => {
+  const user = userEvent.setup()
+  const account = { username: "fixture", csrf_token: "fixture-token" }
+  const responses = vi.fn().mockResolvedValueOnce(Response.json({ detail: "Unavailable" }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(account))
+  vi.stubGlobal("fetch", async (url: string) => url.endsWith("/session") ? responses() : Response.json({ eligible_events: 1 }))
+  const view = workspace(true, account)
+  document.dispatchEvent(new Event("visibilitychange"))
+  const retry = await view.findByRole("button", { name: "Retry session" })
+  expect(view.getByRole("alert").textContent).toBe("Unavailable")
+  await user.click(retry)
+  await view.findByRole("button", { name: "Profile" })
+  expect(view.queryByRole("alert")).toBeNull()
+})
+
+test("a rejected deletion rechecks the cookie and removes the old account inventory", async () => {
+  const user = userEvent.setup()
+  const account = { username: "first", csrf_token: "first-token" }
+  const replacement = { username: "second", csrf_token: "second-token" }
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/account")) return Response.json({ detail: "CSRF check failed" }, { status: 403 })
+    if (url.endsWith("/session")) return Response.json(replacement)
+    if (url.endsWith("/inventory")) return Response.json({ username: account.username, version: 0, rows: [] })
+    return Response.json({ eligible_events: 1 })
+  })
+  const view = workspace(true, account)
+  await user.click(view.getByRole("button", { name: "Profile" }))
+  await user.click(await view.findByText("Account data and deletion"))
+  await user.click(view.getByRole("button", { name: "Delete account" }))
+  await user.click(view.getByRole("button", { name: "Permanently delete account" }))
+  await waitFor(() => expect(view.client.getQueryData(["hosted", "session"])).toEqual(replacement))
+  expect(view.client.getQueryState(["inventory", true, account.username])).toBeUndefined()
+  expect(view.queryByRole("alertdialog")).toBeNull()
+})
+
 test("a delayed inventory response cannot restore private data after sign-out", async () => {
   const user = userEvent.setup()
   const account = { username: "fixture", csrf_token: "fixture-token" }
