@@ -210,6 +210,24 @@ def test_preview_google_login(hosted_preview, page, factory):
     page.locator("input[type=file]").set_input_files(backup.value.path())
     expect(dialog).to_contain_text("Review account import")
     page.get_by_role("button", name="Cancel", exact=True).click()
+    alias_backup = {
+        "format": "deck-scout-account-inventory",
+        "version": 1,
+        "rows": [
+            {"kind": "blade", "name": "First blade", "quantity": 2},
+            {"kind": "bit", "name": "Unknown", "quantity": 1, "unresolved": True},
+        ],
+    }
+    page.locator("input[type=file]").set_input_files(
+        {
+            "name": "alias.json",
+            "mimeType": "application/json",
+            "buffer": json.dumps(alias_backup).encode(),
+        }
+    )
+    expect(dialog).to_contain_text("Test blade 1 · blade × 2")
+    expect(dialog).to_contain_text("Unknown · bit × 1 (unresolved)")
+    page.get_by_role("button", name="Cancel", exact=True).click()
     page.get_by_role("button", name="Review guest copy").click()
     expect(dialog).to_contain_text("Both copies match")
     page.get_by_role("button", name="Cancel", exact=True).click()

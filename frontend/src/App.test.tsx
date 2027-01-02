@@ -77,25 +77,36 @@ test.each([true, false])("retrying an unconfirmed sign-out checks the original o
   expect(view.client.getQueryData(["hosted", "session"])).toEqual(changed ? replacement : null)
 })
 
-test.each([204, 503])("a delayed sign-out response (%s) cannot clear a newer session", async status => {
+test.each([
+  [204, "broadcast"], [503, "broadcast"], [204, "visibility"], [503, "visibility"],
+] as const)("a delayed sign-out response (%s) cannot clear a newer session after %s", async (status, source) => {
   const user = userEvent.setup()
   const original = { username: "first", csrf_token: "first-token" }
   const replacement = { username: "second", csrf_token: "second-token" }
   let finish!: (response: Response) => void
   const pending = new Promise<Response>(resolve => { finish = resolve })
+  let refresh!: (response: Response) => void
+  const reading = new Promise<Response>(resolve => { refresh = resolve })
   vi.stubGlobal("fetch", async (url: string) => {
     if (url.endsWith("/logout")) return pending
-    if (url.endsWith("/session")) return Response.json(replacement)
+    if (url.endsWith("/session")) return reading
     if (url.endsWith("/inventory")) return Response.json({ username: original.username, version: 0, rows: [] })
     return Response.json({ eligible_events: 1 })
   })
   const view = workspace(true, original)
   await user.click(view.getByRole("button", { name: "Profile" }))
+  if (source === "visibility") {
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => expect(view.client.isFetching({ queryKey: ["hosted", "session"] })).toBe(1))
+  }
   await user.click(view.getByRole("button", { name: "Sign out" }))
-  const channel = new BroadcastChannel("deck-scout-session")
-  channel.postMessage("changed")
+  if (source === "broadcast") {
+    const channel = new BroadcastChannel("deck-scout-session")
+    channel.postMessage("changed")
+    channel.close()
+  }
+  await act(async () => refresh(Response.json(replacement)))
   await waitFor(() => expect(view.client.getQueryData(["hosted", "session"])).toEqual(replacement))
-  channel.close()
   await act(async () => finish(status === 204 ? new Response(null, { status }) : Response.json({}, { status })))
   expect(view.client.getQueryData(["hosted", "session"])).toEqual(replacement)
   expect(view.queryByRole("button", { name: "Retry sign-out" })).toBeNull()

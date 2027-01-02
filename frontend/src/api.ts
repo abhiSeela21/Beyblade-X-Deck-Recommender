@@ -78,6 +78,31 @@ function checkedSnapshot(data: Snapshot, hosted: boolean): Snapshot {
   return { version: data.version, rows: data.rows }
 }
 
+function confirmsReplacement(submitted: InventoryRow[], received: InventoryRow[]) {
+  // The server canonicalizes matched labels and retains zero-quantity removal records.
+  const expected = new Map<string, number>()
+  function identity(row: InventoryRow) {
+    return row.part_id === null
+      ? JSON.stringify([row.kind, row.name, row.quantity])
+      : JSON.stringify([row.part_id, row.quantity])
+  }
+  for (const row of submitted) {
+    const key = identity(row)
+    expected.set(key, (expected.get(key) ?? 0) + 1)
+  }
+  for (const row of received) {
+    const key = identity(row)
+    const count = expected.get(key)
+    if (!count) {
+      if (row.part_id !== null && row.quantity === 0) continue
+      return false
+    }
+    if (count === 1) expected.delete(key)
+    else expected.set(key, count - 1)
+  }
+  return expected.size === 0
+}
+
 function onlyFields(value: object, fields: string[]) {
   return Object.keys(value).every(key => fields.includes(key))
 }
@@ -290,10 +315,11 @@ export function createApi(config: Config) {
       if (config.hosted && data?.username !== session.username) {
         throw new AccountChanged()
       }
-      if (data?.version !== inventory.version + 1) {
+      const snapshot = checkedSnapshot(data, config.hosted)
+      if (snapshot.version !== inventory.version + 1 || !confirmsReplacement(replacement.rows, snapshot.rows)) {
         throw new ApiError("Inventory replacement unconfirmed.", 200, null)
       }
-      return checkedSnapshot(data, config.hosted)
+      return snapshot
     },
     async session(signal?: AbortSignal) {
       try {

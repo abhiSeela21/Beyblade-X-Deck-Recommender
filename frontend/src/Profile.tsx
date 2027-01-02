@@ -65,6 +65,58 @@ function GuestComparison({ saved, guest, save }: {
   )
 }
 
+function InventoryReview({ review, saved, hosted, busy, save, cancel }: {
+  review: Review
+  saved: InventoryRow[]
+  hosted: boolean
+  busy: boolean
+  save: (inventory: Inventory) => void
+  cancel: () => void
+}) {
+  return (
+    <fieldset disabled={busy} className="grid min-w-0 gap-3">
+      <legend className="mb-3 font-semibold">{review.source === "guest" ? "Guest copy preview" : "Review account import"}</legend>
+      {hosted && review.source === "guest" ? (
+        <GuestComparison saved={saved} guest={review.inventory.rows}
+          save={rows => save({ version: review.inventory.version, rows })} />
+      ) : (
+        <>
+          <p>Replace the saved inventory? Omitted parts will be removed.</p>
+          <RowList rows={review.inventory.rows} />
+          <Button onClick={() => save(review.inventory)}>
+            {review.source === "guest" ? "Save inventory to account" : "Confirm account import"}
+          </Button>
+        </>
+      )}
+      <Button variant="outline" onClick={cancel}>Cancel</Button>
+    </fieldset>
+  )
+}
+
+function DeleteConfirmation({ busy, error, cancel, confirm }: {
+  busy: boolean
+  error: Error | null
+  cancel: () => void
+  confirm: () => void
+}) {
+  return (
+    <>
+      <DialogTitle>Delete your BeyBuilder account?</DialogTitle>
+      <DialogDescription>
+        This permanently deletes your saved inventory and account link and signs you out on every device.
+        Signing in again can create an empty account. Your guest copy, downloads, Google account and Firebase
+        profile stay separate. Encrypted backups may retain data for up to seven days.
+      </DialogDescription>
+      {error && <p role="alert">{error instanceof ApiError && error.status >= 400
+        ? error.message : "Deletion unconfirmed. Reload to check your session or contact Support."}</p>}
+      <Button autoFocus variant="outline" disabled={busy} onClick={cancel}>Cancel</Button>
+      <Button variant="destructive" disabled={busy} onClick={confirm}>
+        {busy ? "Deleting account…" : "Permanently delete account"}
+      </Button>
+    </>
+  )
+}
+
 export function Profile({ config, session, endSession, logout, signingOut, reviewOnLogin }: {
   config: Config
   session: Session
@@ -182,7 +234,16 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
       await inventory.refetch()
       throw new Error("Your account changed. Review the updated inventory and import again.")
     }
-    setReview({ source: "import", inventory: preview })
+    const { parts } = await client.fetchQuery(workspaceQueries(config, session.username).catalog)
+    if (!current()) return
+    const catalog = new Map(parts.map(part => [part.id, part]))
+    const rows = preview.rows.map(row => {
+      if (row.part_id === null) return row
+      const part = catalog.get(row.part_id)
+      if (!part || part.kind !== row.kind) throw new Error("Reload the catalog before reviewing this backup.")
+      return { ...row, name: part.name }
+    })
+    setReview({ source: "import", inventory: { version: preview.version, rows } })
   }
 
   async function download(format: "inventory" | "account", signal: AbortSignal) {
@@ -239,20 +300,8 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
           }
         }}>
         {deleting ? (
-          <>
-            <DialogTitle>Delete your BeyBuilder account?</DialogTitle>
-            <DialogDescription>
-              This permanently deletes your saved inventory and account link and signs you out on every device.
-              Signing in again can create an empty account. Your guest copy, downloads, Google account and Firebase
-              profile stay separate. Encrypted backups may retain data for up to seven days.
-            </DialogDescription>
-            {action.error && <p role="alert">{action.error instanceof ApiError && action.error.status >= 400
-              ? action.error.message : "Deletion unconfirmed. Reload to check your session or contact Support."}</p>}
-            <Button autoFocus variant="outline" disabled={busy} onClick={cancelDeletion}>Cancel</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => action.mutate({ type: "delete" })}>
-              {action.isPending ? "Deleting account…" : "Permanently delete account"}
-            </Button>
-          </>
+          <DeleteConfirmation busy={busy} error={action.error} cancel={cancelDeletion}
+            confirm={() => action.mutate({ type: "delete" })} />
         ) : (
           <>
             <DialogTitle>Profile</DialogTitle>
@@ -263,22 +312,8 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
             {needsReload && !action.error && <p role="alert">Reload saved inventory before trying again.</p>}
             {(action.error || inventory.error) && <p role="alert">{(action.error || inventory.error)?.message}</p>}
             {review && saved ? (
-              <fieldset disabled={busy} className="grid min-w-0 gap-3">
-                <legend className="mb-3 font-semibold">{review.source === "guest" ? "Guest copy preview" : "Review account import"}</legend>
-                {config.hosted && review.source === "guest" ? (
-                  <GuestComparison saved={rows} guest={review.inventory.rows}
-                    save={rows => action.mutate({ type: "save", inventory: { version: review.inventory.version, rows } })} />
-                ) : (
-                  <>
-                    <p>Replace the saved inventory? Omitted parts will be removed.</p>
-                    <RowList rows={review.inventory.rows} />
-                    <Button onClick={() => action.mutate({ type: "save", inventory: review.inventory })}>
-                      {review.source === "guest" ? "Save inventory to account" : "Confirm account import"}
-                    </Button>
-                  </>
-                )}
-                <Button variant="outline" onClick={() => setReview(null)}>Cancel</Button>
-              </fieldset>
+              <InventoryReview review={review} saved={rows} hosted={config.hosted} busy={busy}
+                save={inventory => action.mutate({ type: "save", inventory })} cancel={() => setReview(null)} />
             ) : (
               <>
                 {saved && !inventory.isError && (

@@ -13,6 +13,12 @@ import { Profile } from "./Profile"
 
 const sessionChannel = "deck-scout-session"
 
+type LogoutAttempt = {
+  owner: string
+  sessionGeneration: number
+  initiatingSession: Session | null | undefined
+}
+
 export function AccountControl({ config, session }: {
   config: Config
   session: UseQueryResult<Session | null>
@@ -26,13 +32,16 @@ export function AccountControl({ config, session }: {
   const controls = useRef<HTMLDivElement>(null)
   const generation = useRef(0)
   const sessionKey = accountSession(config).queryKey
+  const cancelSessionRead = useCallback(() => {
+    void client.cancelQueries({ queryKey: accountSession(config).queryKey })
+  }, [client, config])
   const clearSession = useCallback(() => {
     generation.current++
     setReviewGuest(false)
     const key = accountSession(config).queryKey
-    void client.cancelQueries({ queryKey: key })
+    cancelSessionRead()
     client.setQueryData<Session | null>(key, null)
-  }, [client, config])
+  }, [client, config, cancelSessionRead])
   function endSession(message: string, retry: string | null = null) {
     clearSession()
     login.reset()
@@ -40,18 +49,21 @@ export function AccountControl({ config, session }: {
     setNotice(message)
     channel.current?.postMessage("changed")
   }
+  function matchesSession(attempt: LogoutAttempt) {
+    return attempt.sessionGeneration === generation.current && client.getQueryData(sessionKey) === attempt.initiatingSession
+  }
   const logout = useMutation({
-    mutationFn: async ({ owner, started }: { owner: string; started: number }) => {
+    mutationFn: async (attempt: LogoutAttempt) => {
       const api = createApi(config)
-      const active = retryOwner ? await api.session() : session.data
-      if (started !== generation.current) return
-      if (active && active.username !== owner) return active
+      const active = retryOwner ? await api.session() : attempt.initiatingSession
+      if (!matchesSession(attempt)) return
+      if (active && active.username !== attempt.owner) return active
       if (active) await api.logout(active)
       return null
     },
     gcTime: 0,
-    onSuccess: (active, { started }) => {
-      if (started !== generation.current || active === undefined) return
+    onSuccess: (active, attempt) => {
+      if (!matchesSession(attempt) || active === undefined) return
       if (active) {
         setRetryOwner(null)
         setNotice("")
@@ -60,31 +72,31 @@ export function AccountControl({ config, session }: {
       }
       endSession("Signed out.")
     },
-    onError: (error, { owner, started }) => {
-      if (started !== generation.current) return
+    onError: (error, attempt) => {
+      if (!matchesSession(attempt)) return
       if (error instanceof ApiError && error.status === 401) endSession("Session ended.")
-      else endSession("Sign-out unconfirmed. Retry before leaving this device.", owner)
+      else endSession("Sign-out unconfirmed. Retry before leaving this device.", attempt.owner)
     },
   })
   function signOut(owner: string) {
-    logout.mutate({ owner, started: generation.current })
+    logout.mutate({ owner, sessionGeneration: generation.current, initiatingSession: session.data })
   }
   const login = useMutation({
     gcTime: 0,
     mutationFn: async (form?: HTMLFormElement) => {
-      const started = generation.current
-      if (!form) return { account: await googleSignIn(config), started }
+      const sessionGeneration = generation.current
+      if (!form) return { account: await googleSignIn(config), sessionGeneration }
       const fields = new FormData(form)
       form.reset()
       const account = await createApi(config).localLogin(String(fields.get("username")), String(fields.get("password")))
-      return { account, started }
+      return { account, sessionGeneration }
     },
-    onSuccess: ({ account, started }) => {
-      void client.cancelQueries({ queryKey: sessionKey })
+    onSuccess: ({ account, sessionGeneration }) => {
+      cancelSessionRead()
       setOpen(false)
       setNotice("")
       channel.current?.postMessage("changed")
-      if (started !== generation.current) {
+      if (sessionGeneration !== generation.current) {
         login.reset()
         void session.refetch()
         return

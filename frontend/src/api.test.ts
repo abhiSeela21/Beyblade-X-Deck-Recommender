@@ -84,6 +84,26 @@ test("rejects unconfirmed replacements and invalid hosted snapshots", async () =
   }
 })
 
+test("checks replacement quantities and unresolved duplicates while allowing canonical labels and removals", async () => {
+  const api = createApi({ hosted: true } as Config)
+  const session = { username: "fixture", csrf_token: "fixture-token" }
+  const signal = new AbortController().signal
+  const matched = { part_id: 1, kind: "blade", name: "First blade", quantity: 2 }
+  const unresolved = { part_id: null, kind: "bit", name: "Unknown", quantity: 1 }
+  const inventory = { version: 1, rows: [matched, unresolved, unresolved] }
+  const canonical = { ...matched, name: "Test blade 1", version: 2 }
+  const duplicate = { ...unresolved, version: 2 }
+  const removed = { ...canonical, part_id: 2, quantity: 0 }
+  const response = { username: session.username, version: 2, rows: [duplicate, canonical, removed, duplicate] }
+  vi.stubGlobal("fetch", async () => Response.json(response))
+  await expect(api.saveInventory(session, inventory, signal)).resolves.toEqual({ version: 2, rows: response.rows })
+  for (const rows of [[], [canonical, duplicate], [{ ...canonical, quantity: 3 }, duplicate, duplicate],
+    [...response.rows, { ...removed, part_id: 3, quantity: 1 }]]) {
+    vi.stubGlobal("fetch", async () => Response.json({ ...response, rows }))
+    await expect(api.saveInventory(session, inventory, signal)).rejects.toThrow("unconfirmed")
+  }
+})
+
 test("rejects import previews that omit, change or resolve uploaded rows", async () => {
   const api = createApi({ hosted: true } as Config)
   const session = { username: "fixture", csrf_token: "fixture-token" }

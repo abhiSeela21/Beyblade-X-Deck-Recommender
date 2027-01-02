@@ -1,10 +1,20 @@
 import type { InventoryRow, Part } from "./api"
 import { normalize } from "./partSearch"
 
+type GuestRow = { name: string; kind: string; quantity: number; unresolved?: boolean }
+
+function validGuestRow(value: unknown): value is GuestRow {
+  if (!value || typeof value !== "object") return false
+  const row = value as Partial<GuestRow>
+  return typeof row.name === "string" && !!row.name.trim() && typeof row.kind === "string" && !!row.kind.trim() &&
+    typeof row.quantity === "number" && Number.isInteger(row.quantity) && row.quantity >= 0 && row.quantity <= 99 &&
+    (row.unresolved === undefined || typeof row.unresolved === "boolean")
+}
+
 export function readGuestRows(hosted: boolean) {
   const key = hosted ? "deck-scout-guest-inventory-v1" : "deck-scout-inventory-v1"
-  const rows = JSON.parse(localStorage.getItem(key) ?? "[]")
-  if (!Array.isArray(rows)) throw new Error("Could not read the guest inventory.")
+  const rows: unknown = JSON.parse(localStorage.getItem(key) ?? "[]")
+  if (!Array.isArray(rows) || !rows.every(validGuestRow)) throw new Error("Could not read the guest inventory.")
   return rows
 }
 
@@ -19,11 +29,7 @@ export function guestRows(hosted: boolean, parts: Part[]): InventoryRow[] {
   }
   const matches = new Map<number, number>()
   const resolved = rows.map(row => {
-    const { name, kind, quantity } = row ?? {}
-    if (typeof name !== "string" || !name.trim() || typeof kind !== "string" || !kind.trim() ||
-      !Number.isInteger(quantity) || quantity < 0 || quantity > 99) {
-      throw new Error("Check the guest inventory before copying it.")
-    }
+    const { name, kind, quantity } = row
     const normalized = normalize(name)
     const group = candidates.get(`${kind}:${normalized}`) ?? []
     const exact = group.filter(part => part.name === name)
