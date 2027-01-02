@@ -82,7 +82,7 @@ def test_preview_local_login(browser_app, page):
     page.get_by_role("button", name="Sign in", exact=True).click()
     expect(page.get_by_role("alert")).to_contain_text("Invalid username or password")
     expect(page.get_by_label("Password")).to_have_value("")
-    page.get_by_label("Username").fill("browser-owner")
+    expect(page.get_by_label("Username")).to_have_value("browser-owner")
     page.get_by_label("Password").fill("fixture password")
     page.get_by_role("button", name="Sign in", exact=True).click()
     profile = page.get_by_role("button", name="Profile")
@@ -100,9 +100,11 @@ def test_preview_local_login(browser_app, page):
     expect(dialog).to_contain_text("0 copies")
     page.get_by_role("button", name="Review guest copy").click()
     expect(dialog).to_contain_text("Unknown · bit × 2 (unresolved)")
+    expect(page.get_by_role("button", name="Save inventory to account")).to_be_focused()
     assert_no_overflow(page)
     page.get_by_role("button", name="Save inventory to account").click()
     expect(dialog).to_contain_text("5 copies")
+    expect(page.get_by_role("button", name="Review guest copy")).to_be_focused()
     with page.expect_response("**/api/account/inventory"):
         page.get_by_role("button", name="Reload saved inventory").click()
     expect(dialog).to_contain_text("5 copies")
@@ -209,7 +211,9 @@ def test_preview_google_login(hosted_preview, page, factory):
     assert backup.value.suggested_filename == "deck-scout-account-inventory.json"
     page.locator("input[type=file]").set_input_files(backup.value.path())
     expect(dialog).to_contain_text("Review account import")
+    expect(page.get_by_role("button", name="Confirm account import")).to_be_focused()
     page.get_by_role("button", name="Cancel", exact=True).click()
+    expect(page.get_by_role("button", name="Import to account")).to_be_focused()
     alias_backup = {
         "format": "deck-scout-account-inventory",
         "version": 1,

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ApiError, createApi, type Session } from "./api"
@@ -31,17 +31,16 @@ export function AccountControl({ config, session }: {
   const [reviewGuest, setReviewGuest] = useState(false)
   const controls = useRef<HTMLDivElement>(null)
   const generation = useRef(0)
-  const sessionKey = accountSession(config).queryKey
+  const sessionKey = useMemo(() => accountSession(config).queryKey, [config])
   const cancelSessionRead = useCallback(() => {
-    void client.cancelQueries({ queryKey: accountSession(config).queryKey })
-  }, [client, config])
+    void client.cancelQueries({ queryKey: sessionKey })
+  }, [client, sessionKey])
   const clearSession = useCallback(() => {
     generation.current++
     setReviewGuest(false)
-    const key = accountSession(config).queryKey
     cancelSessionRead()
-    client.setQueryData<Session | null>(key, null)
-  }, [client, config, cancelSessionRead])
+    client.setQueryData<Session | null>(sessionKey, null)
+  }, [client, sessionKey, cancelSessionRead])
   function endSession(message: string, retry: string | null = null) {
     clearSession()
     login.reset()
@@ -52,31 +51,42 @@ export function AccountControl({ config, session }: {
   function matchesSession(attempt: LogoutAttempt) {
     return attempt.sessionGeneration === generation.current && client.getQueryData(sessionKey) === attempt.initiatingSession
   }
+  function reconcileSessionEnd(original: Session, message: string) {
+    const current = client.getQueryData<Session | null>(sessionKey)
+    if (current && current.csrf_token !== original.csrf_token) return
+    endSession(message)
+    // A refresh may have started before the server expired the cookie.
+    if (!current) void session.refetch()
+  }
   const logout = useMutation({
     mutationFn: async (attempt: LogoutAttempt) => {
       const api = createApi(config)
       const active = retryOwner ? await api.session() : attempt.initiatingSession
       if (!matchesSession(attempt)) return
       if (active && active.username !== attempt.owner) return active
+      // Let the write settle so an intervening refresh can be reconciled with the server result.
       if (active) await api.logout(active)
-      return null
+      return { signedOut: active }
     },
     gcTime: 0,
-    onSuccess: (active, attempt) => {
-      if (!matchesSession(attempt) || active === undefined) return
-      if (active) {
+    onSuccess: (result, attempt) => {
+      if (!result) return
+      if ("signedOut" in result) {
+        if (matchesSession(attempt)) endSession("Signed out.")
+        else if (result.signedOut) reconcileSessionEnd(result.signedOut, "Signed out.")
+      } else if (matchesSession(attempt)) {
         setRetryOwner(null)
         setNotice("")
-        client.setQueryData(sessionKey, active)
-        return
+        client.setQueryData(sessionKey, result)
       }
-      endSession("Signed out.")
     },
     onError: (error, attempt) => {
-      if (!matchesSession(attempt)) return
+      const current = client.getQueryData<Session | null>(sessionKey)
+      if (!matchesSession(attempt) && (!current || current.csrf_token !== attempt.initiatingSession?.csrf_token)) return
       if (error instanceof ApiError && error.status === 401) endSession("Session ended.")
       else endSession("Sign-out unconfirmed. Retry before leaving this device.", attempt.owner)
     },
+    onSettled: (): void => logout.reset(),
   })
   function signOut(owner: string) {
     logout.mutate({ owner, sessionGeneration: generation.current, initiatingSession: session.data })
@@ -87,7 +97,8 @@ export function AccountControl({ config, session }: {
       const sessionGeneration = generation.current
       if (!form) return { account: await googleSignIn(config), sessionGeneration }
       const fields = new FormData(form)
-      form.reset()
+      const password = form.elements.namedItem("password")
+      if (password instanceof HTMLInputElement) password.value = ""
       const account = await createApi(config).localLogin(String(fields.get("username")), String(fields.get("password")))
       return { account, sessionGeneration }
     },
@@ -150,6 +161,7 @@ export function AccountControl({ config, session }: {
           ) : session.data ? (
             <Profile config={config} session={session.data} key={session.data.csrf_token}
               reviewOnLogin={reviewGuest} endSession={endSession}
+              onDeleted={reconcileSessionEnd}
               logout={() => signOut(session.data!.username)} signingOut={logout.isPending} />
           ) : config.hosted ? (
             <Button variant="outline" size="icon" className="sm:w-auto sm:px-3"

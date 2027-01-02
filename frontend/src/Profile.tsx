@@ -73,8 +73,12 @@ function InventoryReview({ review, saved, hosted, busy, save, cancel }: {
   save: (inventory: Inventory) => void
   cancel: () => void
 }) {
+  const fieldset = useRef<HTMLFieldSetElement>(null)
+  useLayoutEffect(() => {
+    fieldset.current?.querySelector<HTMLElement>("select, button:not(:disabled)")?.focus()
+  }, [])
   return (
-    <fieldset disabled={busy} className="grid min-w-0 gap-3">
+    <fieldset ref={fieldset} disabled={busy} className="grid min-w-0 gap-3">
       <legend className="mb-3 font-semibold">{review.source === "guest" ? "Guest copy preview" : "Review account import"}</legend>
       {hosted && review.source === "guest" ? (
         <GuestComparison saved={saved} guest={review.inventory.rows}
@@ -117,10 +121,11 @@ function DeleteConfirmation({ busy, error, cancel, confirm }: {
   )
 }
 
-export function Profile({ config, session, endSession, logout, signingOut, reviewOnLogin }: {
+export function Profile({ config, session, endSession, onDeleted, logout, signingOut, reviewOnLogin }: {
   config: Config
   session: Session
   endSession: (message: string) => void
+  onDeleted: (session: Session, message: string) => void
   logout: () => void
   signingOut: boolean
   reviewOnLogin: boolean
@@ -133,6 +138,10 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
   const deleteButton = useRef<HTMLButtonElement>(null)
   const [deleting, setDeleting] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
+  const reviewTrigger = useRef<HTMLButtonElement>(null)
+  const importTrigger = useRef<HTMLButtonElement>(null)
+  const reloadTrigger = useRef<HTMLButtonElement>(null)
+  const previousReview = useRef<Review | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const requests = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
@@ -162,8 +171,9 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
         case "download": return download(operation.format, signal)
         case "save": return save(operation.inventory, signal)
         case "delete":
+          // A committed deletion must be reconciled even if a refresh remounts the profile.
           await api.deleteAccount(session)
-          if (current()) endSession("Account deleted. All devices signed out.")
+          onDeleted(session, "Account deleted. All devices signed out.")
       }
     },
     gcTime: 0,
@@ -179,6 +189,15 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
     }
   }, [current, deleting, endSession, expired])
   const busy = inventory.isFetching || action.isPending || signingOut
+  useLayoutEffect(() => {
+    if (busy) return
+    if (previousReview.current && !review && open) {
+      const trigger = previousReview.current.source === "guest" ? reviewTrigger : importTrigger
+      const target = trigger.current ?? reloadTrigger.current
+      target?.focus()
+    }
+    previousReview.current = review
+  }, [busy, open, review])
   const { mutate } = action
   useEffect(() => {
     if (!promptGuest) return
@@ -313,7 +332,10 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
             {(action.error || inventory.error) && <p role="alert">{(action.error || inventory.error)?.message}</p>}
             {review && saved ? (
               <InventoryReview review={review} saved={rows} hosted={config.hosted} busy={busy}
-                save={inventory => action.mutate({ type: "save", inventory })} cancel={() => setReview(null)} />
+                save={inventory => action.mutate({ type: "save", inventory })} cancel={() => {
+                  action.reset()
+                  setReview(null)
+                }} />
             ) : (
               <>
                 {saved && !inventory.isError && (
@@ -321,13 +343,14 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
                     <p>Saved account inventory · {rows.reduce((sum, row) => sum + row.quantity, 0)} copies
                       · {rows.filter(row => row.part_id === null).length} unresolved rows</p>
                     {rows.length > 0 && <details><summary>View inventory rows</summary><RowList rows={rows} /></details>}
-                    {!config.lanSync && <Button variant="outline" disabled={busy}
+                    {!config.lanSync && <Button ref={reviewTrigger} variant="outline" disabled={busy}
                       onClick={() => action.mutate({ type: "reviewGuest" })}>Review guest copy</Button>}
                     {config.hosted && (
                       <>
                         <Button variant="outline" disabled={busy}
                           onClick={() => action.mutate({ type: "download", format: "inventory" })}>Export inventory</Button>
-                        <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>Import to account</Button>
+                        <Button ref={importTrigger} variant="outline" disabled={busy}
+                          onClick={() => file.current?.click()}>Import to account</Button>
                         <input type="file" ref={file} hidden accept=".json,application/json" onChange={event => {
                           const selected = event.target.files?.[0]
                           event.target.value = ""
@@ -349,7 +372,7 @@ export function Profile({ config, session, endSession, logout, signingOut, revie
                     )}
                   </>
                 )}
-                <Button variant="outline" disabled={busy} onClick={async () => {
+                <Button ref={reloadTrigger} variant="outline" disabled={busy} onClick={async () => {
                   action.reset()
                   const result = await inventory.refetch()
                   if (result.isSuccess && current()) setNeedsReload(false)

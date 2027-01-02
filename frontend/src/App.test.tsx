@@ -50,6 +50,7 @@ test("a delayed inventory response cannot restore private data after sign-out", 
     { part_id: 1, name: "Private blade", kind: "blade", quantity: 4, version: 1 },
   ] })))
   expect(view.client.getQueriesData({ queryKey: ["inventory"] })).toEqual([])
+  await waitFor(() => expect(view.client.getMutationCache().getAll()).toHaveLength(0))
   expect(useWorkspace.getState().quantityDrafts).toEqual({})
   expect(view.queryByRole("dialog")).toBeNull()
 })
@@ -110,6 +111,31 @@ test.each([
   await act(async () => finish(status === 204 ? new Response(null, { status }) : Response.json({}, { status })))
   expect(view.client.getQueryData(["hosted", "session"])).toEqual(replacement)
   expect(view.queryByRole("button", { name: "Retry sign-out" })).toBeNull()
+})
+
+test("a refresh that returns the same account during sign-out cannot restore it after confirmation", async () => {
+  const user = userEvent.setup()
+  const original = { username: "first", csrf_token: "first-token" }
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith("/logout")) return pending
+    if (url.endsWith("/session")) return Response.json(original)
+    if (url.endsWith("/inventory")) return Response.json({ username: original.username, version: 0, rows: [] })
+    return Response.json({ eligible_events: 1 })
+  })
+  vi.stubGlobal("fetch", fetch)
+  const view = workspace(true, original)
+  await user.click(view.getByRole("button", { name: "Profile" }))
+  await user.click(view.getByRole("button", { name: "Sign out" }))
+  const channel = new BroadcastChannel("deck-scout-session")
+  channel.postMessage("changed")
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/account/session", expect.anything()))
+  channel.close()
+  await waitFor(() => expect(view.client.getQueryData(["hosted", "session"])).toEqual(original))
+  await act(async () => finish(new Response(null, { status: 204 })))
+  await view.findByRole("button", { name: "Sign in with Google" })
+  expect(view.client.getQueryData(["hosted", "session"])).toBeNull()
 })
 
 test.each(["Export inventory", "Download account data"])("%s clears private state after an account mismatch", async name => {
