@@ -24,7 +24,114 @@ export class ApiError extends Error {
   }
 }
 
+export class AccountChanged extends ApiError {
+  constructor() {
+    super("The signed-in account changed.", 409, null)
+  }
+}
+
 export type Session = { username: string; csrf_token: string }
+export type InventoryRow = { part_id: number | null; kind: string; name: string; quantity: number }
+export type Inventory = { version: number; rows: InventoryRow[] }
+type Snapshot = { version: number; rows: (InventoryRow & { version: number })[] }
+type BackupRow = Omit<InventoryRow, "part_id"> & { unresolved?: boolean }
+type InventoryBackup = { format: "deck-scout-account-inventory"; version: 1; rows: BackupRow[] }
+type AccountData = {
+  format: "deck-scout-account-data"
+  version: 1
+  account_id: string
+  firebase_project: string
+  firebase_uid: string
+  accepted: boolean
+  suspended: boolean
+  inventory: Snapshot
+  session_expirations: string[]
+}
+
+export function validQuantity(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 99
+}
+
+function validInventoryRow(row: BackupRow, hosted = true) {
+  if (!row || typeof row.kind !== "string" || !row.kind || typeof row.name !== "string" || !row.name ||
+    !validQuantity(row.quantity)) return false
+  return !hosted || (!!row.kind.trim() && !row.kind.includes("\0") && !!row.name.trim() && !row.name.includes("\0"))
+}
+
+function validInventory(data: Inventory, hosted: boolean) {
+  const ids = new Set<number>()
+  return Number.isSafeInteger(data?.version) && data.version >= 0 && Array.isArray(data.rows) &&
+    (!hosted || data.rows.length <= 10000) && data.rows.every(row => {
+      if (!validInventoryRow(row, hosted)) return false
+      if (row.part_id === null) return true
+      if (!Number.isSafeInteger(row.part_id) || row.part_id <= 0 || ids.has(row.part_id)) return false
+      ids.add(row.part_id)
+      return true
+    })
+}
+
+function validSnapshot(data: Snapshot, hosted: boolean) {
+  return validInventory(data, hosted) && data.rows.every(row =>
+    Number.isSafeInteger(row.version) && row.version >= 0 && row.version <= data.version)
+}
+
+function checkedSnapshot(data: Snapshot, hosted: boolean): Snapshot {
+  if (!validSnapshot(data, hosted)) {
+    throw new ApiError("BeyBuilder returned an invalid inventory.", 200, null)
+  }
+  return { version: data.version, rows: data.rows }
+}
+
+function confirmsReplacement(submitted: InventoryRow[], received: InventoryRow[]) {
+  // The server canonicalizes matched labels and retains zero-quantity removal records.
+  const expected = new Map<string, number>()
+  function identity(row: InventoryRow) {
+    return row.part_id === null
+      ? JSON.stringify([row.kind, row.name, row.quantity])
+      : JSON.stringify([row.part_id, row.quantity])
+  }
+  for (const row of submitted) {
+    const key = identity(row)
+    expected.set(key, (expected.get(key) ?? 0) + 1)
+  }
+  for (const row of received) {
+    const key = identity(row)
+    const count = expected.get(key)
+    if (!count) {
+      if (row.part_id !== null && row.quantity === 0) continue
+      return false
+    }
+    if (count === 1) expected.delete(key)
+    else expected.set(key, count - 1)
+  }
+  return expected.size === 0
+}
+
+function onlyFields(value: object, fields: string[]) {
+  return Object.keys(value).every(key => fields.includes(key))
+}
+
+function validBackup(data: InventoryBackup) {
+  return data?.format === "deck-scout-account-inventory" && data.version === 1 &&
+    onlyFields(data, ["format", "version", "rows"]) && Array.isArray(data.rows) && data.rows.length <= 10000 &&
+    data.rows.every(row => validInventoryRow(row) && onlyFields(row, ["kind", "name", "quantity", "unresolved"]) &&
+      [...row.kind].length <= 80 && [...row.name].length <= 250 &&
+      (row.unresolved === undefined || typeof row.unresolved === "boolean") &&
+      (row.quantity > 0 || row.unresolved === true))
+}
+
+function validAccountData(data: AccountData, session: Session) {
+  return data?.format === "deck-scout-account-data" && data.version === 1 &&
+    onlyFields(data, ["format", "version", "account_id", "firebase_project", "firebase_uid", "accepted",
+      "suspended", "inventory", "session_expirations"]) &&
+    data.account_id === session.username && typeof data.firebase_project === "string" && !!data.firebase_project &&
+    typeof data.firebase_uid === "string" && !!data.firebase_uid &&
+    typeof data.accepted === "boolean" && typeof data.suspended === "boolean" &&
+    Array.isArray(data.session_expirations) && data.session_expirations.every(date =>
+      typeof date === "string" && Number.isFinite(Date.parse(date))) &&
+    validSnapshot(data.inventory, true) && onlyFields(data.inventory, ["version", "rows"]) &&
+    data.inventory.rows.every(row => onlyFields(row, ["part_id", "kind", "name", "quantity", "version"]))
+}
 
 export type ExplorerPath = "blades" | `blades/${string}` | "parts" | "combos"
 export type Report = { observation_count: number; distinct_events: number }
@@ -108,17 +215,19 @@ function checkedSession(data: Session) {
   return data
 }
 
+type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal }
+
 export function createApi(config: Config) {
   const prefix = config.hosted ? "/api/guest" : ""
 
-  async function request<T>(
-    path: string, method = "GET", body?: unknown, signal?: AbortSignal, csrf?: string,
-  ): Promise<T> {
-    const account = path.startsWith("/api/account/")
+  async function request<T>(path: string, options: RequestOptions & { session?: Session; csrf?: string } = {}): Promise<T> {
+    const { method = "GET", body, signal, session, csrf = session?.csrf_token } = options
+    const account = path === "/api/account" || path.startsWith("/api/account/")
     const headers: Record<string, string> = {}
     if (body !== undefined) headers["Content-Type"] = "application/json"
     if (account) headers["X-Deck-Scout"] = "account"
     if (csrf) headers["X-CSRF-Token"] = csrf
+    if (session && config.hosted) headers["X-Account-ID"] = session.username
     let response: Response
     try {
       response = await fetch(path, {
@@ -131,6 +240,9 @@ export function createApi(config: Config) {
       if (signal?.aborted) throw error
       throw new ApiError("Could not reach BeyBuilder. Check your connection.", 0, null)
     }
+    const endsSession = path === "/api/account/logout" || path === "/api/account"
+    if (endsSession && response.status === 204) return undefined as T
+    if (endsSession && response.ok) throw new ApiError("Session change unconfirmed.", response.status, null)
     let data
     try {
       data = await response.json()
@@ -151,26 +263,91 @@ export function createApi(config: Config) {
     return data
   }
 
+  function accountRequest<T>(session: Session, path: string, options: RequestOptions = {}) {
+    return request<T>("/api/account" + path, { ...options, session })
+      .catch(error => {
+        // Only inventory replacement uses 409 for a version conflict.
+        const replacement = path === "/inventory" && options.method === "PUT"
+        if (config.hosted && !replacement && error instanceof ApiError && error.status === 409) {
+          throw new AccountChanged()
+        }
+        throw error
+      })
+  }
+
   return {
+    logout: (session: Session) => accountRequest<void>(session, "/logout", { method: "POST" }),
+    deleteAccount: (session: Session) => accountRequest<void>(session, "", { method: "DELETE" }),
+    async exportInventory(session: Session, signal: AbortSignal) {
+      const data = await accountRequest<InventoryBackup>(session, "/inventory/export", { signal })
+      if (!validBackup(data)) throw new ApiError("Could not verify the inventory backup.", 200, null)
+      return data
+    },
+    async exportAccount(session: Session, signal: AbortSignal) {
+      const data = await accountRequest<AccountData>(session, "/export", { signal })
+      if (!validAccountData(data, session)) {
+        throw new ApiError("Could not verify the account download.", 200, null)
+      }
+      return data
+    },
+    async inventory(session: Session, signal?: AbortSignal) {
+      const data = await accountRequest<Snapshot & { username: string }>(session, "/inventory", { signal })
+      if (data?.username !== session.username) throw new AccountChanged()
+      return checkedSnapshot(data, config.hosted)
+    },
+    async previewBackup(session: Session, backup: unknown, signal: AbortSignal) {
+      const data = await accountRequest<Inventory>(session, "/inventory/preview", { method: "POST", body: backup, signal })
+      const source = backup as InventoryBackup
+      if (!validInventory(data, true) || !Array.isArray(source?.rows) || data.rows.length !== source.rows.length ||
+        !data.rows.every((row, index) => {
+          const original = source.rows[index]
+          return row.kind === original?.kind && row.name === original.name && row.quantity === original.quantity &&
+            (!original.unresolved || row.part_id === null)
+        })) {
+        throw new ApiError("BeyBuilder returned an invalid inventory preview.", 200, null)
+      }
+      return data
+    },
+    async saveInventory(session: Session, inventory: Inventory, signal: AbortSignal) {
+      const replacement = {
+        version: inventory.version,
+        rows: inventory.rows.map(({ part_id, kind, name, quantity }) => ({ part_id, kind, name, quantity })),
+      }
+      const data = await accountRequest<Snapshot & { username?: string }>(session, "/inventory", {
+        method: "PUT", body: replacement, signal,
+      })
+      if (config.hosted && data?.username !== session.username) {
+        throw new AccountChanged()
+      }
+      const snapshot = checkedSnapshot(data, config.hosted)
+      if (snapshot.version !== inventory.version + 1 || !confirmsReplacement(replacement.rows, snapshot.rows)) {
+        throw new ApiError("Inventory replacement unconfirmed.", 200, null)
+      }
+      return snapshot
+    },
     async session(signal?: AbortSignal) {
       try {
-        return checkedSession(await request<Session>("/api/account/session", "GET", undefined, signal))
+        const data = await request<Session>("/api/account/session", { signal })
+        return !config.hosted && data?.username === null ? null : checkedSession(data)
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) return null
         throw error
       }
     },
+    async localLogin(username: string, password: string) {
+      return checkedSession(await request<Session>("/api/account/login", { method: "POST", body: { username, password } }))
+    },
     async exchangeGoogleToken(id_token: string) {
-      const challenge = await request<{ csrf_token: string }>("/api/account/csrf", "POST")
+      const challenge = await request<{ csrf_token: string }>("/api/account/csrf", { method: "POST" })
       if (typeof challenge?.csrf_token !== "string" || !challenge.csrf_token) {
         throw new ApiError("Could not confirm sign-in.", 200, null)
       }
       return checkedSession(await request<Session>(
-        "/api/account/session", "POST", { id_token }, undefined, challenge.csrf_token,
+        "/api/account/session", { method: "POST", body: { id_token }, csrf: challenge.csrf_token },
       ))
     },
     async parts(signal?: AbortSignal) {
-      const data = await request<{parts: Part[]}>(prefix + "/parts", "GET", undefined, signal)
+      const data = await request<{parts: Part[]}>(prefix + "/parts", { signal })
       if (!Array.isArray(data?.parts) || !data.parts.every(part =>
         Number.isSafeInteger(part?.id) && part.id > 0 && roles.includes(part.kind) &&
         typeof part.name === "string" && (part.catalog_name == null || typeof part.catalog_name === "string") &&
@@ -185,17 +362,19 @@ export function createApi(config: Config) {
         eligible_events: number
         last_attempt_status?: string | null
         coverage?: { pending?: number; upstream_failure?: number }
-      }>(prefix + "/evidence", "GET", undefined, signal)
+      }>(prefix + "/evidence", { signal })
       if (!Number.isSafeInteger(data?.eligible_events) || data.eligible_events < 0) {
         throw new ApiError("BeyBuilder returned invalid evidence data.", 200, null)
       }
       return data
     },
-    csv: (csv_text: string) => request<unknown>(config.hosted ? "/api/guest/csv-preview" : "/inventory/import", "POST", { csv_text }),
-    build: (body: BuildRequest) => request<unknown>(prefix + "/recommendations", "POST", body),
+    csv: (csv_text: string) => request<unknown>(config.hosted ? "/api/guest/csv-preview" : "/inventory/import", {
+      method: "POST", body: { csv_text },
+    }),
+    build: (body: BuildRequest) => request<unknown>(prefix + "/recommendations", { method: "POST", body }),
     async explorer(path: ExplorerPath, params: URLSearchParams, signal?: AbortSignal) {
       const filters = new URLSearchParams(params)
-      const data = await request<ExplorerPayload>(`/api/meta/${path}?${filters}`, "GET", undefined, signal)
+      const data = await request<ExplorerPayload>(`/api/meta/${path}?${filters}`, { signal })
       return checkedExplorer(path, filters, data)
     },
   }

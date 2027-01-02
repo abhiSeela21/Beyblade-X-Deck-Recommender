@@ -16,13 +16,16 @@ export function createQueryClient() {
   })
 }
 
-export function hostedSession(config: Config) {
+export function accountSession(config: Config) {
   return queryOptions({
-    queryKey: ["hosted", "session"],
+    queryKey: [config.hosted ? "hosted" : "local", "session"],
     queryFn: ({ signal }) => createApi(config).session(signal),
-    enabled: config.hosted,
     networkMode: "always",
   })
+}
+
+export function inventoryKey(config: Config, username: string) {
+  return ["inventory", config.hosted, username] as const
 }
 
 export function workspaceQueries(config: Config, accountId: string | null) {

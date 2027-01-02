@@ -50,7 +50,7 @@ def test_preview_header(page, browser_app, width):
     tabs = header.get_by_role("navigation", name="Primary sections")
     expect(tabs.get_by_role("link")).to_have_text(["Builder", "Blade Meta", "Combo Finder"])
     theme = header.get_by_role("combobox", name="Theme")
-    account = header.get_by_role("link", name="Account")
+    account = header.get_by_role("button", name="Account", exact=True)
     expect(theme).to_be_in_viewport(ratio=1)
     expect(account).to_be_in_viewport(ratio=1)
     theme.select_option("dark")
